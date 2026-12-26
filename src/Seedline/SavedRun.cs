@@ -30,7 +30,7 @@ internal sealed class SavedRun(RunHistory history, HistoryFile? file = null)
 
     internal JsonObject Json => json ??= DisplayHistory();
     internal HistoryView View => new(Json, Room.Records);
-    internal RoomRun Room => room ??= RoomRun.FromHistory(history, Records);
+    internal RoomRun Room => room ??= RoomRun.FromHistory(history, RunComparisonOffer.WithEventPickup(Json, Records));
     internal RunComparisonInventory Inventory => inventory ??= new(View, HistoryId.File.Name);
     internal HistoryPreviews Previews => previews ??= new(this);
     internal CheckpointInventory? Entry(int? floor) => floor == null ? null : Inventory.Entry(floor.Value);
@@ -68,8 +68,17 @@ internal sealed class SavedRun(RunHistory history, HistoryFile? file = null)
                 var points = history.MapPointHistory[act];
                 for (int i = 0; act > 0 && i < points.Count; i++)
                     if (points[i].MapPointType == MapPointType.Ancient)
-                        foreach (var choice in points[i].GetEntry(history.Players[0].Id).AncientChoices)
+                    {
+                        var native = points[i].GetEntry(history.Players[0].Id).AncientChoices;
+                        foreach (var choice in native)
                             if (choice.WasChosen) choices.TryAdd((choice.TextKey, visited + i + 1), act);
+                        // Native Ancient choices are saved only after the pickup effect finishes.
+                        if (native.Count == 0)
+                            foreach (var offer in RunComparisonOffer.AtPoint(Room.Records, act, i).Where(o => (string?)o["kind"] == "ancient"))
+                                foreach (var (position, _) in RunComparisonOffer.AcquiredItems(offer))
+                                    if ((string?)offer["items"]![position]!["value"]?["relic"]?["id"] is { } id)
+                                        choices.TryAdd((id.Split('.').Last(), visited + i + 1), act);
+                    }
                 visited += points.Count;
             }
             ancientActs = choices;

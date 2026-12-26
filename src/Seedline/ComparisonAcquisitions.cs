@@ -14,8 +14,6 @@ namespace Seedline;
 
 internal static class ComparisonAcquisitions
 {
-    internal static bool IsRelicGrantPatch(Type type) => type == typeof(Relics);
-
     internal sealed record Attempt(ComparisonRecorder.Item Item, int Order);
     private static readonly ConditionalWeakTable<CardModel, Attempt> cards = new();
     private sealed class Batch { internal int? Order; }
@@ -33,22 +31,32 @@ internal static class ComparisonAcquisitions
     {
         if (attempt == null) return;
         var kind = attempt.Item.Offer.Data["kind"]!.GetValue<string>();
+        if (kind == "ancient")
+        {
+            ComparisonEvents.Acquired(attempt.Item);
+            return;
+        }
         // Merchant completion owns payment, failure filtering and purchase order.
-        if (kind is "shop" or "shop_removal" or "ancient" or "trade" || ComparisonShops.IsPurchasing(attempt.Item)) return;
+        if (kind is "shop" or "shop_removal" or "trade" || ComparisonShops.IsPurchasing(attempt.Item)) return;
         ComparisonRecorder.Action(attempt.Item, attempt.Order,
             success ? kind == "fake_merchant" ? "combat_reward" : "success" : "failed");
     }
 
-    [HarmonyPatch(typeof(RelicCmd), nameof(RelicCmd.Obtain), [typeof(RelicModel), typeof(Player), typeof(int)])]
+    [HarmonyPatch]
     private static class Relics
     {
-        private static void Prefix(RelicModel relic, Player player, out Attempt? __state) => __state = Begin(player, relic);
-        private static void Postfix(ref Task<RelicModel> __result, Attempt? __state) => __result = Finish(__result, __state);
-        private static async Task<RelicModel> Finish(Task<RelicModel> task, Attempt? attempt)
+        private static MethodBase TargetMethod() => RewardPatches.AsyncMethod(typeof(RelicCmd), nameof(RelicCmd.Obtain),
+            [typeof(RelicModel), typeof(Player), typeof(int)]);
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) =>
+            RewardPatches.Replace(instructions, m => m.DeclaringType == typeof(Player) && m.Name == nameof(Player.AddRelicInternal),
+                AccessTools.Method(typeof(Relics), nameof(Add)));
+
+        // Only Obtain is a new acquisition. AfterObtained can end the run before it returns.
+        private static void Add(Player player, RelicModel relic, int index, bool silent)
         {
-            var result = await task;
+            var attempt = Begin(player, relic);
+            player.AddRelicInternal(relic, index, silent);
             Complete(attempt, true);
-            return result;
         }
     }
 

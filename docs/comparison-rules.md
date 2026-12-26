@@ -74,6 +74,8 @@ Compare Smith and Cook by action and selected card. Retain the action with an un
 
 Pair the same Ancient in the same act, including Neow. Pair ordinary event prompts by event and preceding branch, then by step within that branch. Different Ancients give context only. Compare option identity even when two options grant the same relic. Preserve duplicate and locked options. Don’t infer affordability from purchases.
 
+If a run ends during a relic’s pickup effect, show the acquisition and only the effects recorded. For older histories, a sole native pickup can resolve a lone unfinished fixed grant or a unique matching Ancient option in that final event.
+
 Keep independent follow-up menus separate. Compare each repeated prompt before filtering. Only adjacent simple matches or extras with a common verdict can share a row. Keep each step of Slippery Bridge, Endless Conveyor and Abyssal Baths separate, including extra steps after one run leaves.
 
 For Endless Conveyor, match Jelly Liver targets, Fried Eel and Seapunk Salad grants, and Spicy Snappy upgrades in order, separately by operation. Require one result per corresponding purchase before assigning repeated effects. Observe the Chef upgrades once if possible.

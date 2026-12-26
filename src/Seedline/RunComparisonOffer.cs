@@ -141,14 +141,41 @@ internal static class RunComparisonOffer
 
     internal static bool Acquired(string? result) => result is "success" or "bought" or "combat_reward";
 
-    // Death during a relic's pickup effect can save the native pickup before the
-    // grant returns. A lone fixed grant identifies the relic, not a completed effect.
-    internal static JsonObject? InterruptedEventRelic(JsonObject[] offers, string? source, string picked) =>
-        source != null && offers is [var grant] && (string?)grant["source"] == source &&
-        (string?)grant["kind"] == "grant" && (string?)grant["state"] == "unresolved" &&
-        grant["actions"] is JsonArray { Count: 0 } && grant["items"] is JsonArray and [JsonObject item] &&
-        (string?)item["type"] == "relic" && item["entry"] == null && item["value"] is JsonObject relic &&
-        (string?)relic["id"] == picked ? relic : null;
+    // Older runs could end inside AfterObtained. Recover only the pickup, never
+    // the subsequent effects. All views share this copy and leave the save alone.
+    internal static JsonObject? WithEventPickup(JsonObject history, JsonObject? records)
+    {
+        if (records?["offers"] is not JsonArray offers || history["map_point_history"] is not JsonArray acts ||
+            acts.LastOrDefault() is not JsonArray points || points.LastOrDefault() is not JsonObject point ||
+            point["rooms"] is not (JsonArray and [JsonObject room]) || (string?)room["room_type"] != "event" ||
+            (string?)room["model_id"] is not { } source ||
+            point["player_stats"]?[0]?["relic_choices"] is not (JsonArray and [JsonObject choice]) ||
+            (bool?)choice["was_picked"] != true || (string?)choice["choice"] is not { } picked) return records;
+
+        var ancient = (string?)point["map_point_type"] == "ancient";
+        var visit = AtPoint(records, acts.Count - 1, points.Count - 1);
+        // A relic can open its own card picker before the old recorder finishes the parent.
+        if (visit is not [var offer, ..] || (string?)offer["kind"] != (ancient ? "ancient" : "grant") ||
+            (int?)offer["at"]![2] != 0 || (string?)offer["source"] != source ||
+            (string?)offer["state"] != "unresolved" || offer["actions"] is not JsonArray { Count: 0 } ||
+            offer["items"] is not JsonArray items) return records;
+        if (!ancient && (visit.Length != 1 || items.Count != 1 || items[0]?["entry"] != null)) return records;
+        var matches = items.Where(item => ancient
+            ? (string?)item?["type"] == "option" && (string?)item["value"]?["relic"]?["id"] == picked
+            : (string?)item?["type"] == "relic" && (string?)item["value"]?["id"] == picked).ToArray();
+        if (matches is not [var acquired] || visit.Skip(1).Any(child =>
+            (string?)child["source"] != picked || (string?)child["kind"] is not ("reward" or "grant") ||
+            child["items"]!.AsArray().Any(i => (string?)i?["type"] != "card"))) return records;
+
+        var projected = records.DeepClone().AsObject();
+        var copy = projected["offers"]![offers.IndexOf(offer)]!;
+        var order = offers.Take(offers.IndexOf(offer)).SelectMany(o => o!["actions"]!.AsArray())
+            .Select(a => (int)a!["order"]! + 1).DefaultIfEmpty().Max();
+        copy["state"] = "closed";
+        copy["actions"]!.AsArray().Add(new JsonObject
+            { ["order"] = order, ["items"] = new JsonArray(items.IndexOf(acquired)), ["result"] = "success" });
+        return projected;
+    }
 
     // Same latest non-failed stock action as ForItem, read in bulk for the inventory index.
     internal static IEnumerable<(int Position, int Order)> AcquiredItems(JsonObject offer)

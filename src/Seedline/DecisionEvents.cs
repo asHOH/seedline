@@ -271,13 +271,6 @@ internal sealed partial class DecisionComparison
             if (affected.Count > effect.Limit) gains.AddRange(affected);
             else if (!effect.Chosen) Outcomes.AddRange(affected);
             if (choice is not { } row) return pickups;
-            if (pickups is [var pickup] &&
-                RunComparisonOffer.InterruptedEventRelic(visit.Offers, visit.Source, pickup.Id) is { } relic &&
-                Owns(visit.Offers[0]))
-            {
-                Outcomes.Add(comparison.Item(relic));
-                pickups = [];
-            }
             var originals = Outcomes.Select(v => v.TransformTarget).OfType<Value>().ToArray();
             var result = originals.Length == 0 ? row : row with { TransformTargets = originals, Forced = false };
             if (effect.Chosen && affected.Count > 0 && affected.Count <= effect.Limit)

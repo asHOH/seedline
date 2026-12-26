@@ -194,8 +194,14 @@ public static partial class Checks
 
             var glass = (SeaGlass)ModelDb.Relic<SeaGlass>().ToMutable();
             glass.CharacterId = ModelDb.Character<Silent>().Id;
-            selector.PrepareToSelect(new[] { 0, 5, 10 });
-            await RelicCmd.Obtain(glass, player);
+            var pendingPicks = selector.SetupForAsyncIndexSelection();
+            var acquiring = RelicCmd.Obtain(glass, player);
+            var glassGrant = state.Offers.Single(o => (string?)o!["kind"] == "grant" &&
+                (string?)o["items"]![0]!["value"]?["id"] == glass.Id.ToString())!.AsObject();
+            Assert(!acquiring.IsCompleted && RunComparisonOffer.ForItem(glassGrant, 0).Taken,
+                "A directly granted relic is owned before its picker returns");
+            pendingPicks.SetResult([0, 5, 10]);
+            await acquiring;
             var glassOffer = state.Offers.Last(o => o!["source"]!.GetValue<string>() == glass.Id.ToString() && o["kind"]!.GetValue<string>() == "reward")!;
             Assert(glassOffer["items"]!.AsArray().Count == 15 && glassOffer["actions"]!.AsArray().Count == 3,
                 "comparison Sea Glass grid retains its full offer and three distinct acquisitions");
@@ -371,12 +377,14 @@ public static partial class Checks
             state.Clock = new ComparisonClock(45678, new ManualClock());
             var selectionPending = selector.SetupForAsyncCardSelection();
             var chosen = glassOption.Chosen();
-            Assert(!chosen.IsCompleted && (string?)ancientOffer["state"] == "unresolved" && ancientOffer["actions"]!.AsArray().Count == 0,
-                "Ancient choice remains unresolved while Sea Glass is selecting cards");
+            var pendingGrid = state.Offers.Last(o => (string?)o!["source"] == "RELIC.SEA_GLASS" && (string?)o["kind"] == "reward")!;
+            Assert(!chosen.IsCompleted && (string?)ancientOffer["state"] == "closed" && ancientOffer["actions"]!.AsArray().Count == 1 &&
+                RunComparisonOffer.ForItem(ancientOffer, items.IndexOf(optionRecord)).Taken &&
+                (string?)pendingGrid["state"] == "unresolved" && pendingGrid["actions"]!.AsArray().Count == 0,
+                "The Ancient relic is acquired while the Sea Glass picker remains unresolved");
             selectionPending.SetResult([]);
             await chosen;
-            var confirmed = state.Offers.Last(o => (string?)o!["source"] == "RELIC.SEA_GLASS" && (string?)o["kind"] == "reward")!;
-            Assert((string?)confirmed["state"] == "closed" && confirmed["actions"]!.AsArray() is [JsonObject empty] &&
+            Assert((string?)pendingGrid["state"] == "closed" && pendingGrid["actions"]!.AsArray() is [JsonObject empty] &&
                 (string?)empty["result"] == "success" && empty["items"]!.AsArray().Count == 0 && empty["alternative"] == null,
                 "Sea Glass confirms zero cards without a Skip button");
             if (SaveManager.Instance.CurrentRunSaveTask is { } saving) await saving;

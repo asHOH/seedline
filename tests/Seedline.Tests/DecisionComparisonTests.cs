@@ -12,7 +12,7 @@ public class DecisionComparisonTests
     private static Line[] Compare(JsonObject a, JsonObject b, Func<string, string>? name = null)
     {
         static RunComparisonPair.Side Side(JsonObject run) =>
-            RunComparisonPair.Side.History(run, run["seedline_comparison"] as JsonObject);
+            RunComparisonPair.Side.History(run, RunComparisonOffer.WithEventPickup(run, run["seedline_comparison"] as JsonObject));
         var columns = Enumerable.Range(0, Math.Max(a["map_point_history"]!.AsArray().Count, b["map_point_history"]!.AsArray().Count))
             .Select(act => RunComparisonData.RouteColumns(a, b, act)).ToArray();
         return new DecisionComparison(name ?? (key => key)).Compare(a, b, new(Side(a), Side(b)), columns);
@@ -569,6 +569,57 @@ public class DecisionComparisonTests
         offers.RemoveAt(1);
         grant["items"]![0]!["entry"] = """["relic identity","generic","Common",0]""";
         Assert.Contains(Rows(), r => r is { Section: Section.Relics, Difference: Difference.Unknown });
+    }
+
+    [Fact]
+    public void InterruptedAncientPickupNeedsOneMatchingOptionAndDoesNotInventEffects()
+    {
+        var run = JsonNode.Parse("""
+            {"map_point_history":[[{"map_point_type":"ancient","rooms":[{"room_type":"event","model_id":"EVENT.VAKUU"}],
+              "player_stats":[{"relic_choices":[{"choice":"RELIC.SERE_TALON","was_picked":true}]}]}]],
+             "seedline_comparison":{"complete":true,"schema_version":1,
+               "offers":[{"kind":"ancient","source":"EVENT.VAKUU","address":"A","at":[0,0,0],
+                "state":"unresolved","actions":[],"items":[
+                  {"type":"option","value":{"option_id":"VAKUU.pages.INITIAL.options.MUSIC_BOX","relic":{"id":"RELIC.MUSIC_BOX"}}},
+                  {"type":"option","value":{"option_id":"VAKUU.pages.INITIAL.options.SERE_TALON","relic":{"id":"RELIC.SERE_TALON"}}}]}]}}
+            """)!.AsObject();
+        var records = run["seedline_comparison"]!.AsObject();
+        var original = records.DeepClone();
+        var row = Assert.Single(Compare(run, run.DeepClone().AsObject()));
+        Assert.True(row is { Section: Section.Ancients, Difference: Difference.Match });
+        Assert.Null(row.LeftDetail.Outcomes);
+        Assert.True(JsonNode.DeepEquals(original, records));
+        var projected = RunComparisonOffer.WithEventPickup(run, records)!;
+        Assert.Equal(1, Assert.Single(RunComparisonOffer.AcquiredItems(projected["offers"]![0]!.AsObject())).Position);
+        Assert.Same(projected, RunComparisonOffer.WithEventPickup(run, projected));
+
+        var offer = records["offers"]![0]!;
+        offer["source"] = "EVENT.PAEL";
+        Assert.Same(records, RunComparisonOffer.WithEventPickup(run, records));
+        offer["source"] = "EVENT.VAKUU";
+        var items = offer["items"]!.AsArray();
+        items.Add(items[1]!.DeepClone());
+        items[2]!["value"]!["option_id"] = "OTHER_OPTION";
+        Assert.Same(records, RunComparisonOffer.WithEventPickup(run, records));
+        items.RemoveAt(2);
+        offer["actions"] = JsonNode.Parse("""[{"order":0,"items":[0],"result":"failed"}]""");
+        Assert.Same(records, RunComparisonOffer.WithEventPickup(run, records));
+
+        offer["actions"] = new JsonArray();
+        offer["source"] = "EVENT.OROBAS";
+        run["map_point_history"]![0]![0]!["rooms"]![0]!["model_id"] = "EVENT.OROBAS";
+        items[1]!["value"]!["relic"]!["id"] = "RELIC.SEA_GLASS";
+        items[1]!["value"]!["option_id"] = "SEA_GLASS";
+        run["map_point_history"]![0]![0]!["player_stats"]![0]!["relic_choices"]![0]!["choice"] = "RELIC.SEA_GLASS";
+        records["offers"]!.AsArray().Add(JsonNode.Parse("""
+            {"kind":"reward","source":"RELIC.SEA_GLASS","address":"B","at":[0,0,0],"state":"unresolved",
+             "actions":[],"items":[{"type":"card","value":{"id":"CARD.STRIKE_IRONCLAD"}}]}
+            """));
+        var interrupted = RunComparisonOffer.WithEventPickup(run, records)!["offers"]!;
+        Assert.True(RunComparisonOffer.ForItem(interrupted[0]!.AsObject(), 1).Taken);
+        Assert.True(JsonNode.DeepEquals(records["offers"]![1], interrupted[1]));
+        records["offers"]![1]!["source"] = "RELIC.OTHER";
+        Assert.Same(records, RunComparisonOffer.WithEventPickup(run, records));
     }
 
     [Fact]
