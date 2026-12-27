@@ -51,6 +51,7 @@ public static partial class Probe
             return Error.Ok;
         };
         void Drop(string file) => game.GetWindow().EmitSignal(Window.SignalName.FilesDropped, new[] { file });
+        bool PickerClosed() => !bar.HasNode("RunFile") && !WindowsPickerOpen();
         async Task SelectFile(Control button, FileDialog.FileModeEnum mode, string? file, string? pendingShot = null)
         {
             var dots = bar.GetNode<RichTextLabel>("Actions/PickerDots");
@@ -60,7 +61,7 @@ public static partial class Probe
             {
                 var exportButton = bar.GetNode<NButton>("Actions/ExportRun");
                 Check(dots.IsVisibleInTree() && !exportButton.IsEnabled && !import.IsEnabled &&
-                    exportButton.GetNode<Button>("ExportTo").Disabled && !bar.HasNode("RunFile"),
+                    exportButton.GetNode<Button>("ExportTo").Disabled && PickerClosed(),
                     "sharing locks immediately before creating the picker");
                 Click(position.GetCenter());
                 import.ForceClick();
@@ -73,43 +74,13 @@ public static partial class Probe
                     !RunBundle.Names().Any() && NModalContainer.Instance?.OpenModal == null,
                     "dots leave the button in place and a drop cannot interrupt the picker");
             }
-            await WaitForDraw("run file picker", () => bar.GetNodeOrNull<FileDialog>("RunFile")?.Visible == true);
-            var dialog = bar.GetChildren().OfType<FileDialog>().Single();
-            var directory = mode == FileDialog.FileModeEnum.OpenDir;
-            Check(dots.IsVisibleInTree() && !bar.GetNode<NButton>("Actions/ImportRun").IsEnabled &&
-                dialog.FileMode == mode && (directory || dialog.Filters.SequenceEqual(["*.seedline"])), $"one pending run dialog for {mode}");
-            if (pendingShot == "sharing-opening-folder")
-            {
-                Click(history.GetNode<NRunHistoryArrowButton>("LeftArrow").GetGlobalRect().GetCenter());
-                Check(dialog.Visible && history.Get("_index").AsInt32() == 0, "the picker blocks history navigation");
-                Click((Vector2)dialog.Position + dialog.GetCancelButton().GetGlobalRect().GetCenter());
-            }
-            else if (file == null) PressKey(Key.Escape);
-            else if (directory && File.Exists(file))
-            {
-                // A chosen folder can become unwritable before the export starts.
-                dialog.Hide();
-                dialog.EmitSignal(FileDialog.SignalName.DirSelected, file);
-            }
-            else
-            {
-                dialog.CurrentDir = directory ? file : Path.GetDirectoryName(file)!;
-                await Delay(.15);
-                if (!directory)
-                {
-                    var row = (from list in Descendants(dialog.GetVBox()).OfType<ItemList>()
-                               from i in Enumerable.Range(0, list.ItemCount)
-                               where list.GetItemText(i) == Path.GetFileName(file)
-                               select list.GlobalPosition + list.GetItemRect(i).GetCenter()).Single();
-                    Click((Vector2)dialog.Position + row);
-                }
-                if (file == root || pendingShot != null)
-                    await Screenshot(directory ? "sharing-choose-folder" : "sharing-choose-file", .1);
-                Click((Vector2)dialog.Position + dialog.GetOkButton().GetGlobalRect().GetCenter());
-            }
+            var dialog = await WaitForWindowsPicker();
+            Check(dots.IsVisibleInTree() && !bar.GetNode<NButton>("Actions/ImportRun").IsEnabled,
+                "sharing stays locked while the Windows picker is open");
+            await RespondToPicker(dialog, mode == FileDialog.FileModeEnum.OpenDir, file);
             Move(new(20, 20));
             await Delay(.6);
-            Check(!dots.Visible && !bar.HasNode("RunFile"), "choosing or canceling clears the picker");
+            Check(!dots.Visible && PickerClosed(), "choosing or canceling clears the picker");
         }
 
         await Screenshot("sharing-personal");
@@ -138,7 +109,9 @@ public static partial class Probe
         await Pad(JoyButton.DpadRight);
         Check(import.HasFocus() && Tips().Any(), "Right from Export skips the hidden folder and shows the Import tip");
         await Pad(JoyButton.A);
-        Check(bar.GetNode<FileDialog>("RunFile").Visible && !import.IsEnabled, "controller opens the picker");
+        var controllerPicker = bar.GetNode<FileDialog>("RunFile");
+        Check(controllerPicker.Visible && !import.IsEnabled && controllerPicker.Filters.SequenceEqual(["*.seedline"]),
+            "controller opens the in-game picker for shared runs");
         await Pad(JoyButton.B);
         await WaitForDraw("focus after cancel", () => import.HasFocus());
         Check(import.IsEnabled, "canceling a controller import returns focus to Import");
@@ -153,7 +126,7 @@ public static partial class Probe
         await Delay(.5);
         game.MainMenu.SubmenuStack.PushSubmenuType<NRunHistory>();
         await Delay(1);
-        Check(!bar.HasNode("RunFile") && export.IsEnabled && import.IsEnabled,
+        Check(PickerClosed() && export.IsEnabled && import.IsEnabled,
             "leaving history before the first draw abandons the picker");
         var firstFolder = Directory.CreateDirectory(Path.Combine(root, "My runs 我的对局")).FullName;
         await SelectFile(export, chooseFolder, firstFolder);
@@ -184,8 +157,17 @@ public static partial class Probe
         Check(folder.HasFocus(), "Left from Import reaches the folder shortcut");
         await Pad(JoyButton.DpadLeft);
         Check(export.HasFocus(), "Left from the folder returns to Export");
+        folder.EmitSignal(BaseButton.SignalName.Pressed);
+        await WaitForDraw("controller folder picker", () => bar.GetNodeOrNull<FileDialog>("RunFile")?.Visible == true);
+        var picker = bar.GetNode<FileDialog>("RunFile");
+        Check(picker.FileMode == chooseFolder, "controller opens the in-game folder picker");
+        Click(history.GetNode<NRunHistoryArrowButton>("LeftArrow").GetGlobalRect().GetCenter());
+        Check(picker.Visible && history.Get("_index").AsInt32() == 0, "the in-game picker blocks history navigation");
+        // Simulate a chosen folder becoming unusable before the save.
+        picker.Hide();
+        picker.EmitSignal(FileDialog.SignalName.DirSelected, first);
+        await Delay(.6);
         NControllerManager.Instance!.ForceMouseMode();
-        await SelectFile(folder, chooseFolder, first);
         Check(path == first && Destination() == firstFolder &&
             status.Text == NoticeText.Comparison("Can't write to this folder. Choose another folder."),
             "an unusable folder prompts for another choice and leaves the previous default intact");
@@ -197,7 +179,7 @@ public static partial class Probe
         history.GetNode<NRunHistoryArrowButton>("LeftArrow").ForceClick();
         await WaitForDraw("switch before picker", () => import.IsEnabled &&
             history.GetNode<Control>("ScreenContents").Position.IsEqualApprox(Vector2.Zero));
-        Check(!bar.HasNode("RunFile") && export.IsEnabled && status.Text == "",
+        Check(PickerClosed() && export.IsEnabled && status.Text == "",
             "switching runs before the picker opens abandons the request and clears the old run's error");
         File.WriteAllBytes(first, [42]);
         game.MainMenu.SubmenuStack.Pop();
@@ -368,7 +350,7 @@ public static partial class Probe
         File.Delete(revealed);
         Directory.Delete(other);
         await NavigateDuringExport(() => history.GetNode<NRunHistoryArrowButton>("LeftArrow").ForceClick());
-        Check(!bar.HasNode("RunFile") && export.IsEnabled &&
+        Check(PickerClosed() && export.IsEnabled &&
             status.Text == NoticeText.Comparison("Export failed. Return to the previous run to retry."),
             "a failed export reports the previous run without opening a retry picker over another personal run");
         await Screenshot("sharing-previous");

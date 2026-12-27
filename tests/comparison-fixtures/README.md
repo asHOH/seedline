@@ -104,7 +104,7 @@ The manual window starts minimized. It uses the final scenario’s language suff
 - `decisions-shop` — filter matching purchases with different stock on 4 and 15. Inspect Courier restocks on 37 and 36.
 - `wide-hp` — expand the upper elite on 31 and check pointer position and act alignment. Click its node twice to check missing entries and return to Final.
 - `decisions-branch` — preview Burning Pact on 11 and 19 without obscuring shared choices or highlights.
-- `run-sharing` — choose, reuse and change an export folder, then recover from a missing folder. Check transfer feedback and library controls. Compare the import with a different playthrough, then with the original. Use Play again from a profile with no history files. Import the first matching route after opening the map. File selections and drops are simulated, and the file manager request is captured.
+- `run-sharing` — choose, reuse and change an export folder, then recover from a missing folder. Check transfer feedback and library controls. Compare the import with a different playthrough, then with the original. Use Play again from a profile with no history files. Import the first matching route after opening the map. The probe drives the Windows file and folder dialogs on a private desktop and checks the in-game picker with a controller. It simulates drops and captures the file manager request.
 
 ### Scenario index
 

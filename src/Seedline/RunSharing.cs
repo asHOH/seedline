@@ -8,6 +8,7 @@ using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Modding;
+using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.HoverTips;
 using MegaCrit.Sts2.Core.Nodes.Screens;
@@ -374,29 +375,45 @@ internal sealed partial class RunComparisonScreen
 
         private async Task<string?> ChooseFile(SavedRun? run, bool retry = false)
         {
+            bool Current() => IsInstanceValid(this) && IsInsideTree() && ActiveHistory() == Screen &&
+                (run == null || selection?.HistoryId == run.HistoryId);
             pickerDots.Show();
             FileDialog? dialog = null;
             try
             {
                 // Draw feedback before directory access or native dialog setup can block.
                 await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-                if (!IsInstanceValid(this) || !IsInsideTree() || ActiveHistory() != Screen ||
-                    run != null && selection?.HistoryId != run.HistoryId)
-                    return null;
+                if (!Current()) return null;
 
-                var title = run == null ? "Import file" : retry ? "Choose another default export folder" : "Choose default export folder";
+                var title = Comparison(run == null ? "Import file" :
+                    retry ? "Choose another default export folder" : "Choose default export folder");
+                var downloads = OS.GetSystemDir(OS.SystemDir.Downloads);
+                // Controller Back is handled in-game and cannot dismiss a Windows dialog.
+                if (OperatingSystem.IsWindows() && NControllerManager.Instance?.InputType != InputType.Controller)
+                {
+                    try
+                    {
+                        var path = await WindowsRunPicker.Choose(GetWindow(), title, destination, downloads, run != null);
+                        return Current() ? path : null;
+                    }
+                    catch (Exception error)
+                    {
+                        Log.Warn($"Seedline: falling back to the in-game picker: {error}");
+                        if (!Current()) return null;
+                    }
+                }
+
                 dialog = new FileDialog
                 {
                     Name = "RunFile",
-                    // On Windows the native picker can disappear behind the still-interactive game.
                     UseNativeDialog = !OperatingSystem.IsWindows(),
                     FileMode = run == null ? FileDialog.FileModeEnum.OpenFile : FileDialog.FileModeEnum.OpenDir,
                     DisplayMode = FileDialog.DisplayModeEnum.List,
-                    Title = Comparison(title),
+                    Title = title,
                     Access = FileDialog.AccessEnum.Filesystem
                 };
                 AddChild(dialog);
-                var start = run != null && Directory.Exists(destination) ? destination : OS.GetSystemDir(OS.SystemDir.Downloads);
+                var start = run != null && Directory.Exists(destination) ? destination : downloads;
                 if (Directory.Exists(start)) dialog.CurrentDir = start;
                 var choice = new TaskCompletionSource<string?>();
                 dialog.Canceled += () => choice.TrySetResult(null);
