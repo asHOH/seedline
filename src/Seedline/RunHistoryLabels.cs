@@ -173,6 +173,18 @@ internal static class RunHistoryLabels
     }
 
     [OptionalPatch("RunHistoryLabel")]
+    [HarmonyPatch(typeof(NRunHistoryPlayerIcon), nameof(NRunHistoryPlayerIcon.LoadRun))]
+    private static class AscensionNumber
+    {
+        private static void Prefix(RunHistory history, MegaLabel ____ascensionLabel, TextureRect ____ascensionIconStandard)
+        {
+            if (history.GameMode == GameMode.Dread) return; // Dread shows a streak instead.
+            // The native label can start just 14 px wide in Chinese. Let both digits fit before autosizing.
+            ____ascensionLabel.CustomMinimumSize = new(____ascensionIconStandard.Size.X, 0);
+        }
+    }
+
+    [OptionalPatch("RunHistoryLabel")]
     [HarmonyPatch(typeof(NRunHistory), "LoadTimeDetails")]
     private static class Display
     {

@@ -455,6 +455,17 @@ public static partial class Probe
             }
             if (scenario == "replay-entry")
             {
+                var fixture = JsonNode.Parse(before[files.Max()!])!;
+                if ((string?)fixture["game_mode"] == "standard" && (int?)fixture["ascension"] == 10)
+                {
+                    var playerIcon = history.GetNode<Control>("%PlayerIconContainer").GetChild<NRunHistoryPlayerIcon>(0);
+                    var number = playerIcon.GetNode<MegaCrit.Sts2.addons.mega_text.MegaLabel>("%AscensionLabel");
+                    var flame = playerIcon.GetNode<TextureRect>("%AscensionIconStandard");
+                    Check(flame.IsVisibleInTree() && number.IsVisibleInTree() && number.Text == "10" &&
+                        number.GetThemeFontSize("font_size") == number.MaxFontSize &&
+                        Math.Abs(number.GetGlobalRect().GetCenter().X - flame.GetGlobalRect().GetCenter().X) <= 2,
+                        "both Ascension digits fit at full size in the center of the history flame");
+                }
                 var older = files.Min()!;
                 File.Move(older, older + ".hidden");
                 try
