@@ -162,21 +162,34 @@ public static partial class Probe
         Check(bar.Source == HistorySource.Imported && saves.GetAllRunHistoryNames().SequenceEqual(files) &&
             saves.Progress.GetTotalNumberOfRuns() == count, "the shared run opens without changing personal histories or statistics");
         await Screenshot("sharing-imported");
-        history.GetNode<NConfirmButton>("CompareSeedlineRuns").ForceClick();
-        var screen = history.GetNode<Control>("SeedlineComparison");
-        await WaitForComparison(screen);
+        async Task<(Control Screen, RunPicker Left, RunPicker Right)> Inspect()
+        {
+            history.GetNode<NConfirmButton>("CompareSeedlineRuns").ForceClick();
+            var view = history.GetNode<Control>("SeedlineComparison");
+            await WaitForComparison(view);
+            return (view, (RunPicker)view.FindChild("LeftRun", true, false)!, (RunPicker)view.FindChild("RightRun", true, false)!);
+        }
+        var (screen, left, right) = await Inspect();
         Drop(Path.Combine(root, "missing.seedline"));
         Check(NModalContainer.Instance?.OpenModal == null, "comparison blocks drops on the underlying history");
-        var left = (RunPicker)screen.FindChild("LeftRun", true, false)!;
-        var right = (RunPicker)screen.FindChild("RightRun", true, false)!;
         static bool Imported(RunPicker picker) => picker.FindChild("ImportedBadge", true, false) != null &&
             picker.AccessibilityName.Contains(NoticeText.Comparison("Imported"), StringComparison.Ordinal);
-        Check(Imported(left) && !Imported(right) && right.Selected >= 0, "the imported run can pair with its personal original");
+        var runs = LocalHistories().ToArray();
+        var originalRun = runs[0];
+        var alternative = runs.First(r => r != originalRun && RunComparisonData.Problems(r.Setup, originalRun.Setup).Length == 0);
+        static bool Shows(RunPicker picker, SavedRun run) =>
+            picker.AccessibilityName == RunFormat.AccessibleName(RunFormat.FormatDate(run.History), run);
+        Check(Imported(left) && Shows(right, alternative), "an import prefers another playthrough over its personal original");
         await Screenshot("sharing-comparison");
         Click(((Button)screen.FindChild("SwapRuns", true, false)!).GetGlobalRect().GetCenter());
         await WaitForComparison(screen);
         Check(!Imported(left) && Imported(right), "the import badge follows a swap");
         await Screenshot("sharing-swapped");
+        left.EmitSignal(Button.SignalName.Pressed);
+        await WaitForComparison(screen);
+        left.Rows.GetChild<Button>(0).EmitSignal(Button.SignalName.Pressed);
+        await WaitForComparison(screen);
+        Check(Shows(left, originalRun) && Imported(right), "manual selection keeps the original and its imported copy together");
         screen.GetNode<NBackButton>("CloseComparison").ForceClick();
         await Delay(.4);
         void ToggleSource() => Click(shared.GetNode<Label>("Caption").GetGlobalRect().GetCenter());
@@ -186,6 +199,10 @@ public static partial class Probe
             toggle == shared.GetGlobalRect() && actions == ActionRects(), "clicking the caption restores export without moving the switch");
         Move(new(20, 20));
         await Screenshot("sharing-both");
+        (screen, left, right) = await Inspect();
+        Check(Shows(left, originalRun) && Shows(right, alternative), "personal history also prefers a distinct playthrough");
+        screen.GetNode<NBackButton>("CloseComparison").ForceClick();
+        await Delay(.4);
         Click(toggle.Position + new Vector2(16, toggle.Size.Y / 2));
         await Delay(.5);
         Check(bar.Source == HistorySource.Imported && history.GetNode<Control>("ScreenContents").Visible && ImportsView() &&
@@ -241,6 +258,17 @@ public static partial class Probe
         await SelectFile(import, FileDialog.FileModeEnum.OpenFile, path);
         Check(bar.Source == HistorySource.Imported && ImportsView() && RunBundle.Names().Count() == 1,
             "Import file in personal history opens the existing copy and hides export");
+
+        var otherPath = Directory.GetFiles(root, alternative.HistoryId.File.Name, SearchOption.AllDirectories).Single();
+        File.Move(otherPath, otherPath + ".hidden");
+        try
+        {
+            (screen, left, right) = await Inspect();
+            Check(Imported(left) && Shows(right, originalRun), "the original is the automatic fallback when no other playthrough matches");
+            screen.GetNode<NBackButton>("CloseComparison").ForceClick();
+            await Delay(.4);
+        }
+        finally { File.Move(otherPath + ".hidden", otherPath); }
 
         game.MainMenu.SubmenuStack.Pop();
         await Delay(.5);

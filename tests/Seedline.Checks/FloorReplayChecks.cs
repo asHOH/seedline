@@ -580,6 +580,23 @@ public static partial class Checks
                 stats == JsonSerializationUtility.ToJson(saves.Progress.ToSerializable()) && !saves.HasRunSave,
                 "sharing both entries and the victory makes a comparable copy without adding personal history, progress or Continue");
 
+            var historyOnly = Path.Combine(root, "history-only.seedline");
+            File.WriteAllBytes(historyOnly, RunBundle.Create(RunHistoryLabels.SerializeHistory(source.History), null).File);
+            var copyFile = RunBundle.Import(historyOnly).File;
+            var copy = HistoryLibrary.Current.LoadInspectable(copyFile)!;
+            Assert(copyFile != file && copy.IsSharedCopyOf(imported) && source.IsSharedCopyOf(copy),
+                "different checkpoint coverage does not make another playthrough");
+            copy.Records!["history_revision"] = Guid.NewGuid().ToString();
+            Assert(!copy.IsSharedCopyOf(imported), "another ending of the same run is a distinct playthrough");
+            copy.Records.Remove("history_revision");
+            var legacy = HistoryLibrary.Current.LoadInspectable(copyFile)!;
+            legacy.Records!.Remove("history_revision");
+            Assert(copy.IsSharedCopyOf(legacy), "identical legacy records are copies");
+            legacy.Records["reloads"] = (int?)copy.Records["reloads"] + 1 ?? 1;
+            Assert(!copy.IsSharedCopyOf(legacy), "legacy histories can differ despite matching run IDs and start times");
+            storage.Delete($"imports/{copyFile.Name}");
+            File.Delete(historyOnly);
+
             var branchPath = Path.Combine(root, "branch.seedline");
             await RunBundle.Export(victoryHistory, branchPath);
             var (branchFile, _) = RunBundle.Import(branchPath);

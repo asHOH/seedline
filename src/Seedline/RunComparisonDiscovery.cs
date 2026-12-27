@@ -70,6 +70,7 @@ internal sealed partial class RunComparisonScreen
     private sealed class PartnerSearch(RunComparisonData.Setup setup)
     {
         private int cursor;
+        private int? newestCopy;
         internal int? Result { get; private set; }
 
         internal bool IsPartner(Catalog catalog, int selected, int candidate) =>
@@ -95,10 +96,14 @@ internal sealed partial class RunComparisonScreen
             {
                 var id = catalog.Read(cursor, setup.Seed);
                 cursor++;
-                if (IsPartner(catalog, selected, id)) Result = id;
+                if (IsPartner(catalog, selected, id))
+                {
+                    if (fork.IsSharedCopyOf(catalog.Runs[id])) newestCopy ??= id;
+                    else Result = id;
+                }
                 if (Stopwatch.GetElapsedTime(started) >= discoveryBudget) break;
             }
-            if (cursor == count) Result ??= SingleRun;
+            if (cursor == count) Result ??= newestCopy ?? SingleRun;
         }
     }
 

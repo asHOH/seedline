@@ -34,6 +34,19 @@ internal sealed class SavedRun(RunHistory history, HistoryFile? file = null)
     internal CheckpointInventory? Entry(int? floor) => floor == null ? null : Inventory.Entry(floor.Value);
     internal RunComparisonPair.Side ComparisonSide() => RunComparisonPair.Side.History(Json, Room.Records);
 
+    internal bool IsSharedCopyOf(SavedRun other)
+    {
+        if (History.StartTime != other.History.StartTime ||
+            HistoryId.Source == HistorySource.Personal && other.HistoryId.Source == HistorySource.Personal) return false;
+
+        // The same ending can be exported with different subsets of its checkpoints.
+        if (Records?["history_revision"] != null) return FloorReplay.MatchesParent(other, Records);
+
+        // Older runs have no revision. The run ID alone can cover different endings.
+        var type = JsonSerializationUtility.GetTypeInfo<RunHistory>();
+        return JsonNode.DeepEquals(JsonSerializer.SerializeToNode(History, type), JsonSerializer.SerializeToNode(other.History, type));
+    }
+
     private static bool SupportsMode(GameMode mode) => mode is GameMode.Standard or GameMode.Dread;
     internal static bool Supports(RunHistory history) => history.Players.Count == 1 && SupportsMode(history.GameMode) &&
         RunHistoryLabels.IsSeedline(history) && history.Modifiers?.All(m => m != null) == true;

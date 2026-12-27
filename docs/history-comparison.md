@@ -19,7 +19,8 @@ Share only with people you trust. The file includes the run history and availabl
 
 Your personal history lists the active profile’s runs. Seedline looks for partners among imports and across all available profiles, including enabled [Better Save Slots](compatibility.md#integrated-mods). A profile icon marks other profiles, with numbers for slots above 3. Viewing a run never switches profiles or changes its history.
 
-- Seedline normally selects the newest match. For a [room replay](#replay-from-a-floor), it selects the original run instead. If you started from the live map or the original is missing or ineligible, you can choose a match manually.
+- Seedline normally selects the newest matching playthrough. It pairs an import with a copy of the same run only if no other playthrough matches. You can still select either copy yourself.
+- For a [room replay](#replay-from-a-floor), Seedline selects the original run instead. If you started from the live map or the original is missing or ineligible, you can choose a match manually.
 - Choose a run on either side to replace it. Changing the left run keeps the right one if it still qualifies. Otherwise Seedline searches again. Choose **Single run** on the right to inspect one run, or continue alone if no partner qualifies.
 - You can start browsing immediately. Inspecting a room or item, scrolling or opening a selector stops the automatic search. Open a selector to load more runs.
 - Both runs must be single-player Seedline runs with the same seed, character, modifier settings and Ascension group (A0, A1–6 or A7–10). Standard and Dread can pair. Daily and Blitz cannot. Auto-Anthonyology’s balance setting must match, though adjusted cards can differ.
