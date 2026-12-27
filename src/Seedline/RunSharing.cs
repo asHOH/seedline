@@ -84,9 +84,9 @@ internal sealed partial class RunComparisonScreen
         private const string FolderPreference = "export-folder.txt";
         private readonly LabeledTickbox shared = new() { Name = "SharedRuns", AccessibilityName = Comparison("View shared runs") };
         private readonly Label importedOnly = Text(Comparison("Shared runs"), 22, Neutral);
-        private readonly NPauseMenuButton export = TransferButton("ExportRun", "Export run", 214);
+        private readonly NPauseMenuButton export = TransferButton("ExportRun", "Export run", 214, 164);
         private readonly ComparisonButton folder = new() { Name = "ExportTo", Visible = false, AccessibilityName = Comparison("Export to another folder") };
-        private readonly NPauseMenuButton import = TransferButton("ImportRun", "Import file", 180);
+        private readonly NPauseMenuButton import = TransferButton("ImportRun", "Import file", 180, 118);
         private readonly Label status = Text("", 20, Neutral);
         private Tween? fade;
         private readonly Label empty = Text(Comparison("Choose Import file or drop a .seedline file here."), 24, Neutral);
@@ -98,13 +98,14 @@ internal sealed partial class RunComparisonScreen
         private string? destination;
         internal Func<string, Error> Reveal { get; set; } = path => OS.ShellShowInFileManager(path, false);
 
-        private static NPauseMenuButton TransferButton(string name, string caption, int width)
+        private static NPauseMenuButton TransferButton(string name, string action, int width, int compactWidth)
         {
             var button = GD.Load<PackedScene>("res://scenes/pause_menu/pause_menu_button.tscn").Instantiate<NPauseMenuButton>();
             button.Name = name;
             button.FocusMode = FocusModeEnum.All;
-            button.AccessibilityName = Comparison(caption);
-            button.CustomMinimumSize = new(width, 64);
+            button.AccessibilityName = Comparison(action);
+            var caption = ComparisonLabel(name, button.AccessibilityName);
+            button.CustomMinimumSize = new(caption == button.AccessibilityName ? width : compactWidth, 64);
             button.GetNode<Control>("ButtonImage").PivotOffset = button.CustomMinimumSize / 2;
             var label = button.GetNode<MegaLabel>("Label");
             label.MinFontSize = 18;
@@ -112,7 +113,7 @@ internal sealed partial class RunComparisonScreen
             label.AddThemeConstantOverride("outline_size", 10);
             label.OffsetLeft = 20;
             label.OffsetRight = -20;
-            label.SetTextAutoSize(button.AccessibilityName);
+            label.SetTextAutoSize(caption);
             return button;
         }
 
