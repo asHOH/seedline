@@ -17,15 +17,19 @@ See [detailed gameplay changes](design/DESIGN.md#shared-vanilla-deviations).
 
 Requires StS2 **v0.115.0+**. Windows is supported. macOS (Apple Silicon and Intel) is experimental and untested. Check [mod compatibility](docs/compatibility.md) before playing.
 
+**Android is experimental.** Tested on MuMu Player (Android 12) with [Sts2MobileLauncher](https://github.com/ModinMobileSTS/Sts2MobileLauncher) v0.1.15, compatibility pack 0.8.1 and StS2 v0.115.0. Physical devices are untested.
+
 - **Single-player** — Standard, Dread and Custom runs with any combination of Flight, Murderous, Terminal, Night Terrors, Midas, Big Game Hunter, Character Cards, Hoarder and Draft.
 - **Inactive** — Multiplayer, Blitz, Daily and runs with other custom modifiers. Multiplayer partners don’t need Seedline.
 
 ## Install
 
-Subscribe on [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3843171761) (recommended). For manual installation, download `Seedline-<version>.zip` from the [latest release](https://github.com/asHOH/seedline/releases/latest), close the game and extract `Seedline/` into `mods`.
+On desktop, subscribe on [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3843171761) (recommended). For manual installation, download `Seedline-<version>.zip` from the [latest release](https://github.com/asHOH/seedline/releases/latest), close the game and extract `Seedline/` into `mods`.
 
 - **Windows** — `mods` beside `SlayTheSpire2.exe`.
 - **macOS** — `SlayTheSpire2.app` → **Show Package Contents** → `Contents/MacOS/mods`.
+
+On **Android**, use a [ZIP built from this branch](docs/development.md#experimental-android-check). The published v0.4.2 ZIP predates Android support. In a separate launcher profile, choose **Mods → Import MOD**, select the ZIP without extracting it and enable both mod loading and Seedline.
 
 ## Starting a run
 
@@ -51,6 +55,7 @@ For vanilla runs, try [SeedReview](https://github.com/938936/Sts2-SeedReview).
 - Post steps to reproduce bugs in [Workshop discussions](https://steamcommunity.com/sharedfiles/filedetails/discussions/3843171761/) or QQ group **609823795**. **Send the ZIP privately to the maintainer via QQ.** Comparison and mid-run reports include a screenshot.
   - **Two-run comparisons** — Select a floor or pin rooms, then choose **Export diagnostics** (top right).
   - **Other issues** — In **Settings → General**, choose **Export diagnostics** beside **Seedline**.
+  - **Android** — If the file manager doesn’t open, go to **Game → Browse files** in the launcher. Long-press the `BugReport-Seedline-…zip` file in the top folder and choose **Export**.
 
 ## Learn more
 

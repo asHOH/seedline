@@ -19,6 +19,19 @@ Full verification includes a [floor replay](implementation.md#floor-replay) chec
 - Close the game before deploying. Add `-Deploy` to full verification or run `./scripts/deploy.ps1 -GameDir $game` afterward.
 - On Windows, `./scripts/check-macos.ps1 -GameDir $game -MacApp '<SlayTheSpire2.app>'` builds both Mac architectures and runs the Intel assembly on Windows. Native macOS is untested.
 
+### Experimental Android check
+
+Run `./scripts/package-release.ps1 -GameDir $game` in place of `verify.ps1` above. It runs full verification and creates `artifacts/Seedline-<version>.zip` without publishing. [Import the ZIP](../README.md#install) into an isolated Sts2MobileLauncher profile with only Seedline enabled. The launcher can list a mod even if its initializer failed.
+
+1. Start a standard solo Ironclad run at Ascension 0. Keep the ten-card starting deck and avoid draw modifiers. Look for **Replay from room…** on the map, then end turns in the first combat without playing cards. The draw pile should be empty before turn three.
+2. In the app’s `files/logs/seedline/decisions.jsonl`, find the new `run-start`. Match its session and run IDs to two `shuffle` records in the same combat, first `opening=true` and then `opening=false`. Compare the first five cards of each order with the hands on turns one and three respectively. If the log rotated, use the merged trace in **Full diagnostics**.
+3. Save and quit during that combat. Restart the app and choose Continue. In a new trace session, check that `checkpoint-restore` matches the run and boundary of the last `checkpoint-written` before quitting, with the reload count increased by one. The next opening `shuffle` for that run should repeat the original order.
+4. Finish the fight, compare the offer with `card-reward` and take a card. Enter another room and record the saved run ID, checkpoint, progress and history.
+5. From the map, replay an earlier visit with **Do not save**. Make a different choice and travel to another room before force-stopping the app. Before continuing, verify that the original save, progress and history are unchanged. Continue should return to the original checkpoint.
+6. Replay a room again, this time saving to an empty profile. The occupied slot should be unavailable. Resume the new replay and check that a different choice persists there without changing the original save.
+7. Finish the saved replay past floor 1. Once **Compendium** is unlocked, export the run from Run History and import the file. Check that the checkpoint counts match.
+8. Using touch, choose **Play again** on the import and save to a free profile. Toggle **Full route** on the map and leave **Compare** on. After victory or defeat past floor 1, open the comparison from the results and pin a room. [Export diagnostics](../README.md#saves--issues) and open the ZIP outside the app.
+
 ## Documentation map
 
 Keep each rule or procedure in one place. Summarize for other readers and link where possible.

@@ -57,10 +57,13 @@ public static class ModEntry
             Log.Info($"Seedline: inactive because {incompatible.manifest!.id} is enabled.");
             return;
         }
-        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS())
-            throw new PlatformNotSupportedException("This Seedline build requires Windows or macOS.");
-        if (OperatingSystem.IsMacOS())
-            Log.Info($"Seedline: starting experimental macOS build ({System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}).");
+        if (!OperatingSystem.IsWindows())
+        {
+            var platform = Godot.OS.GetName();
+            if (platform is not ("macOS" or "Android"))
+                throw new PlatformNotSupportedException("This Seedline build requires Windows, macOS or Android.");
+            Log.Info($"Seedline: starting experimental {platform} build ({System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}).");
+        }
         var release = ReleaseInfoManager.Instance.ReleaseInfo;
         GameBuild = GameCompatibility.Check(release?.Version, release?.Commit, message => Log.Warn(message));
 
