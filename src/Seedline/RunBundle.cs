@@ -10,7 +10,6 @@ using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
-using MegaCrit.Sts2.Core.Saves.Migrations;
 
 namespace Seedline;
 
@@ -38,6 +37,7 @@ internal static class RunBundle
     {
         if (run.HistoryId.Source != HistorySource.Personal || !path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Expected a personal run and a .seedline destination.");
+        RequireHistoryVersion(run.History.SchemaVersion);
         Validate(run.History);
         var json = RunHistoryLabels.SerializeHistory(run.History);
         await FloorArchive.Pending;
@@ -155,15 +155,18 @@ internal static class RunBundle
         return (history, file.AsMemory((12 + length)..^4));
     }
 
+    private static void RequireHistoryVersion(int version)
+    {
+        if (version <= 0) throw new InvalidDataException("Invalid run history version.");
+        if (version != SaveManager.Instance.GetLatestSchemaVersion<RunHistory>())
+            throw new NotSupportedException("Unsupported run history version.");
+    }
+
     private static void Validate(RunHistory history)
     {
-        if (history.SchemaVersion > 0 && history.SchemaVersion != SaveManager.Instance.GetLatestSchemaVersion<RunHistory>())
-            throw new NotSupportedException("Unsupported run history version.");
-
         // Native history allocates one control per slot and applies each card upgrade in a loop.
         // Both counts are eight-bit fields in the game's serialized player/card packets.
-        if (history.SchemaVersion <= 0 ||
-            history.Players is not [{ Id: 1, Character.Category: "CHARACTER", MaxPotionSlotCount: >= 0 and <= byte.MaxValue } player] ||
+        if (history.Players is not [{ Id: 1, Character.Category: "CHARACTER", MaxPotionSlotCount: >= 0 and <= byte.MaxValue } player] ||
             player.Deck?.All(c => c is { Id.Category: "CARD", CurrentUpgradeLevel: >= 0 and <= byte.MaxValue }) != true ||
             player.Relics?.All(r => r?.Id?.Category == "RELIC") != true || player.Potions?.All(p => p?.Id?.Category == "POTION") != true ||
             player.Badges?.All(b => !string.IsNullOrWhiteSpace(b?.Id)) != true || !Enum.IsDefined(history.PlatformType) ||
@@ -183,41 +186,14 @@ internal static class RunBundle
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
         if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("schema_version", out var schema) ||
-            schema.ValueKind != JsonValueKind.Number || !schema.TryGetInt32(out var version) || version <= 0)
+            schema.ValueKind != JsonValueKind.Number || !schema.TryGetInt32(out var version))
             throw new InvalidDataException("Missing run history version.");
-        var saves = SaveManager.Instance;
-        var latest = saves.GetLatestSchemaVersion<RunHistory>();
-        var history = version == latest ? root.Deserialize(JsonSerializationUtility.GetTypeInfo<RunHistory>()) :
-            MigrateHistory(document, saves, version, latest);
+        RequireHistoryVersion(version);
+        var history = root.Deserialize(JsonSerializationUtility.GetTypeInfo<RunHistory>());
         if (history == null || root.TryGetProperty(RunHistoryLabels.ComparisonName, out var comparison) &&
             comparison.ValueKind != JsonValueKind.Null && RunHistoryLabels.ComparisonRecords(history) == null)
             throw new InvalidDataException("Missing or damaged history records.");
         Validate(history);
-        return history;
-    }
-
-    private static RunHistory MigrateHistory(JsonDocument document, SaveManager saves, int version, int latest)
-    {
-        // Native LoadSave can repair, infer a version or salvage an incomplete save. Only apply
-        // registered history migrations here. Schema 7 predates the game's supported histories.
-        if (version < 8 || version > latest || ProfileReadStore.For(saves) is not { } store)
-            throw new NotSupportedException("Unsupported run history version.");
-        var steps = store.Migrations.GetMigrationsForType(typeof(RunHistory));
-        var data = new MigratingData(document);
-        while (version < latest)
-        {
-            var step = steps.FirstOrDefault(m => m.FromVersion == version);
-            if (step == null || step.ToVersion <= version || step.ToVersion > latest)
-                throw new NotSupportedException("No migration for this history.");
-            try { data = step.Migrate(data); }
-            catch (MigrationException e) { throw new InvalidDataException("Invalid older run history.", e); }
-            version = step.ToVersion;
-        }
-        var history = data.ToObject<RunHistory>();
-        var root = document.RootElement;
-        if (!root.TryGetProperty("start_time", out var start) || start.ValueKind != JsonValueKind.Number ||
-            !start.TryGetInt64(out var original) || history.StartTime != original)
-            throw new InvalidDataException("Run history identity changed during migration.");
         return history;
     }
 

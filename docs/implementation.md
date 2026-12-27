@@ -37,7 +37,7 @@ A `.seedline` file contains `SLN1`, the compressed and expanded history lengths 
 
 Keep the original bytes in account-local `ModStorage` under `imports/`, named by start time and the first 128 bits of the file’s SHA-256. Saved replays can refer to this exact name. Recheck identity on read. Only [Run History](../src/Seedline/RunSharing.cs) and [Seedline’s readers](../src/Seedline/HistoryLibrary.cs) see imports. Never register them with the game’s save manager.
 
-Read the declared game history schema before deserialization. For older supported histories, apply the game's registered migrations in memory, including model renames in comparison records. Require a complete path and validate the resulting single-player history. Never repair an import or migrate checkpoint saves.
+Require the game's current history schema on export, import and reopen. Check the declared version before deserialization and validate the single-player history. The first shared runs use schema 12. When the game changes it, revisit migration for those files, including stored imports. Never repair an import or migrate checkpoint saves.
 
 Validate the file and pack checksums and owner. On import and checkpoint access, decode supported packs and match the exact set of checkpoint IDs. A newer pack version hides room checkpoints. A newer comparison schema permits only native history browsing. Neither fallback applies to damaged data.
 

@@ -152,7 +152,7 @@ public static partial class Checks
                     "reopening and reimporting retain the original bytes, identity and usable checkpoint count");
                 if (expected > 0)
                     Assert(RunBundle.Checkpoint(file.Name, reference.Id).Bytes.AsSpan().SequenceEqual(originalSave.Span),
-                        "migrating history leaves the imported checkpoint byte-exact");
+                        "reopening a shared run leaves the imported checkpoint byte-exact");
                 else
                 {
                     try
@@ -185,26 +185,21 @@ public static partial class Checks
         }
 
         var current = JsonNode.Parse(json.Span)!.AsObject();
+        var reopened = Reopen(bundle, 3);
+        Assert(JsonNode.DeepEquals(JsonNode.Parse(RunHistoryLabels.SerializeHistory(reopened)), current),
+            "reopening a shared run preserves its history and comparison records");
+
         var latest = SaveManager.Instance.GetLatestSchemaVersion<RunHistory>();
-        var old = current.DeepClone().AsObject();
-        old["schema_version"] = 8;
-        old["game_mode"] = "custom";
-        old.Remove("is_custom_game");
-        old["players"]![0]!["deck"] = JsonNode.Parse("""[{"id":"CARD.PREPARE"},{"id":"CARD.SCARE"},{"id":"CARD.RAPID_SHOT"}]""");
-        var comparison = old[RunHistoryLabels.ComparisonName]!;
-        var card = comparison["inventories"]!["states"]![0]!;
-        card["id"] = "CARD.RAPID_SHOT";
-        var migrated = Reopen(RunBundle.Create(old.ToJsonString(), FloorArchive.Open(reference.Run)).File, 3);
-        card["id"] = "CARD.TWIN_SHOT";
-        Assert(migrated.SchemaVersion == latest && migrated.GameMode == GameMode.Standard && migrated.IsCustomGame &&
-            migrated.Players[0].Deck.Select(c => c.Id!.ToString()).SequenceEqual(["CARD.PREPARED", "CARD.SIDESTEP", "CARD.TWIN_SHOT"]) &&
-            RunHistoryLabels.IsSeedline(migrated) && JsonNode.DeepEquals(RunHistoryLabels.ComparisonRecords(migrated), comparison),
-            "native history migrations from v8 update custom mode and card IDs while preserving Seedline metadata");
+        var unsupported = current.DeepClone();
+        unsupported["players"] = "unreadable on this version";
+        unsupported["schema_version"] = latest - 1;
+        Reject<NotSupportedException>(RunBundle.Create(unsupported.ToJsonString(), null).File);
+        unsupported["schema_version"] = latest + 1;
+        Reject<NotSupportedException>(RunBundle.Create(unsupported.ToJsonString(), null).File);
+        unsupported["schema_version"] = 0;
+        Reject<InvalidDataException>(RunBundle.Create(unsupported.ToJsonString(), null).File);
 
         var future = current.DeepClone();
-        future["schema_version"] = latest + 1;
-        Reject<NotSupportedException>(RunBundle.Create(future.ToJsonString(), null).File);
-        future["schema_version"] = latest;
         future[RunHistoryLabels.ComparisonName]!["schema_version"] = ComparisonState.SchemaVersion + 1;
         var packedFuture = RunBundle.Create(future.ToJsonString(), FloorArchive.Open(reference.Run));
         Assert(packedFuture.Included == 3, "the newer comparison sample includes all three checkpoints");
