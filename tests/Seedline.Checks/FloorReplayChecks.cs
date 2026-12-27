@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using HarmonyLib;
@@ -128,6 +129,113 @@ public static partial class Checks
     {
         submittedDamage = score;
         return false;
+    }
+
+    private static void CheckImportCompatibility(string root, SavedRun source, FloorReference reference, byte[] bundle)
+    {
+        var path = Path.Combine(root, "compatibility.seedline");
+        var storage = ModStorage.For(ModEntry.Id);
+        var start = source.History.StartTime;
+        var (json, packed) = RunBundle.Split(bundle);
+        var originalSave = FloorArchive.Decode(reference.Run, packed)![reference.Id];
+        RunHistory Reopen(byte[] bytes, int expected)
+        {
+            File.WriteAllBytes(path, bytes);
+            var (file, count, known) = RunBundle.Import(path);
+            var key = $"imports/{file.Name}";
+            try
+            {
+                var history = HistoryLibrary.Current.Load(file, start);
+                Assert(history != null && !known && count == expected &&
+                    file == new HistoryFile(HistorySource.Imported, RunBundle.Name(start, bytes)) &&
+                    RunBundle.Import(path) == (file, count, true) && bytes.SequenceEqual(storage.ReadBytes(key)!),
+                    "reopening and reimporting retain the original bytes, identity and usable checkpoint count");
+                if (expected > 0)
+                    Assert(RunBundle.Checkpoint(file.Name, reference.Id).Bytes.AsSpan().SequenceEqual(originalSave.Span),
+                        "migrating history leaves the imported checkpoint byte-exact");
+                else
+                {
+                    try
+                    {
+                        RunBundle.Checkpoint(file.Name, reference.Id);
+                        throw new Exception("A limited import exposed a checkpoint.");
+                    }
+                    catch (InvalidDataException) { }
+                }
+                return history!;
+            }
+            finally
+            {
+                if (!known) storage.Delete(key);
+                File.Delete(path);
+            }
+        }
+
+        void Reject<T>(byte[] bytes) where T : Exception
+        {
+            File.WriteAllBytes(path, bytes);
+            try
+            {
+                var (file, _, known) = RunBundle.Import(path);
+                if (!known) storage.Delete($"imports/{file.Name}");
+                throw new Exception($"Expected {typeof(T).Name} on import.");
+            }
+            catch (T) { Assert(!storage.Exists($"imports/{RunBundle.Name(start, bytes)}"), "a rejected import is not stored"); }
+            finally { File.Delete(path); }
+        }
+
+        var current = JsonNode.Parse(json.Span)!.AsObject();
+        var latest = SaveManager.Instance.GetLatestSchemaVersion<RunHistory>();
+        var old = current.DeepClone().AsObject();
+        old["schema_version"] = 8;
+        old["game_mode"] = "custom";
+        old.Remove("is_custom_game");
+        old["players"]![0]!["deck"] = JsonNode.Parse("""[{"id":"CARD.PREPARE"},{"id":"CARD.SCARE"},{"id":"CARD.RAPID_SHOT"}]""");
+        var comparison = old[RunHistoryLabels.ComparisonName]!;
+        var card = comparison["inventories"]!["states"]![0]!;
+        card["id"] = "CARD.RAPID_SHOT";
+        var migrated = Reopen(RunBundle.Create(old.ToJsonString(), FloorArchive.Open(reference.Run)).File, 3);
+        card["id"] = "CARD.TWIN_SHOT";
+        Assert(migrated.SchemaVersion == latest && migrated.GameMode == GameMode.Standard && migrated.IsCustomGame &&
+            migrated.Players[0].Deck.Select(c => c.Id!.ToString()).SequenceEqual(["CARD.PREPARED", "CARD.SIDESTEP", "CARD.TWIN_SHOT"]) &&
+            RunHistoryLabels.IsSeedline(migrated) && JsonNode.DeepEquals(RunHistoryLabels.ComparisonRecords(migrated), comparison),
+            "native history migrations from v8 update custom mode and card IDs while preserving Seedline metadata");
+
+        var future = current.DeepClone();
+        future["schema_version"] = latest + 1;
+        Reject<NotSupportedException>(RunBundle.Create(future.ToJsonString(), null).File);
+        future["schema_version"] = latest;
+        future[RunHistoryLabels.ComparisonName]!["schema_version"] = ComparisonState.SchemaVersion + 1;
+        var packedFuture = RunBundle.Create(future.ToJsonString(), FloorArchive.Open(reference.Run));
+        Assert(packedFuture.Included == 3, "the newer comparison sample includes all three checkpoints");
+        var browse = Reopen(packedFuture.File, 0);
+        Assert(browse.Seed == source.History.Seed && RunHistoryLabels.IsSeedline(browse) &&
+            !SavedRun.CanInspect(browse) && !HistoryReplay.CanReplay(browse),
+            "a newer comparison with a valid checkpoint pack leaves only native browsing available");
+
+        var newer = SharedRunFixture.NewerPack(bundle);
+        var pack = bundle.AsSpan(bundle.Length - packed.Length - 4, packed.Length);
+        pack[^1] ^= 1;
+        SharedRunFixture.Checksum(bundle);
+        Reject<InvalidDataException>(bundle);
+        foreach (var id in new[] { reference.Run, reference.Id })
+        {
+            var offset = pack.IndexOf(Encoding.UTF8.GetBytes(id.ToString()));
+            var original = pack[offset];
+            pack[offset] = (byte)(original == '0' ? '1' : '0');
+            SharedRunFixture.Checksum(pack);
+            SharedRunFixture.Checksum(bundle);
+            Reject<InvalidDataException>(bundle);
+            pack[offset] = original;
+        }
+
+        var withoutPack = Reopen(newer, 0);
+        var records = current[RunHistoryLabels.ComparisonName]!.AsObject();
+        records.Remove("floor_entries");
+        records.Remove("floor_victories");
+        Assert(SavedRun.CanInspect(withoutPack) && HistoryReplay.CanReplay(withoutPack) &&
+            JsonNode.DeepEquals(JsonNode.Parse(RunHistoryLabels.SerializeHistory(withoutPack)), current),
+            "a future pack keeps native history and comparison available without entry or victory references");
     }
 
     private static async Task CheckFloorReplay(string root)
@@ -571,12 +679,13 @@ public static partial class Checks
             var personal = saves.GetAllRunHistoryNames().Order().ToArray();
             var stats = JsonSerializationUtility.ToJson(saves.Progress.ToSerializable());
             var exported = await RunBundle.Export(source, path);
+            CheckImportCompatibility(root, source, reference, File.ReadAllBytes(path));
             var (file, checkpoints, existing) = RunBundle.Import(path);
             var imported = HistoryLibrary.Current.LoadInspectable(file, source.History.StartTime)!;
             Assert(exported == (path, 3, 3) && !existing && checkpoints == 3 && file.Source == HistorySource.Imported && imported.HistoryId.File == file &&
                 FloorReplay.Resolve(imported, 2, ReplayPoint.Victory).Save.PreFinishedRoom != null &&
                 RunComparisonData.Problems(imported.Setup, source.Setup).Length == 0 &&
-                personal.SequenceEqual(saves.GetAllRunHistoryNames().Order()) &&
+                personal.SequenceEqual(saves.GetAllRunHistoryNames().Order()) && originalHistory.SequenceEqual(File.ReadAllBytes(historyPath)) &&
                 stats == JsonSerializationUtility.ToJson(saves.Progress.ToSerializable()) && !saves.HasRunSave,
                 "sharing both entries and the victory makes a comparable copy without adding personal history, progress or Continue");
 

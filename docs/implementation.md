@@ -35,7 +35,11 @@ One background writer stores compressed entries in account-local `ModStorage`, o
 
 A `.seedline` file contains `SLN1`, the compressed and expanded history lengths in bytes, the Brotli-compressed UTF-8 history (up to 8 MiB expanded), an optional [floor pack](#local-floor-archive) and a CRC32 of all preceding bytes. Lengths and checksum are little-endian 32-bit values. Browsing expands only the history.
 
-On import, check the envelope, single-player history, pack owner and exact set of checkpoint IDs. Keep a read-only copy in account-local `ModStorage` under `imports/`, named by start time and the first 128 bits of the file’s SHA-256. Recheck identity on read. Imports require the current history schema on every read and do not migrate. Only [Run History](../src/Seedline/RunSharing.cs) and [Seedline’s readers](../src/Seedline/HistoryLibrary.cs) see imports. Never register them with the game’s save manager.
+Keep the original bytes in account-local `ModStorage` under `imports/`, named by start time and the first 128 bits of the file’s SHA-256. Saved replays can refer to this exact name. Recheck identity on read. Only [Run History](../src/Seedline/RunSharing.cs) and [Seedline’s readers](../src/Seedline/HistoryLibrary.cs) see imports. Never register them with the game’s save manager.
+
+Read the declared game history schema before deserialization. For older supported histories, apply the game's registered migrations in memory, including model renames in comparison records. Require a complete path and validate the resulting single-player history. Never repair an import or migrate checkpoint saves.
+
+Validate the file and pack checksums and owner. On import and checkpoint access, decode supported packs and match the exact set of checkpoint IDs. A newer pack version hides room checkpoints. A newer comparison schema permits only native history browsing. Neither fallback applies to damaged data.
 
 ### Floor replay
 

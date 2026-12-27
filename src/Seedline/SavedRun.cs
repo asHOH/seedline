@@ -52,7 +52,8 @@ internal sealed class SavedRun(RunHistory history, HistoryFile? file = null)
         RunHistoryLabels.IsSeedline(history) && history.Modifiers?.All(m => m != null) == true;
 
     // A floor-one ending can still qualify for Play again.
-    internal static bool CanInspect(RunHistory history) => Supports(history) && FloorCount(history) != 1;
+    internal static bool CanInspect(RunHistory history) =>
+        Supports(history) && RunBundle.Limit(history)?.HistoryOnly != true && FloorCount(history) != 1;
     internal static int FloorCount(RunHistory history) => history.MapPointHistory.Sum(act => act.Count);
 
     private JsonObject DisplayHistory()

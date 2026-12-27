@@ -60,7 +60,9 @@ internal sealed record ReplayVisit(int Floor, MapPointHistoryEntry Point, Replay
         var entry = FloorReference.Find(run.Records, floor) != null;
         var victory = FloorReference.Find(run.Records, floor, ReplayPoint.Victory) != null &&
             !IsFinalBoss(run.History, floor);
-        var problem = !entry && !victory
+        var problem = RunBundle.Limit(run.History) != null
+            ? Comparison("Newer checkpoint format. Room replay unavailable.")
+            : !entry && !victory
             ? Comparison("No checkpoint was recorded for this visit.")
             : !HistoryReplay.CanReplay(run.History) ? Comparison("This run is incompatible with the current game.") : null;
         if (side == null)

@@ -47,13 +47,13 @@ public sealed class RunBundleTests
         var records = JsonNode.Parse(history.Span)!["seedline_comparison"]!.AsObject();
         Assert.Equal([(1, first), (2, next)], ComparisonState.FloorEntries(records));
         Assert.Equal([(1, victory), (3, victoryOnly)], ComparisonState.FloorEntries(records, ReplayPoint.Victory));
-        var data = FloorArchive.Decode(run, pack.Span)!;
+        var data = FloorArchive.Decode(run, pack)!;
         Assert.Equal([first, victory, next, victoryOnly], data.Keys);
         Assert.Equal([1], data[first].ToArray());
         Assert.Equal([3], data[victory].ToArray());
         Assert.Equal([4], data[next].ToArray());
         Assert.Equal([5], data[victoryOnly].ToArray());
-        Assert.Null(FloorArchive.Decode(Guid.NewGuid(), pack.Span));
+        Assert.Null(FloorArchive.Decode(Guid.NewGuid(), pack));
         Assert.Equal(source, files);
     }
 
@@ -77,7 +77,7 @@ public sealed class RunBundleTests
         var (history, pack) = RunBundle.Split(RunBundle.Create(json, archive).File);
         var comparison = JsonNode.Parse(history.Span)!["seedline_comparison"]!;
         Assert.Null(comparison["replay_source"]!["history"]);
-        var checkpoint = JsonNode.Parse(FloorArchive.Decode(run, pack.Span)![id].Span)!["seedline"]!["comparison"]!;
+        var checkpoint = JsonNode.Parse(FloorArchive.Decode(run, pack)![id].Span)!["seedline"]!["comparison"]!;
         Assert.Null(checkpoint["replay_source"]!["history"]);
         Assert.Null(checkpoint["replay_prefix"]);
         Assert.Equal(3, (int)checkpoint["replay_source"]!["floor"]!);

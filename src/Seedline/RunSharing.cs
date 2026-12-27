@@ -88,6 +88,7 @@ internal sealed partial class RunComparisonScreen
         private readonly ComparisonButton folder = new() { Name = "ExportTo", Visible = false, AccessibilityName = Comparison("Export to another folder") };
         private readonly NPauseMenuButton import = TransferButton("ImportRun", "Import file", 180, 118);
         private readonly Label status = Text("", 20, Neutral);
+        private string? importWarning;
         private Tween? fade;
         private readonly Label empty = Text(Comparison("Choose Import file or drop a .seedline file here."), 24, Neutral);
         private NRunHistory Screen => GetParent<NRunHistory>();
@@ -267,7 +268,13 @@ internal sealed partial class RunComparisonScreen
             if (Source == HistorySource.Personal) personalIndex = index;
             else importedIndex = index;
             SetTransfersEnabled(import.IsEnabled);
-            if (import.IsEnabled) ShowStatus("");
+            importWarning = run == null ? null : RunBundle.Limit(run.History) switch
+            {
+                { HistoryOnly: true } => Comparison("Newer comparison format. View history only."),
+                { HistoryOnly: false } => Comparison("Newer checkpoint format. Room replay unavailable."),
+                null => null
+            };
+            if (import.IsEnabled) ShowStatus(importWarning ?? "");
         }
 
         private void SetTransfersEnabled(bool enabled)
@@ -359,7 +366,11 @@ internal sealed partial class RunComparisonScreen
             if (!temporary) return;
             fade = status.CreateTween();
             fade.TweenProperty(status, "modulate:a", 0f, .4).SetDelay(5);
-            fade.Finished += () => status.Text = "";
+            fade.Finished += () =>
+            {
+                status.Text = importWarning ?? "";
+                if (importWarning != null) status.Modulate = Colors.White;
+            };
         }
 
         private static string CheckpointSummary(int included, int total = 0)
@@ -372,7 +383,7 @@ internal sealed partial class RunComparisonScreen
 
         private void Import(string path)
         {
-            ShowStatus("");
+            ShowStatus(importWarning ?? "");
             NHoverTipSet.Remove(import);
             var saved = false;
             try
@@ -386,7 +397,7 @@ internal sealed partial class RunComparisonScreen
                 if (!catalogs.TryGetValue(Screen, out var catalog) || catalog.Selected?.HistoryId.File != file)
                     throw new InvalidOperationException("The imported run could not be selected.");
                 var action = Comparison(existing ? "Opened existing import" : "Imported");
-                ShowStatus(action + " · " + CheckpointSummary(checkpoints), temporary: true);
+                ShowStatus(action + " · " + (importWarning ?? CheckpointSummary(checkpoints)), temporary: true);
             }
             catch (Exception error)
             {

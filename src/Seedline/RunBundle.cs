@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.IO.Hashing;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -9,6 +10,7 @@ using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
+using MegaCrit.Sts2.Core.Saves.Migrations;
 
 namespace Seedline;
 
@@ -19,6 +21,11 @@ internal static class RunBundle
     private const int MaxFile = MaxHistory + FloorArchive.MaxExpanded + 1024 * 1024;
     private const string Folder = "imports";
     private const string Extension = ".seedline";
+
+    // Do not mistake a newer comparison format for a legacy run with no build evidence.
+    internal sealed record ImportLimit(bool HistoryOnly);
+    private static readonly ConditionalWeakTable<RunHistory, ImportLimit> limits = new();
+    internal static ImportLimit? Limit(RunHistory history) => limits.TryGetValue(history, out var limit) ? limit : null;
 
     internal static string ExportName(string character, int ascension, string seed, DateTime date)
     {
@@ -62,9 +69,10 @@ internal static class RunBundle
     }
 
     private static Guid? RunId(JsonObject? records) =>
-        RunComparisonData.KnownSchema(records) &&
-        Guid.TryParse((string?)records!["run_id"], out var run) && run != Guid.Empty &&
-        Guid.TryParse((string?)records["history_revision"], out var revision) && revision != Guid.Empty ? run : null;
+        records?["run_id"] is JsonValue id && id.TryGetValue<string>(out var text) &&
+        Guid.TryParse(text, out var run) && run != Guid.Empty &&
+        records["history_revision"] is JsonValue value && value.TryGetValue<string>(out var ending) &&
+        Guid.TryParse(ending, out var revision) && revision != Guid.Empty ? run : null;
 
     private static IEnumerable<(int Floor, Guid Id)> References(JsonObject records) =>
         Enum.GetValues<ReplayPoint>().SelectMany(p => ComparisonState.FloorEntries(records, p));
@@ -170,14 +178,82 @@ internal static class RunBundle
             throw new InvalidDataException("Invalid or unsupported single-player Seedline history.");
     }
 
-    private static (RunHistory History, ReadOnlyMemory<byte> Pack) Open(byte[] file)
+    private static RunHistory ReadHistory(ReadOnlyMemory<byte> json)
     {
-        var (json, pack) = Split(file);
-        var history = JsonSerializer.Deserialize(json.Span, JsonSerializationUtility.GetTypeInfo<RunHistory>())
-            ?? throw new InvalidDataException("Missing run history.");
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("schema_version", out var schema) ||
+            schema.ValueKind != JsonValueKind.Number || !schema.TryGetInt32(out var version) || version <= 0)
+            throw new InvalidDataException("Missing run history version.");
+        var saves = SaveManager.Instance;
+        var latest = saves.GetLatestSchemaVersion<RunHistory>();
+        var history = version == latest ? root.Deserialize(JsonSerializationUtility.GetTypeInfo<RunHistory>()) :
+            MigrateHistory(document, saves, version, latest);
+        if (history == null || root.TryGetProperty(RunHistoryLabels.ComparisonName, out var comparison) &&
+            comparison.ValueKind != JsonValueKind.Null && RunHistoryLabels.ComparisonRecords(history) == null)
+            throw new InvalidDataException("Missing or damaged history records.");
         Validate(history);
-        if (RunHistoryLabels.ComparisonRecords(history) is { } records) RemoveLocators(records);
-        return (history, pack);
+        return history;
+    }
+
+    private static RunHistory MigrateHistory(JsonDocument document, SaveManager saves, int version, int latest)
+    {
+        // Native LoadSave can repair, infer a version or salvage an incomplete save. Only apply
+        // registered history migrations here. Schema 7 predates the game's supported histories.
+        if (version < 8 || version > latest || ProfileReadStore.For(saves) is not { } store)
+            throw new NotSupportedException("Unsupported run history version.");
+        var steps = store.Migrations.GetMigrationsForType(typeof(RunHistory));
+        var data = new MigratingData(document);
+        while (version < latest)
+        {
+            var step = steps.FirstOrDefault(m => m.FromVersion == version);
+            if (step == null || step.ToVersion <= version || step.ToVersion > latest)
+                throw new NotSupportedException("No migration for this history.");
+            try { data = step.Migrate(data); }
+            catch (MigrationException e) { throw new InvalidDataException("Invalid older run history.", e); }
+            version = step.ToVersion;
+        }
+        var history = data.ToObject<RunHistory>();
+        var root = document.RootElement;
+        if (!root.TryGetProperty("start_time", out var start) || start.ValueKind != JsonValueKind.Number ||
+            !start.TryGetInt64(out var original) || history.StartTime != original)
+            throw new InvalidDataException("Run history identity changed during migration.");
+        return history;
+    }
+
+    private static (RunHistory History, Dictionary<Guid, ReadOnlyMemory<byte>>? Entries) Open(byte[] file, bool decode)
+    {
+        var (json, bytes) = Split(file);
+        var history = ReadHistory(json);
+        var records = RunHistoryLabels.ComparisonRecords(history);
+        var historyOnly = records != null && !RunComparisonData.KnownSchema(records);
+        if (historyOnly && (records!["schema_version"] is not JsonValue schema ||
+            !schema.TryGetValue<int>(out var version) || version <= 0))
+            throw new InvalidDataException("Invalid comparison version.");
+        if (records != null) RemoveLocators(records);
+        FloorArchive.CheckpointPack? pack = null;
+        if (!bytes.IsEmpty)
+        {
+            if (RunId(records) is not { } run || FloorArchive.ReadPack(run, bytes) is not { } archive)
+                throw new InvalidDataException("Invalid floor pack or owner.");
+            pack = archive;
+        }
+        Dictionary<Guid, ReadOnlyMemory<byte>>? entries = null;
+        if (decode && pack is not { Supported: false })
+        {
+            var ids = records == null ? [] : References(records).Select(e => e.Id).ToArray();
+            entries = pack?.Decode();
+            if (pack == null ? ids.Length != 0 :
+                entries == null || entries.Count != ids.Length || !entries.Keys.ToHashSet().SetEquals(ids))
+                throw new InvalidDataException("The floor pack does not match the run history.");
+        }
+        if (historyOnly || pack is { Supported: false })
+        {
+            limits.Add(history, new(historyOnly));
+            foreach (var point in Enum.GetValues<ReplayPoint>()) records!.Remove(ComparisonState.CheckpointField(point));
+            entries = null;
+        }
+        return (history, entries);
     }
 
     // The stable name belongs to the exact bytes, not to a sender's filename or account.
@@ -200,19 +276,14 @@ internal static class RunBundle
         if (stream.Length is <= 0 or > MaxFile) throw new InvalidDataException("Invalid Seedline file size.");
         var file = new byte[stream.Length];
         stream.ReadExactly(file);
-        var (history, pack) = Open(file);
-        var records = RunHistoryLabels.ComparisonRecords(history);
-        var ids = records == null ? [] : References(records).Select(e => e.Id).ToArray();
-        if (pack.IsEmpty ? ids.Length != 0 : RunId(records) is not { } run ||
-            FloorArchive.Decode(run, pack.Span) is not { } entries || entries.Count != ids.Length || !entries.Keys.ToHashSet().SetEquals(ids))
-            throw new InvalidDataException("The floor pack does not match the run history.");
+        var (history, entries) = Open(file, decode: true);
         var name = Name(history.StartTime, file);
         var storage = ModStorage.For(ModEntry.Id);
         var key = $"{Folder}/{name}";
         var exists = storage.Exists(key);
         if (exists ? !file.AsSpan().SequenceEqual(storage.ReadBytes(key)) : !storage.WriteBytes(key, file))
             throw new StorageException();
-        return (new(HistorySource.Imported, name), ids.Length, exists);
+        return (new(HistorySource.Imported, name), entries?.Count ?? 0, exists);
     }
 
     internal static IEnumerable<string> Names()
@@ -228,18 +299,18 @@ internal static class RunBundle
         }
     }
 
-    private static (RunHistory History, ReadOnlyMemory<byte> Pack) Load(string name)
+    private static (RunHistory History, Dictionary<Guid, ReadOnlyMemory<byte>>? Entries) Load(string name, bool decode)
     {
         if (!ValidName(name) || ModStorage.For(ModEntry.Id).ReadBytes($"{Folder}/{name}") is not { } file)
             throw new InvalidDataException("The imported run is unavailable.");
-        var run = Open(file);
+        var run = Open(file, decode);
         if (Name(run.History.StartTime, file) != name) throw new InvalidDataException("The imported run has changed.");
         return run;
     }
 
     internal static RunHistory? Read(string name)
     {
-        try { return Load(name).History; }
+        try { return Load(name, decode: false).History; }
         catch (Exception error)
         {
             Log.Warn($"Seedline: could not read imported run: {error.Message}");
@@ -249,10 +320,8 @@ internal static class RunBundle
 
     internal static (RunHistory History, byte[] Bytes) Checkpoint(string name, Guid id)
     {
-        var (history, pack) = Load(name);
-        var records = RunHistoryLabels.ComparisonRecords(history);
-        if (RunId(records) is not { } run || !References(records!).Any(e => e.Id == id) ||
-            FloorArchive.Decode(run, pack.Span) is not { } entries || !entries.TryGetValue(id, out var bytes))
+        var (history, entries) = Load(name, decode: true);
+        if (entries == null || !entries.TryGetValue(id, out var bytes))
             throw new InvalidDataException("The imported checkpoint is unavailable.");
         return (history, bytes.ToArray());
     }

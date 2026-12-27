@@ -51,6 +51,7 @@ internal static class HistoryReplay
     }
 
     internal static bool CanReplay(RunHistory h) =>
+        RunBundle.Limit(h)?.HistoryOnly != true &&
         !string.IsNullOrWhiteSpace(h.Seed) && RunComparisonData.AscensionGroup(h.Ascension) >= 0 &&
         h.Acts.Count > 0 && h.Acts.All(id => ModelDb.GetByIdOrNull<ActModel>(id) != null) &&
         ModelDb.GetByIdOrNull<CharacterModel>(h.Players[0].Character) != null &&

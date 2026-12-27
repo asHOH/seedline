@@ -14,7 +14,7 @@ internal sealed class FloorArchive(Guid runId, Func<string, bool> exists, Func<s
 {
     private const int MaxManifest = 64 * 1024;
     internal const int MaxExpanded = 32 * 1024 * 1024;
-    private readonly record struct Entry(Guid Id, int Length);
+    internal readonly record struct Entry(Guid Id, int Length);
     private sealed record Manifest(int Version, Guid Run, Entry[] Entries);
 
     private static readonly object gate = new();
@@ -103,37 +103,61 @@ internal sealed class FloorArchive(Guid runId, Func<string, bool> exists, Func<s
         return file.ToArray();
     }
 
-    internal static Dictionary<Guid, ReadOnlyMemory<byte>>? Decode(Guid run, ReadOnlySpan<byte> file, bool loose = false)
+    internal static Dictionary<Guid, ReadOnlyMemory<byte>>? Decode(Guid run, ReadOnlyMemory<byte> file, bool loose = false) =>
+        ReadPack(run, file)?.Decode(loose);
+
+    // Version and owner are common to all packs. A newer payload need not use the same index.
+    internal static CheckpointPack? ReadPack(Guid run, ReadOnlyMemory<byte> bytes)
     {
+        var file = bytes.Span;
         if (file.Length < 8 || Crc32.HashToUInt32(file[..^4]) != BinaryPrimitives.ReadUInt32LittleEndian(file[^4..]))
             return null;
         var length = BinaryPrimitives.ReadInt32LittleEndian(file);
-        if (length is <= 0 or > MaxManifest || length > file.Length - 8) return null;
-        Manifest? manifest;
-        try { manifest = JsonSerializer.Deserialize<Manifest>(file.Slice(4, length)); }
+        if (length is <= 0 or > MaxManifest || length >= file.Length - 8) return null;
+        try
+        {
+            using var document = JsonDocument.Parse(bytes.Slice(4, length));
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("Version", out var version) || version.ValueKind != JsonValueKind.Number ||
+                !version.TryGetInt32(out var format) || format <= 0 ||
+                !root.TryGetProperty("Run", out var owner) || owner.ValueKind != JsonValueKind.String ||
+                !owner.TryGetGuid(out var id) || id != run) return null;
+            if (format != 1) return new(null, default);
+            if (!root.TryGetProperty("Entries", out var index) || index.Deserialize<Entry[]>() is not { Length: > 0 } entries)
+                return null;
+            return new(entries, bytes[(4 + length)..^4]);
+        }
         catch (JsonException) { return null; }
-        if (manifest is not { Version: 1, Entries: { Length: > 0 } entries } || manifest.Run != run ||
-            loose && entries.Length != 1) return null;
+    }
 
-        var total = 0;
-        foreach (var entry in entries)
-        {
-            if (entry.Length <= 0 || entry.Length > MaxExpanded - total) return null;
-            total += entry.Length;
-        }
+    internal sealed class CheckpointPack(Entry[]? entries, ReadOnlyMemory<byte> payload)
+    {
+        internal bool Supported => entries != null;
 
-        var compressed = file[(4 + length)..^4];
-        var raw = new byte[total];
-        using var decoder = new BrotliDecoder();
-        if (decoder.Decompress(compressed, raw, out var consumed, out var written) != OperationStatus.Done ||
-            consumed != compressed.Length || written != total) return null;
-        var result = new Dictionary<Guid, ReadOnlyMemory<byte>>(entries.Length);
-        var offset = 0;
-        foreach (var entry in entries)
+        internal Dictionary<Guid, ReadOnlyMemory<byte>>? Decode(bool loose = false)
         {
-            if (!result.TryAdd(entry.Id, raw.AsMemory(offset, entry.Length))) return null;
-            offset += entry.Length;
+            if (entries == null || loose && entries.Length != 1) return null;
+            var total = 0;
+            foreach (var entry in entries)
+            {
+                if (entry.Length <= 0 || entry.Length > MaxExpanded - total) return null;
+                total += entry.Length;
+            }
+
+            var compressed = payload.Span;
+            var raw = new byte[total];
+            using var decoder = new BrotliDecoder();
+            if (decoder.Decompress(compressed, raw, out var consumed, out var written) != OperationStatus.Done ||
+                consumed != compressed.Length || written != total) return null;
+            var result = new Dictionary<Guid, ReadOnlyMemory<byte>>(entries.Length);
+            var offset = 0;
+            foreach (var entry in entries)
+            {
+                if (!result.TryAdd(entry.Id, raw.AsMemory(offset, entry.Length))) return null;
+                offset += entry.Length;
+            }
+            return result;
         }
-        return result;
     }
 }

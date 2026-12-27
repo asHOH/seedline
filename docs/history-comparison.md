@@ -15,6 +15,8 @@ After a transfer, check the message below the buttons. An export showing **3/5 c
 
 Imports are read-only copies shared by your profiles on this device. They stay out of personal history, statistics and Steam Cloud. If you save a replay, the new run belongs to the profile you choose.
 
+Seedline opens older histories when the game can update them. If the checkpoint format is too new, you can still view the run and use it for comparisons it qualifies for. If the comparison format is too new, you can only view the history. Replaying a room requires a compatible game build and Seedline version even when the file includes checkpoints.
+
 Share only with people you trust. The file includes the run history and available saves, which can contain data from other mods. If a game update makes an import unreadable, ask the sender to export it again on your game version.
 
 ## Partner selection

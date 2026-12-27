@@ -328,6 +328,34 @@ public static partial class Probe
         }
         finally { File.Move(otherPath + ".hidden", otherPath); }
 
+        async Task CheckLimitedImport(byte[] bytes, string reason, string shot, bool historyOnly)
+        {
+            File.WriteAllBytes(path, bytes);
+            Drop(path);
+            await Delay(.6);
+            await Screenshot(shot);
+            Check(ImportsView() && history.GetNode<Control>("ScreenContents").Visible &&
+                history.GetNode<Control>("CompareSeedlineRuns").Visible == !historyOnly &&
+                history.GetNode<Control>("ReplaySeedlineRun").Visible == !historyOnly &&
+                status.Text == NoticeText.Comparison("Imported") + " · " + NoticeText.Comparison(reason) &&
+                bounds.Encloses(status.GetGlobalRect()) && status.GetGlobalRect().End.X < shared.GlobalPosition.X,
+                shot + " shows the native run, only supported actions and a reason beside the switch");
+            await Delay(5.1);
+            Check(status.Text == NoticeText.Comparison(reason) && status.Modulate.A == 1,
+                "the compatibility warning remains visible after import confirmation fades");
+            if (historyOnly) await Screenshot("sharing-history-only-warning");
+            var name = RunBundle.Names().Single(n => n != source.Name);
+            Check(storage.Delete($"imports/{name}"), "remove the extra compatibility sample");
+        }
+        if (withPacks)
+            await CheckLimitedImport(SharedRunFixture.NewerPack(original),
+                "Newer checkpoint format. Room replay unavailable.", "sharing-newer-pack", false);
+        var future = JsonNode.Parse(RunBundle.Split(original).History.Span)!;
+        future[RunHistoryLabels.ComparisonName]!["schema_version"] = ComparisonState.SchemaVersion + 1;
+        await CheckLimitedImport(RunBundle.Create(future.ToJsonString(), null).File,
+            "Newer comparison format. View history only.", "sharing-newer-comparison", true);
+        File.WriteAllBytes(path, original);
+
         game.MainMenu.SubmenuStack.Pop();
         await Delay(.5);
         saves.SwitchProfileId(2);
