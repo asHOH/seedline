@@ -67,9 +67,9 @@ public static partial class Checks
         var source = NoticeText.Comparison("Imported");
         var date = RunFormat.FormatDate(imported);
         var labels = ReplaySource.Labels(new(personal), copy);
-        Assert(labels[0] != labels[1] && labels[1].Caption.EndsWith(source, StringComparison.Ordinal) &&
+        Assert(!labels[0].Imported && labels[1].Imported && labels[1].Caption == date &&
             RunFormat.AccessibleName(date, copy).EndsWith(source, StringComparison.Ordinal),
-            "identical histories distinguish the import in replay and picker labels");
+            "identical histories distinguish the import by its replay badge and accessible picker name");
         Assert(personal.StartTime == imported.StartTime && file != library.Files(HistorySource.Personal).Single() &&
             ReferenceEquals(library.Load(file, key.StartTime), imported) && personalReads == 0,
             "a colliding import resolves only through its own reader");
