@@ -29,7 +29,7 @@ On desktop, subscribe on [Steam Workshop](https://steamcommunity.com/sharedfiles
 - **Windows** — `mods` beside `SlayTheSpire2.exe`.
 - **macOS** — `SlayTheSpire2.app` → **Show Package Contents** → `Contents/MacOS/mods`.
 
-On **Android**, use a [ZIP built from this branch](docs/development.md#experimental-android-check). The published v0.4.2 ZIP predates Android support. In a separate launcher profile, choose **Mods → Import MOD**, select the ZIP without extracting it and enable both mod loading and Seedline.
+On **Android**, download the [latest release ZIP](https://github.com/asHOH/seedline/releases/latest) without extracting it. In a separate Sts2MobileLauncher profile, choose **Mods → Import MOD**, select the ZIP and enable both mod loading and Seedline.
 
 ## Starting a run
 
@@ -38,7 +38,7 @@ On **Android**, use a [ZIP built from this branch](docs/development.md#experimen
 
 ## Run history
 
-- **[Share runs](docs/history-comparison.md#share-runs)** — Export a run with its available checkpoints. Import a friend’s run to compare routes or replay it without adding it to your history or statistics.
+- **[Share runs](docs/history-comparison.md#share-runs)** — Export a run with its available checkpoints or import a friend’s run to compare routes or replay it. Imports stay out of your personal history and statistics.
 - **Inspect / compare** — Open a Seedline run that ended past floor 1. Choose **Single run** or compare with a [matching run](docs/history-comparison.md#partner-selection) from your profiles or imports. Click either run to replace it.
 - **[Compare decisions](docs/history-comparison.md#decisions-and-rewards) (experimental)** — With two runs selected, compare options, choices and results in **Cards**, **Potions** or **Rooms & Rewards**. These tabs share the **Differences only** filter with [Inventory](docs/history-comparison.md#route-and-inventory) (decks and relics).
 - **Room details** — Left-click to see your deck and relics on entry. Double-click to pin details. Right-click a room here or in Run History to replay it from a recorded checkpoint.

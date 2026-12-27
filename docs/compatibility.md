@@ -43,5 +43,6 @@ Most UI, quality-of-life and library mods work alongside Seedline. These mods we
 
 - **Mid-run setup** — Switching Seedline on or off lets the run continue without it. Resume older saves once with the latest Seedline before disabling it. Disabling your last mod can switch save folders. Keep the game, RitsuLib and Auto-Anthonyology unchanged.
 - **Saved room replays** — Keep Seedline enabled until the [replay](history-comparison.md#replay-from-a-floor) ends. Otherwise the destination profile can also count floors and playtime from before the replay started.
+- **Run history** — If you play on several devices, update Seedline on each one. Versions before 0.4.3 may not show comparison details or room replays for newer runs.
 - **Backups** — Before updating, copy `modded/profileN/saves/current_run.save` and its `.backup` file outside the save folder. If Spirebird Stats unifies save profiles, omit `modded/`. Steam Cloud can overwrite local saves.
 - **Game updates** — Saves can carry over between compatible patch updates. Start a new run after a major or minor game update, or when switching between beta and main branches.
