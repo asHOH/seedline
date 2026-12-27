@@ -19,6 +19,7 @@ These mods have dedicated Seedline integration:
 
 Most UI, quality-of-life and library mods work alongside Seedline. These mods were also tested (some on earlier game builds):
 
+- [Acts from the Past (往昔之章)](https://steamcommunity.com/sharedfiles/filedetails/?id=3839934327)
 - [BaseLib](https://steamcommunity.com/sharedfiles/filedetails/?id=3737335127)
 - [DanmakuSpire (弹幕尖塔)](https://steamcommunity.com/sharedfiles/filedetails/?id=3779807977)
 - [Intent Graph (意图状态机)](https://steamcommunity.com/sharedfiles/filedetails/?id=3747528152)
