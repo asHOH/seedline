@@ -59,14 +59,14 @@ public static partial class Probe
         LabeledTickbox Remember() => panel.GetNode<LabeledTickbox>("RememberProfile");
         Check(panel.YesButton.IsEnabled && !replay.GetNode<Control>("ReplayProfile").Visible,
             "the first start offers the current profile without a saved destination");
-        var (description, caption) = MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language switch
+        var (description, unsaved, caption) = MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language switch
         {
-            "zhs" => ("只有保存的复盘才会计入历史记录和统计。", "为存档1记住此选择"),
-            "zht" => ("只有儲存的復盤才會計入歷史紀錄和統計。", "為存檔1記住此選擇"),
-            _ => ("Only saved replays add history and stats.", "Remember for Profile 1")
+            "zhs" => ("计入存档 1 的历史和统计", "不计入历史和统计", "为存档1记住此选择"),
+            "zht" => ("計入存檔 1 的歷史和統計", "不計入歷史和統計", "為存檔1記住此選擇"),
+            _ => ("Counts toward Profile 1’s history and stats.", "This replay won’t affect history or stats.", "Remember for Profile 1")
         };
-        Check(panel.GetNode<RichTextLabel>("Description").GetParsedText() == description,
-            "the replay chooser shows the localized description");
+        string Description() => panel.GetNode<RichTextLabel>("Description").GetParsedText();
+        Check(Description() == description, "the description names the initially selected profile");
         Check(!Remember().IsTicked && Remember().AccessibilityName == caption &&
             Remember().GetNode<Label>("Caption").Text == caption,
             "remembering is opt-in and names the originating profile");
@@ -85,10 +85,11 @@ public static partial class Probe
         await Pad(JoyButton.DpadDown);
         Check(panel.GetNode<Button>("Profile1").HasFocus(), "switching to controller focuses the selected profile");
         await Pad(JoyButton.DpadDown);
-        Check(panel.GetNode<Button>("Profile2").HasFocus(), "D-pad navigation reaches a different profile");
+        Check(panel.GetNode<Button>("Profile2").HasFocus() && Description() == description,
+            "moving focus leaves the selected destination in the description");
         await Screenshot("replay-focus-unselected");
         await Pad(JoyButton.A);
-        Check(ReplayChooser() == panel && panel.GetNode<Button>("Profile2").HasFocus(),
+        Check(ReplayChooser() == panel && panel.GetNode<Button>("Profile2").HasFocus() && Description() == description.Replace('1', '2'),
             "controller selection does not also confirm the replay");
         await Pad(JoyButton.DpadDown);
         await Pad(JoyButton.DpadDown);
@@ -114,7 +115,10 @@ public static partial class Probe
         Click(replay.GetGlobalRect().GetCenter());
         await Delay(.5);
         panel = ReplayChooser();
+        Click(panel.GetNode<Button>("Disposable").GetGlobalRect().GetCenter());
+        Check(Description() == unsaved, "Do not save explains that history and stats stay unchanged");
         Click(panel.GetNode<Button>("Profile2").GetGlobalRect().GetCenter());
+        Check(Description() == description.Replace('1', '2'), "choosing a profile restores its history and stats description");
         Click(Remember().GetNode<Label>("Caption").GetGlobalRect().GetCenter());
         Move(new(20, 20));
         Check(Remember().IsTicked && saves.CurrentProfileId == 1 && new ReplayProfiles().Default == null,

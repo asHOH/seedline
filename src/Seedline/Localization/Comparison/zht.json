@@ -65,6 +65,8 @@
   "Finish a saved run first.": "請先結束一局遊戲。",
   "Choose a destination for this replay only.": "本次選擇僅對這局復盤生效。",
   "Only saved replays add history and stats.": "只有儲存的復盤才會計入歷史紀錄和統計。",
+  "Counts toward {0}’s history and stats.": "計入{0} 的歷史和統計",
+  "This replay won’t affect history or stats.": "不計入歷史和統計",
   "Remember for Profile {0}": "為存檔{0}記住此選擇",
   "{0} (current)": "{0}（目前）",
   "Unavailable": "無法使用",

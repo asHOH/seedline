@@ -327,6 +327,10 @@ internal static class ReplayProfilePicker
         panel.YesButton.SetText(visit == null ? Comparison("Play again") : Comparison("Replay"));
         void Refresh()
         {
+            if (visit == null && !once && selected is { } destination)
+                body.Text = destination.Slot is { } slot
+                    ? Comparison("Counts toward {0}’s history and stats.", ProfileName(slot.Number))
+                    : Comparison("This replay won’t affect history or stats.");
             var enabled = CanLaunch();
             panel.YesButton.SetEnabled(enabled);
             panel.YesButton.Modulate = enabled ? Colors.White : new Color(.5f, .5f, .5f);
