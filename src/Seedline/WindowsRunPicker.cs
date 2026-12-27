@@ -19,7 +19,8 @@ internal static class WindowsRunPicker
         {
             try { choice.SetResult(Show(owner, title, export && Directory.Exists(folder) ? folder : downloads, export)); }
             catch (Exception error) { choice.SetException(error); }
-        }) { IsBackground = true };
+        })
+        { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         return choice.Task;
