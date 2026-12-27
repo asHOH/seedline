@@ -408,7 +408,11 @@ public static partial class Checks
             Assert(Active() != lost && EnemyHp() == branchEnemyHp && Hand() == branchHand && !Active().Players[0].Creature.IsDead &&
                 Matches(RunCheckpoints.Require(Active())) && DiskMatches(), "death-screen rewind restores the surviving branch");
 
-            JsonNode History() => JsonNode.Parse(File.ReadAllText(Directory.GetFiles(root, "*.run", SearchOption.AllDirectories).Single()))!;
+            JsonNode History()
+            {
+                var json = File.ReadAllText(Directory.GetFiles(root, "*.run", SearchOption.AllDirectories).Single());
+                return JsonNode.Parse(RunHistoryLabels.SerializeHistory(JsonSerializationUtility.FromJson<RunHistory>(json).SaveData!))!;
+            }
             bool HasTurns(JsonNode history, int count) =>
                 history["map_point_history"]![0]![0]!["rooms"]![0]!["turns_taken"]!.GetValue<int>() == count &&
                 history["seedline_comparison"]!["combat_hp_loss"]!.AsArray().Single()!["turns"]!.AsArray().Count == count;

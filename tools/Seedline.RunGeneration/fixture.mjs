@@ -3,11 +3,21 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
+import { brotliDecompressSync } from 'node:zlib'
 
 // Native resolution also normalizes drive and directory casing on Windows.
 const canonical = realpathSync.native
-const parse = bytes => JSON.parse(bytes.toString().replace(/^\uFEFF/, ''))
-const read = file => parse(readFileSync(file))
+// Promote plain fixtures without round-tripping native 64-bit numbers through JavaScript.
+function plain(bytes) {
+  return bytes.toString().replace(/("seedline_comparison"\s*:\s*)"br1:(\d+):([\w-]+)"/, (_, field, size, data) => {
+    assert(+size > 0 && +size <= 8 * 1024 * 1024, 'Invalid comparison size')
+    const json = brotliDecompressSync(Buffer.from(data, 'base64url'), { maxOutputLength: +size })
+    assert.equal(json.length, +size)
+    return field + json
+  })
+}
+const parse = text => JSON.parse(text.replace(/^\uFEFF/, ''))
+const read = file => parse(plain(readFileSync(file)))
 const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 const floors = h => h.map_point_history.flat()
 const route = h => h.seedline_comparison.map_coords.flat()
@@ -137,14 +147,19 @@ export function validate(h, request, result) {
   const targets = [...selected, ...request.expect]
   for (const step of targets) assert(observed(h, step), 'Not recorded: ' + step)
   const { purpose, reference } = request
+  let referenceText
+  if (reference) {
+    const bytes = readFileSync(reference.path)
+    assert.equal(sha(bytes), reference.sha256.toLowerCase(), 'Reference changed')
+    referenceText = plain(bytes)
+  }
+  const summary = { purpose, referenceSha256: referenceText && sha(referenceText) }
   if (purpose === 'target') {
     assert(targets.length, 'Specify a target')
-    return { purpose }
+    return summary
   }
   assert(reference && (purpose === 'partner' || purpose === 'control'), 'Missing reference or purpose')
-  const bytes = readFileSync(reference.path)
-  assert.equal(sha(bytes), reference.sha256.toLowerCase(), 'Reference changed')
-  const original = parse(bytes)
+  const original = parse(referenceText)
   assert.notEqual(h.seedline_comparison.run_id, original.seedline_comparison.run_id, 'Same recording')
   const comparison = compare(original, h)
   if (purpose === 'control') assert(comparison.identical, 'Control diverged')
@@ -155,10 +170,16 @@ export function validate(h, request, result) {
     assert(comparison.differentNodes || changed <= Math.min(completed(h), completed(original)),
       'No gameplay difference on shared completed floors or route')
   }
-  return { purpose, comparison }
+  return { ...summary, comparison }
 }
 
 function main([command, root, ...args]) {
+  if (command === 'expand' && args.length === 1) {
+    const text = plain(readFileSync(root))
+    const run = parse(text).seedline_comparison.run_id
+    writeFileSync(join(args[0], basename(root)), text, { flag: 'wx' })
+    return { run }
+  }
   if (command === 'compare' && args.length === 1) {
     const left = read(root), right = read(args[0])
     return { ...compare(left, right), left: coverage(left), right: coverage(right) }
@@ -182,13 +203,13 @@ function main([command, root, ...args]) {
   assert.equal(files.length, 1, 'Expected one generated history')
   const source = join(dir, files[0])
   const request = read(join(root, 'request.json')), result = read(join(root, 'result.json'))
-  const bytes = readFileSync(source)
+  const bytes = plain(readFileSync(source))
   const summary = validate(parse(bytes), request, result)
   if (destination) {
     const { purpose, reference, selection, expect, seedlineSha256, advisorSha256, model, modelSha256 } = request
     const evidence = {
       sha256: sha(bytes), purpose,
-      reference: reference && { file: basename(reference.path), sha256: reference.sha256 },
+      reference: reference && { file: basename(reference.path), sha256: summary.referenceSha256 },
       seedlineSha256, advisorSha256, model, modelSha256,
       selection: selection || undefined, expect: expect.length ? expect : undefined,
       applied: result.applied, choices: result.choices

@@ -189,6 +189,10 @@ public static partial class Checks
         Assert(JsonNode.DeepEquals(JsonNode.Parse(RunHistoryLabels.SerializeHistory(reopened)), current),
             "reopening a shared run preserves its history and comparison records");
 
+        var nested = current.DeepClone();
+        nested[RunHistoryLabels.ComparisonName] = PackedComparison.Pack(current[RunHistoryLabels.ComparisonName]!.AsObject());
+        Reject<InvalidDataException>(RunBundle.Create(nested.ToJsonString(), null).File);
+
         var latest = SaveManager.Instance.GetLatestSchemaVersion<RunHistory>();
         var unsupported = current.DeepClone();
         unsupported["players"] = "unreadable on this version";

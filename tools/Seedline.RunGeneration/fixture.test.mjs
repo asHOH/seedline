@@ -5,6 +5,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
+import { brotliCompressSync } from 'node:zlib'
 import { compare, coverage, validate } from './fixture.mjs'
 
 function load(file) {
@@ -219,6 +220,34 @@ function workspace(base) {
   writeFileSync(join(dir, 'request.json'), '{}')
   return dir
 }
+
+test('promotion expands only the comparison field and hashes the promoted bytes', t => {
+  const { root, repo } = fixtureRepo(t)
+  const dir = join(root, 'SlayTheSpire2/default/1/modded/profile1/saves/history')
+  mkdirSync(dir, { recursive: true })
+  const pack = h => {
+    const json = Buffer.from(JSON.stringify(h.seedline_comparison))
+    const packed = 'br1:' + json.length + ':' + brotliCompressSync(json).toString('base64url')
+    return JSON.stringify({ ...h, seedline_comparison: packed })
+  }
+  const reference = join(root, '0.run')
+  const hash = file => createHash('sha256').update(readFileSync(file)).digest('hex')
+  writeFileSync(reference, pack(original))
+  writeFileSync(join(dir, '1.run'), pack(repeat).replace('{', '{"large":9007199254740993,'))
+  const plan = request(repeat, { path: reference, sha256: hash(reference) }, 'control')
+  writeFileSync(join(root, 'request.json'), JSON.stringify(plan))
+  writeFileSync(join(root, 'result.json'), JSON.stringify(result))
+  const promoted = run(repo, 'promote', root, join(root, 'fixtures'))
+  assert.equal(promoted.status, 0, promoted.stderr)
+  const file = join(root, 'fixtures/1.run')
+  assert.equal(readFileSync(file, 'utf8'), JSON.stringify(repeat).replace('{', '{"large":9007199254740993,'))
+  const expanded = run(repo, 'expand', reference, join(root, 'fixtures'))
+  assert.equal(expanded.status, 0, expanded.stderr)
+  assert.equal(JSON.parse(expanded.stdout).run, original.seedline_comparison.run_id)
+  const evidence = JSON.parse(readFileSync(file + '.json'))
+  assert.equal(evidence.sha256, hash(file))
+  assert.equal(evidence.reference.sha256, hash(join(root, 'fixtures/0.run')))
+})
 
 test('validate reports invalid recordings when invoked through a repository junction', t => {
   const { root, repo } = fixtureRepo(t)

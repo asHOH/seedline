@@ -210,7 +210,11 @@ public static partial class Checks
             "new history stores an optional marker without changing the seed");
         Assert(!json.Contains('\n') && JsonSerializationUtility.Options.WriteIndented,
             "only Seedline history output is compact; global serializer options remain unchanged");
-        var comparison = root[RunHistoryLabels.ComparisonName]!.AsObject();
+        var loaded = manager.LoadHistory($"{history.StartTime}.run").SaveData!;
+        var comparison = RunHistoryLabels.ComparisonRecords(loaded)!;
+        var packed = root[RunHistoryLabels.ComparisonName]!.GetValue<string>();
+        Assert(packed.StartsWith("br1:", StringComparison.Ordinal) && json.Length < RunHistoryLabels.SerializeHistory(history).Length,
+            "only personal storage compresses the comparison records");
         Assert(JsonNode.DeepEquals(comparison, RunCheckpoints.Require(snapshot).Comparison.ToHistory(
                 RunCheckpoints.Require(snapshot).RunId, snapshot.NumReloads)),
             "history and menu abandonment use captured comparison provenance without adding an environment");
@@ -219,7 +223,6 @@ public static partial class Checks
         root.Remove(RunHistoryLabels.ComparisonName);
         Assert(JsonNode.DeepEquals(root, JsonNode.Parse(JsonSerializationUtility.ToJson(ordinary))),
             "comparison and marker are the only history-format changes; unmarked histories omit both");
-        var loaded = manager.LoadHistory($"{history.StartTime}.run").SaveData!;
         CheckHistorySources(history, loaded);
         Assert(RunHistoryLabels.IsSeedline(loaded) && loaded.Seed == history.Seed,
             "the existing history manager restores the marker and original seed");
@@ -228,7 +231,16 @@ public static partial class Checks
         using var document = JsonDocument.Parse(json);
         var original = document.RootElement.GetProperty(RunHistoryLabels.ComparisonName).GetRawText();
         RunHistory WithComparison(string record) => JsonSerializationUtility.FromJson<RunHistory>(json.Replace(original, record, StringComparison.Ordinal)).SaveData!;
-        foreach (var invalid in new[] { "[]", """{"schema_version":1,"schema_version":1}""" })
+        Assert(JsonNode.DeepEquals(RunHistoryLabels.ComparisonRecords(WithComparison(comparison.ToJsonString())), comparison),
+            "plain comparison records from earlier releases remain readable");
+        var sensitive = comparison.DeepClone().AsObject();
+        sensitive["extra"] = "76561aaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+        Assert(PackedComparison.Pack(sensitive) != null, "an unrelated ID prefix does not disable packing");
+        sensitive["extra"] = "76561198000000000.run";
+        Assert(PackedComparison.Pack(sensitive) == null, "raw feedback redaction can still find Steam IDs");
+        foreach (var invalid in new[] { "[]", """{"schema_version":1,"schema_version":1}""",
+            JsonSerializer.Serialize(packed[..^4]), JsonSerializer.Serialize(packed + "AAAA"),
+            "\"br1:8388609:AA\"", "\"br1:12:!\"", "\"br1:1:\\uD800\"" })
         {
             var fallback = WithComparison(invalid);
             Assert(RunHistoryLabels.IsSeedline(fallback) && fallback.Seed == history.Seed && RunHistoryLabels.ComparisonRecords(fallback) == null,

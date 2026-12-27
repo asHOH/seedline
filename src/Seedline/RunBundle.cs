@@ -198,6 +198,10 @@ internal static class RunBundle
             schema.ValueKind != JsonValueKind.Number || !schema.TryGetInt32(out var version))
             throw new InvalidDataException("Missing run history version.");
         RequireHistoryVersion(version);
+        // A nested compressed value would bypass the shared history size and inventory checks.
+        if (root.EnumerateObject().Any(p => p.NameEquals(RunHistoryLabels.ComparisonName) &&
+            p.Value.ValueKind is not (JsonValueKind.Object or JsonValueKind.Null)))
+            throw new InvalidDataException("Invalid shared comparison records.");
         ValidateInventoryCounts(json.Span);
         var history = root.Deserialize(JsonSerializationUtility.GetTypeInfo<RunHistory>());
         if (history == null || root.TryGetProperty(RunHistoryLabels.ComparisonName, out var comparison) &&

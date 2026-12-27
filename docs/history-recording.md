@@ -2,6 +2,8 @@
 
 Record observations for [run comparison](comparison-rules.md) in independently versioned `seedline_comparison` (histories) and `seedline.comparison` (checkpoints) without modifying vanilla fields. Compact only Seedline histories, not global serialization.
 
+Personal `.run` files store `seedline_comparison` as the object below or as `br1:<UTF-8 byte count>:<base64url of Brotli-compressed JSON>` (8 MiB expanded limit). Shared runs, comparison reports and promoted fixtures keep the object. A damaged optional record leaves the native history readable.
+
 ## V1 JSON contract
 
 ```text

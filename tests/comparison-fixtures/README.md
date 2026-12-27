@@ -47,7 +47,7 @@ $game = '<game directory>'
 
 Keep `-Scenario inspection` with a custom `-FixtureDir` to check builds, replayability and the three-seed minimum. Select runs on the left and read the seed above the route.
 
-**Room replay** needs the local archives as well as the histories. The default library supports Play again only. For each [fresh recording](generation.md), copy its `.run` and the matching `mod_data/seedline-*/data/floor/<run ID without dashes>/pack` into the same local directory. Name the pack after the history, for example `1798182358.run.pack`. Keep both files out of Git.
+**Room replay** needs the local archives as well as the histories. The default library supports Play again only. For each [fresh recording](generation.md), use the [plain fixture](#fixture-sets) and copy the matching `mod_data/seedline-*/data/floor/<run ID without dashes>/pack` into the same local directory. Name the pack after the history, for example `1798182358.run.pack`. Keep both files out of Git.
 
 Use three pairs on distinct seeds. The check resolves every room, then starts a disposable replay from each side of the longest pair’s shared floor 8. It also starts a saved replay from floor 8 and replays floor 7 from its live map. It leaves a clean comparison window for review. Use `-InspectionOnly` instead of `-KeepOpen` to reopen it without the test launches.
 
@@ -85,7 +85,7 @@ The manual window starts minimized. It uses the final scenario’s language suff
 
 ## Fixture sets
 
-`-FixtureDir` replaces [directory inputs](../../scripts/comparison-fixtures.ps1) with `.run` files directly inside one folder. Preserve required filenames, counts, seeds and floors.
+`-FixtureDir` replaces [directory inputs](../../scripts/comparison-fixtures.ps1) with plain `.run` files directly inside one folder. Use [promoted fixtures](generation.md) or run `node tools/Seedline.RunGeneration/fixture.mjs expand <history.run> <existing folder>` to copy a personal history and print its run ID. Preserve required filenames, counts, seeds and floors.
 
 - **Ignored** — `ancient-cards`, `boots-branch`, `build-warning`, `decisions-unclaimed`, `inventory-filter`, `observations`, `solo-only`, `solo-unmatched`, `wide-hp`.
 - `boots-compass` and `back-layout` keep the alternate file.

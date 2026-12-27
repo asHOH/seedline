@@ -60,13 +60,23 @@ internal static class RunHistoryLabels
         return Encoding.UTF8.GetString(stream.ToArray());
     }
 
+    private static string SerializePersonalHistory(RunHistory history)
+    {
+        if (!IsSeedline(history) || ComparisonRecords(history) is not { } records ||
+            !RunComparisonData.KnownSchema(records) || PackedComparison.Pack(records) is not { } packed)
+            return SerializeHistory(history);
+        var root = JsonSerializer.SerializeToNode(history, JsonSerializationUtility.GetTypeInfo<RunHistory>())!;
+        root[ComparisonName] = packed;
+        return root.ToJsonString();
+    }
+
     [HarmonyPatch(typeof(RunHistorySaveManager), nameof(RunHistorySaveManager.SaveHistory))]
     private static class Compact
     {
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) =>
             RewardPatches.Replace(instructions, m => m.DeclaringType == typeof(JsonSerializationUtility) &&
                 m.Name == nameof(JsonSerializationUtility.ToJson),
-                AccessTools.Method(typeof(RunHistoryLabels), nameof(SerializeHistory)));
+                AccessTools.Method(typeof(RunHistoryLabels), nameof(SerializePersonalHistory)));
 
         private static void Postfix(RunHistory history)
         {
@@ -118,6 +128,7 @@ internal static class RunHistoryLabels
             comparison.Get = history => comparisons.TryGetValue((RunHistory)history, out var records) ? records : null;
             comparison.Set = (history, value) =>
             {
+                if (value is JsonValue packed) value = PackedComparison.Unpack(packed, out _);
                 if (value is JsonObject records && CanStore(records))
                     comparisons.AddOrUpdate((RunHistory)history, records);
                 else

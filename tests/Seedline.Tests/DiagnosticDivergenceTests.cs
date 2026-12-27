@@ -112,11 +112,21 @@ public sealed class DiagnosticDivergenceTests : IDisposable
         Assert.Contains("Same draw on different floors — POTION.GIGANTIFICATION_POTION, left F2, right F3", output);
     }
 
-    [Fact]
-    public void OldFullArchiveMatchesGenerationAcrossFilesWithoutInventingAMiss()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FullArchiveMatchesGenerationAcrossFilesWithoutInventingAMiss(bool packed)
     {
         Offer(a, 2, Potion, "POTION.GIGANTIFICATION_POTION");
         Offer(b, 3, Potion, "POTION.GIGANTIFICATION_POTION");
+        if (packed)
+        {
+            var json = JsonSerializer.SerializeToUtf8Bytes(Records(b));
+            using var data = new MemoryStream();
+            using (var brotli = new BrotliStream(data, CompressionLevel.Optimal, leaveOpen: true))
+                brotli.Write(json);
+            b["seedline_comparison"] = $"br1:{json.Length}:{System.Buffers.Text.Base64Url.EncodeToString(data.ToArray())}";
+        }
         var generation = new
         {
             Address = Potion,
