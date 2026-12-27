@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Godot;
 using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
@@ -25,9 +26,13 @@ public static partial class Probe
         var bar = history.GetNode<RunComparisonScreen.HistoryBar>("RunLibrary");
         var export = bar.GetNode<Button>("ExportRun");
         var import = bar.GetNode<Button>("ImportRun");
+        var folder = bar.GetNode<Button>("ExportTo");
+        var personal = bar.GetNode<Button>("PersonalRuns");
+        var imported = bar.GetNode<Button>("ImportedRuns");
         var status = bar.GetNode<Label>("TransferStatus");
         var path = "";
-        bar.Downloads = root;
+        var storage = ModStorage.For(ModEntry.Id);
+        string? Destination() => storage.ReadText("export-folder.txt");
         bar.Reveal = file =>
         {
             path = file;
@@ -40,45 +45,64 @@ public static partial class Probe
             if (child is FileDialog dialog) dialog.UseNativeDialog = false;
         }
         bar.ChildEnteredTree += UseEmbeddedDialog;
-        async Task SelectFile(Button button, FileDialog.FileModeEnum mode, string file)
+        async Task SelectFile(Button button, FileDialog.FileModeEnum mode, string? file)
         {
             Click(button.GetGlobalRect().GetCenter());
             await Delay(.25);
             var dialog = bar.GetChildren().OfType<FileDialog>().Single();
-            Check(dialog.Visible && dialog.FileMode == mode && dialog.Filters.SequenceEqual(["*.seedline"]), $"run dialog for {mode}");
+            var directory = mode == FileDialog.FileModeEnum.OpenDir;
+            Check(dialog.Visible && dialog.FileMode == mode && (directory || dialog.Filters.SequenceEqual(["*.seedline"])), $"run dialog for {mode}");
             dialog.Hide();
-            dialog.EmitSignal(FileDialog.SignalName.FileSelected, file);
+            if (file == null) dialog.EmitSignal(FileDialog.SignalName.Canceled);
+            else dialog.EmitSignal(directory ? FileDialog.SignalName.DirSelected : FileDialog.SignalName.FileSelected, file);
             Move(new(20, 20));
             await Delay(.6);
         }
 
         await Screenshot("sharing-personal");
-        Click(export.GetGlobalRect().GetCenter());
-        await WaitForDraw("run export", () => path.Length > 0);
-        Check(Path.GetDirectoryName(path) == Path.Combine(root, "Seedline") && File.Exists(path) &&
-            !RunBundle.Names().Any(), "one click reveals the exported file without importing it");
-        Check(status.Text.Contains("Seedline") && status.Text.Contains(NoticeText.Comparison("Checkpoints: {0}", 0)),
-            "the export shows its location and lack of checkpoints");
+        Check(!personal.Visible && !imported.Visible && !folder.Visible, "no source switch or change-folder action before first use");
+        const FileDialog.FileModeEnum chooseFolder = FileDialog.FileModeEnum.OpenDir;
+        await SelectFile(export, chooseFolder, null);
+        Check(path == "" && Destination() == null, "canceling the first export writes nothing");
+        var firstFolder = Directory.CreateDirectory(Path.Combine(root, "My runs 我的对局")).FullName;
+        await SelectFile(export, chooseFolder, firstFolder);
+        Check(Path.GetDirectoryName(path) == firstFolder && File.Exists(path) && Destination() == firstFolder &&
+            folder.Visible && !RunBundle.Names().Any(), "first export reveals the file and remembers its folder without importing");
+        Check(status.Text.Contains(NoticeText.Comparison("Checkpoints: {0}", 0)), "export reports the checkpoint count");
         await Screenshot("sharing-exported");
         var first = path;
+        Move(folder.GetGlobalRect().GetCenter());
+        await Screenshot("sharing-folder");
+        await SelectFile(folder, chooseFolder, null);
+        Check(path == first && Destination() == firstFolder, "canceling a change keeps the original folder");
+        await SelectFile(folder, chooseFolder, first);
+        Check(path == first && Destination() == firstFolder && status.Text == NoticeText.Comparison("Could not export this run."),
+            "a failed export leaves the previous default intact");
         File.WriteAllBytes(first, [42]);
+        game.MainMenu.SubmenuStack.Pop();
+        await Delay(.5);
+        game.MainMenu.SubmenuStack.PushSubmenuType<NRunHistory>();
+        await Delay(1);
         Click(export.GetGlobalRect().GetCenter());
         await WaitForDraw("repeat export", () => path != first);
-        Check(File.ReadAllBytes(first).SequenceEqual(new byte[] { 42 }) && File.Exists(path), "repeat exports preserve the first file");
-        bar.Downloads = first;
-        var fallback = Path.Combine(root, "shared.seedline");
+        Check(Path.GetDirectoryName(path) == firstFolder && File.ReadAllBytes(first).SequenceEqual(new byte[] { 42 }) &&
+            File.Exists(path), "one click after reopening uses the default without overwriting the first file");
+        var other = Directory.CreateDirectory(Path.Combine(root, "Other")).FullName;
+        await SelectFile(folder, chooseFolder, other);
+        Check(Path.GetDirectoryName(path) == other && Destination() == other, "exporting elsewhere changes the default");
+        File.Delete(path);
+        Directory.Delete(other);
         bar.Reveal = file =>
         {
             path = file;
             return Error.Failed;
         };
-        await SelectFile(export, FileDialog.FileModeEnum.SaveFile, fallback);
-        Check(path == fallback && File.Exists(fallback), "a blocked Downloads folder offers Save As");
+        await SelectFile(export, chooseFolder, root);
+        Check(Path.GetDirectoryName(path) == root && File.Exists(path) && Destination() == root, "a missing default prompts for a new folder");
         Check(NModalContainer.Instance?.OpenModal != null && status.Text.Contains(NoticeText.Comparison("Run exported")),
             "file manager failure preserves export success and displays a notice");
         ReplayChooser().NoButton.ForceClick();
         await Delay(.5);
-        bar.Downloads = root;
         var original = File.ReadAllBytes(path);
         File.WriteAllBytes(path, original[..^1]);
         await SelectFile(import, FileDialog.FileModeEnum.OpenFile, path);
@@ -91,16 +115,14 @@ public static partial class Probe
         ReplayChooser().NoButton.ForceClick();
         await Delay(.5);
         var actions = (export.GetGlobalRect(), import.GetGlobalRect());
-        Click(bar.GetNode<Button>("ImportedRuns").GetGlobalRect().GetCenter());
-        await Screenshot("sharing-empty");
-        Check(actions == (export.GetGlobalRect(), import.GetGlobalRect()), "hovering the other tab keeps both actions in place");
-        Check(export.Disabled && !import.Disabled && !history.GetNode<Control>("ScreenContents").Visible && !history.GetNode<Control>("ReplaySeedlineRun").Visible,
-            "the empty library has no stale personal actions");
-        Click(bar.GetNode<Button>("PersonalRuns").GetGlobalRect().GetCenter());
-        await Delay(.5);
         Check(bar.Source == HistorySource.Personal, "My runs is active before the drop");
         Drop(path);
         await Delay(.6);
+        Check(personal.Visible && imported.Visible && export.Disabled && folder.Disabled && !import.Disabled,
+            "the first import enables switching libraries without allowing re-export");
+        Move(imported.GetGlobalRect().GetCenter());
+        await Delay(.25);
+        Check(actions == (export.GetGlobalRect(), import.GetGlobalRect()), "showing and hovering the tabs keeps both actions in place");
         var source = HistoryLibrary.Current.Files(HistorySource.Imported).Single();
         Check(status.Text.Contains(NoticeText.Comparison("Checkpoints: {0}", 0)), "the import reports its checkpoint count");
         Check(bar.Source == HistorySource.Imported && saves.GetAllRunHistoryNames().SequenceEqual(files) &&
@@ -123,9 +145,16 @@ public static partial class Probe
         await Screenshot("sharing-swapped");
         screen.GetNode<NBackButton>("CloseComparison").ForceClick();
         await Delay(.4);
-        Click(bar.GetNode<Button>("PersonalRuns").GetGlobalRect().GetCenter());
+        Click(personal.GetGlobalRect().GetCenter());
         await Delay(.5);
         Check(bar.Source == HistorySource.Personal && !export.Disabled, "the personal list supports export again");
+        Click(imported.GetGlobalRect().GetCenter());
+        await Delay(.5);
+        Check(bar.Source == HistorySource.Imported && history.GetNode<Control>("ScreenContents").Visible &&
+            export.Disabled && folder.Disabled, "the Imported runs tab opens the read-only copy");
+        Click(personal.GetGlobalRect().GetCenter());
+        await Delay(.5);
+        Check(bar.Source == HistorySource.Personal, "return to My runs for another import");
         await SelectFile(import, FileDialog.FileModeEnum.OpenFile, path);
         Check(bar.Source == HistorySource.Imported && export.Disabled && RunBundle.Names().Count() == 1,
             "Import run on My runs opens the existing copy and disables export");
@@ -138,6 +167,7 @@ public static partial class Probe
         game.ReloadMainMenu();
         await Delay(2.2);
         var sample = RunBundle.Read(source.Name)!;
+        Check(storage.Delete($"imports/{source.Name}"), "start the second profile with both libraries empty");
         // Compendium requires a completed run, even when there are no history files.
         saves.Progress.GetOrCreateCharacterStats(sample.Players[0].Character).GetStatsForMode(sample.GameMode, true).TotalWins = 1;
         game.MainMenu!.RefreshButtons();
@@ -150,8 +180,22 @@ public static partial class Probe
         open.ForceClick();
         await Delay(2);
         history = game.MainMenu.SubmenuStack.GetSubmenuType<NRunHistory>();
-        Check(history.IsVisibleInTree() && history.GetNode<RunComparisonScreen.HistoryBar>("RunLibrary").Source == HistorySource.Imported,
-            "Run History opens on imports when there are no personal runs");
+        bar = history.GetNode<RunComparisonScreen.HistoryBar>("RunLibrary");
+        bar.ChildEnteredTree += UseEmbeddedDialog;
+        Check(!history.GetNode<Control>("ScreenContents").Visible && !history.GetNode<Control>("ReplaySeedlineRun").Visible &&
+            bar.GetChildren().OfType<Button>().Single(b => b.Visible).Name == "ImportRun", "empty history offers only import");
+        await Screenshot("sharing-empty");
+        await SelectFile(bar.GetNode<Button>("ImportRun"), FileDialog.FileModeEnum.OpenFile, path);
+        Check(history.GetNode<Control>("ScreenContents").Visible && history.GetNode<Control>("ReplaySeedlineRun").Visible,
+            "importing into empty history reveals the run and its actions");
+        game.MainMenu.SubmenuStack.Pop();
+        await Delay(.5);
+        open.ForceClick();
+        await Delay(1);
+        Check(history.IsVisibleInTree() && bar.Source == HistorySource.Imported && !bar.GetNode<Button>("PersonalRuns").Visible &&
+            !bar.GetNode<Button>("ImportedRuns").Visible && !bar.GetNode<Button>("ExportRun").Visible && bar.GetNode<Button>("ImportRun").Visible,
+            "import-only history shows no source switch or export actions");
+        await Screenshot("sharing-imports-only");
         history.GetNode<NConfirmButton>("ReplaySeedlineRun").ForceClick();
         await Delay(.6);
         ReplayChooser().GetNode<Button>("Disposable").EmitSignal(Button.SignalName.Pressed);

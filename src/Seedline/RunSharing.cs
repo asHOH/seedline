@@ -2,7 +2,10 @@ using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Debug;
 using MegaCrit.Sts2.Core.Helpers;
+using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
+using MegaCrit.Sts2.Core.Modding;
+using MegaCrit.Sts2.Core.Nodes.HoverTips;
 using MegaCrit.Sts2.Core.Nodes.Screens;
 using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
 using MegaCrit.Sts2.Core.Nodes.Screens.ScreenContext;
@@ -75,32 +78,56 @@ internal sealed partial class RunComparisonScreen
         private static readonly Func<NRunHistory, int, Task> select =
             AccessTools.MethodDelegate<Func<NRunHistory, int, Task>>(AccessTools.Method(typeof(NRunHistory), "RefreshAndSelectRun"));
 
+        private const string FolderPreference = "export-folder.txt";
         private readonly Button personal = Button(Comparison("My runs"), "PersonalRuns");
         private readonly Button imported = Button(Comparison("Imported runs"), "ImportedRuns");
+        private readonly Label importedOnly = Text(Comparison("Imported runs"), 22, Neutral);
         private readonly Button export = Button(Comparison("Export run"), "ExportRun", framed: true);
+        private readonly Button folder = Button("", "ExportTo", framed: true);
         private readonly Button import = Button(Comparison("Import run…"), "ImportRun", framed: true);
         private readonly Label status = Text("", 20, Neutral);
         private readonly Label empty = Text(Comparison("Choose Import run or drop a .seedline file here."), 24, Neutral);
         private NRunHistory Screen => GetParent<NRunHistory>();
         private int personalIndex, importedIndex;
+        private bool hasPersonal;
         private SavedRun? selection;
         internal HistorySource Source { get; private set; }
-        internal string Downloads { get; set; } = OS.GetSystemDir(OS.SystemDir.Downloads);
+        private string? destination;
         internal Func<string, Error> Reveal { get; set; } = path => OS.ShellShowInFileManager(path, false);
 
         internal void Attach(NRunHistory history)
         {
             history.AddChild(this);
             AddThemeConstantOverride("separation", 12);
+            AddChild(import);
+            AddChild(export);
+            AddChild(folder);
             AddChild(personal);
             AddChild(imported);
-            AddChild(export);
-            AddChild(import);
+            AddChild(importedOnly);
             AddChild(status);
             status.Name = "TransferStatus";
             status.VerticalAlignment = VerticalAlignment.Center;
-            export.AddThemeStyleboxOverride("disabled", export.GetThemeStylebox("normal"));
-            export.AddThemeColorOverride("font_disabled_color", Muted);
+            importedOnly.VerticalAlignment = VerticalAlignment.Center;
+            folder.CustomMinimumSize = new(48, 38);
+            folder.Icon = SvgIcon("<path d='M3 8Q3 6 5 6H13L16 10H27Q29 10 29 12V25H3ZM3 13H29'/>", ButtonText, 25);
+            folder.IconAlignment = HorizontalAlignment.Center;
+            folder.AccessibilityName = Comparison("Export to another folder…");
+            folder.MouseEntered += () =>
+            {
+                if (folder.Disabled || destination == null) return;
+                var current = new DirectoryInfo(destination).Name.EscapeBbcodeTags();
+                var tip = new HoverTip(TipTitle([folder.AccessibilityName]),
+                    Comparison("Current folder: {0}", current) + "\n" + Comparison("The new folder becomes your default."));
+                NHoverTipSet.CreateAndShow(folder, tip, HoverTipAlignment.Right)?.SetFollowOwner();
+            };
+            folder.MouseExited += () => NHoverTipSet.Remove(folder);
+            folder.Hidden += () => NHoverTipSet.Remove(folder);
+            foreach (var action in new[] { export, folder })
+            {
+                action.AddThemeStyleboxOverride("disabled", action.GetThemeStylebox("normal"));
+                action.AddThemeColorOverride("font_disabled_color", Muted);
+            }
             ComparisonButton.ReleaseFocusOnClick(personal);
             ComparisonButton.ReleaseFocusOnClick(imported);
             SetAnchorsAndOffsetsPreset(LayoutPreset.BottomLeft);
@@ -114,7 +141,14 @@ internal sealed partial class RunComparisonScreen
             imported.Pressed += () => Switch(HistorySource.Imported);
             export.Pressed += () =>
             {
-                if (selection != null) TaskHelper.RunSafely(Export(selection));
+                if (selection == null) return;
+                if (destination == null) ChooseFile(selection);
+                else TaskHelper.RunSafely(Export(selection, destination, remember: false));
+            };
+            folder.Pressed += () =>
+            {
+                NHoverTipSet.Remove(folder);
+                if (selection != null) ChooseFile(selection);
             };
             import.Pressed += () => ChooseFile();
         }
@@ -122,14 +156,29 @@ internal sealed partial class RunComparisonScreen
         internal bool Open()
         {
             personalIndex = importedIndex = 0;
-            personal.Disabled = SaveManager.Instance.GetRunHistoryCount() == 0;
-            if (personal.Disabled)
+            export.Visible = hasPersonal = SaveManager.Instance.GetRunHistoryCount() > 0;
+            SetDestination(ModStorage.For(ModEntry.Id).ReadText(FolderPreference));
+            if (!hasPersonal)
             {
                 Switch(HistorySource.Imported);
                 return false;
             }
+            ShowSources(RunBundle.Names().Any());
             SetSource(HistorySource.Personal);
             return true;
+        }
+
+        private void SetDestination(string? path)
+        {
+            destination = path != null && Path.IsPathFullyQualified(path) ? path : null;
+            export.Text = Comparison(destination == null ? "Export run…" : "Export run");
+            folder.Visible = hasPersonal && destination != null;
+        }
+
+        private void ShowSources(bool hasImports)
+        {
+            personal.Visible = imported.Visible = hasPersonal && hasImports;
+            importedOnly.Visible = !hasPersonal && hasImports;
         }
 
         private void SetSource(HistorySource source)
@@ -141,7 +190,7 @@ internal sealed partial class RunComparisonScreen
                 var style = ItemStyle();
                 style.BorderWidthBottom = active ? 3 : 0;
                 style.BorderColor = Neutral;
-                tab.Modulate = new Color(Colors.White, active ? 1f : tab.Disabled ? .5f : .8f);
+                tab.Modulate = new Color(Colors.White, active ? 1f : .8f);
                 tab.AddThemeStyleboxOverride("normal", style);
                 var hover = Panel(new Color("29394a"), Neutral, 2);
                 style.ContentMarginLeft = style.ContentMarginRight = hover.ContentMarginLeft = hover.ContentMarginRight = 4;
@@ -159,7 +208,7 @@ internal sealed partial class RunComparisonScreen
             selection = Source == HistorySource.Personal ? run : null;
             if (Source == HistorySource.Personal) personalIndex = index;
             else importedIndex = index;
-            export.Disabled = import.Disabled || selection == null;
+            folder.Disabled = export.Disabled = import.Disabled || selection == null;
             if (!import.Disabled) status.Text = "";
         }
 
@@ -174,7 +223,16 @@ internal sealed partial class RunComparisonScreen
                 files.AddRange(SaveManager.Instance.GetAllRunHistoryNames());
                 files.Reverse();
             }
-            else files.AddRange(HistoryLibrary.Current.Files(source).Select(f => f.Name));
+            else
+            {
+                files.AddRange(HistoryLibrary.Current.Files(source).Select(f => f.Name));
+                ShowSources(files.Count > 0);
+                if (files.Count == 0 && hasPersonal)
+                {
+                    Switch(HistorySource.Personal);
+                    return;
+                }
+            }
             if (files.Count == 0)
             {
                 empty.Show();
@@ -196,26 +254,34 @@ internal sealed partial class RunComparisonScreen
         private static string FileName(RunHistory history) => RunBundle.ExportName(history.Players[0].Character.Entry,
             history.Ascension, history.Seed, DateTimeOffset.FromUnixTimeSeconds(history.StartTime).LocalDateTime);
 
-        private void ChooseFile(SavedRun? run = null)
+        private void ChooseFile(SavedRun? run = null, bool retry = false)
         {
+            var title = run == null ? "Import run" : retry ? "Choose another default export folder" : "Choose default export folder";
             var dialog = new FileDialog
             {
                 Name = "RunFile",
                 UseNativeDialog = true,
-                FileMode = run == null ? FileDialog.FileModeEnum.OpenFile : FileDialog.FileModeEnum.SaveFile,
-                Title = Comparison(run == null ? "Import run" : "Could not save to Downloads. Choose another folder."),
-                Access = FileDialog.AccessEnum.Filesystem,
-                Filters = ["*.seedline"]
+                FileMode = run == null ? FileDialog.FileModeEnum.OpenFile : FileDialog.FileModeEnum.OpenDir,
+                Title = Comparison(title),
+                Access = FileDialog.AccessEnum.Filesystem
             };
             AddChild(dialog);
-            if (run != null) dialog.CurrentFile = FileName(run.History);
-            else if (Directory.Exists(Downloads)) dialog.CurrentDir = Downloads;
+            var start = run != null && Directory.Exists(destination) ? destination : OS.GetSystemDir(OS.SystemDir.Downloads);
+            if (Directory.Exists(start)) dialog.CurrentDir = start;
             dialog.Canceled += dialog.QueueFree;
-            dialog.FileSelected += path =>
+            if (run == null)
+            {
+                dialog.Filters = ["*.seedline"];
+                dialog.FileSelected += path =>
+                {
+                    dialog.QueueFree();
+                    Import(path);
+                };
+            }
+            else dialog.DirSelected += path =>
             {
                 dialog.QueueFree();
-                if (run == null) Import(path);
-                else TaskHelper.RunSafely(Export(run, path));
+                TaskHelper.RunSafely(Export(run, path, remember: true));
             };
             dialog.PopupCentered(new(700, 500));
         }
@@ -239,29 +305,22 @@ internal sealed partial class RunComparisonScreen
             }
         }
 
-        private string DefaultPath(RunHistory history)
+        private async Task Export(SavedRun run, string directory, bool remember)
         {
-            if (!Path.IsPathFullyQualified(Downloads)) throw new IOException("Downloads folder unavailable.");
-            var folder = Directory.CreateDirectory(Path.Combine(Downloads, "Seedline"));
-            return Path.Combine(folder.FullName, FileName(history));
-        }
-
-        private async Task Export(SavedRun run, string? chosenPath = null)
-        {
-            export.Disabled = import.Disabled = true;
+            folder.Disabled = export.Disabled = import.Disabled = true;
             status.Text = Comparison("Exporting…");
             (string Path, int Included, int Total) result;
             try
             {
-                result = await RunBundle.Export(run, chosenPath ?? DefaultPath(run.History));
+                result = await RunBundle.Export(run, Path.Combine(directory, FileName(run.History)));
             }
             catch (Exception error)
             {
                 Log.Warn($"Seedline: run export failed: {error}");
                 if (!IsInstanceValid(this) || !IsInsideTree()) return;
                 status.Text = Comparison("Could not export this run.");
-                if (chosenPath == null && error is (IOException or UnauthorizedAccessException) && ActiveHistory() == Screen)
-                    ChooseFile(run);
+                if (!remember && error is (IOException or UnauthorizedAccessException) && ActiveHistory() == Screen)
+                    ChooseFile(run, retry: true);
                 return;
             }
             finally
@@ -269,11 +328,19 @@ internal sealed partial class RunComparisonScreen
                 if (IsInstanceValid(this))
                 {
                     import.Disabled = false;
-                    export.Disabled = selection == null;
+                    folder.Disabled = export.Disabled = selection == null;
                 }
             }
 
-            var saved = chosenPath == null ? Comparison("Saved to Downloads/Seedline") : Comparison("Run exported");
+            var saved = Comparison("Run exported");
+            if (remember)
+            {
+                if (ModStorage.For(ModEntry.Id).WriteText(FolderPreference, directory))
+                {
+                    if (IsInstanceValid(this)) SetDestination(directory);
+                }
+                else saved = Comparison("Run exported, but the folder could not be remembered.");
+            }
             var checkpoints = result.Total == 0 ? "0" : $"{result.Included}/{result.Total}";
             var message = saved + " · " + Comparison("Checkpoints: {0}", checkpoints);
             var revealed = Reveal(result.Path);
