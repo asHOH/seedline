@@ -100,15 +100,17 @@ public sealed class RunBundleTests
         Assert.Throws<InvalidDataException>(() => RunBundle.Split(file[..8]));
         file[^1] ^= 1;
         Assert.Throws<InvalidDataException>(() => RunBundle.Split(file));
-        void RejectWithValidChecksum()
-        {
-            BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(^4), Crc32.HashToUInt32(file.AsSpan(..^4)));
-            Assert.Throws<InvalidDataException>(() => RunBundle.Split(file));
-        }
+        void UpdateChecksum() => BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(^4), Crc32.HashToUInt32(file.AsSpan(..^4)));
         file[3]++;
-        RejectWithValidChecksum();
+        UpdateChecksum();
+        Assert.Throws<NotSupportedException>(() => RunBundle.Split(file));
+        file[0]++;
+        UpdateChecksum();
+        Assert.Throws<InvalidDataException>(() => RunBundle.Split(file));
+        file[0]--;
         file[3]--;
         BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(4), int.MaxValue);
-        RejectWithValidChecksum();
+        UpdateChecksum();
+        Assert.Throws<InvalidDataException>(() => RunBundle.Split(file));
     }
 }

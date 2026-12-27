@@ -90,6 +90,7 @@ The manual window starts minimized. It uses the final scenario’s language suff
 - **Ignored** — `ancient-cards`, `boots-branch`, `build-warning`, `decisions-unclaimed`, `inventory-filter`, `observations`, `solo-only`, `solo-unmatched`, `wide-hp`.
 - `boots-compass` and `back-layout` keep the alternate file.
 - For automated `run-end-victory` and `run-end-defeat`, supply two [compatible runs](../../docs/history-comparison.md#partner-selection) with distinct accessible labels on the closed picker. The probes replay the first file in ascending filename order.
+- `run-sharing` uses histories without checkpoints by default. To check a replayable export, supply two distinct [compatible runs](../../docs/history-comparison.md#partner-selection) from the running build, each with its matching [`.run.pack`](#manual-inspection-window).
 - `cross-profile` replaces two Profile 1 runs. The launcher adds the earlier branch run to Profile 1, a different route set to A9 with the same filename and start time to Profile 2, and the later branch run plus both Candy Gem histories to Profile 3.
   - With `-InspectionOnly`, the newest Profile 1 run must automatically pair with a Profile 3 run.
   - For automated checks, use the branch pair’s seed. In descending filename order, both inputs must follow the colliding runs and precede Candy Gem. Profile 1 wins ties.
@@ -103,7 +104,7 @@ The manual window starts minimized. It uses the final scenario’s language suff
 - `decisions-shop` — filter matching purchases with different stock on 4 and 15. Inspect Courier restocks on 37 and 36.
 - `wide-hp` — expand the upper elite on 31 and check pointer position and act alignment. Click its node twice to check missing entries and return to Final.
 - `decisions-branch` — preview Burning Pact on 11 and 19 without obscuring shared choices or highlights.
-- `run-sharing` — choose, reuse and change an export folder, then recover from a missing folder. Check the library controls before and after importing, compare the import with the original and use Play again from a profile with no history files. Import the first matching route after opening the map. File selections and drops are simulated, and the file manager request is captured.
+- `run-sharing` — choose, reuse and change an export folder, then recover from a missing folder. Check transfer feedback and library controls. Compare the import with a different playthrough, then with the original. Use Play again from a profile with no history files. Import the first matching route after opening the map. File selections and drops are simulated, and the file manager request is captured.
 
 ### Scenario index
 

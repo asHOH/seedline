@@ -82,7 +82,7 @@ public static partial class Probe
         if (scenario == "live-route-colors") { await CheckRouteColors(true); return; }
         if (scenario == "live-partner-modes") { await CheckPartnerModes(true); return; }
 
-        if (scenario == "inspection") InstallInspectionArchives(runs);
+        if (scenario is "inspection" or "run-sharing") InstallInspectionArchives(runs);
         await OpenInspectionView(scenario, runs, 0);
         if (!ManualInspection)
         {

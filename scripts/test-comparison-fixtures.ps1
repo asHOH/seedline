@@ -154,6 +154,27 @@ try {
     Remove-ComparisonProfileStage $stage.Directory
     throw 'Room replay inspection accepted histories without packs.'
 } catch { if ($_.Exception.Message -notlike '*matching .run.pack*') { throw } }
+
+# A missing pack must not silently turn a checkpoint transfer into a history-only check.
+$sharing = @{ Release = @{ version = $version; commit = $commit }; Scenario = 'run-sharing'; Language = 'eng' }
+$pair = & "$PSScriptRoot/new-comparison-run.ps1" @sharing
+try {
+    $first, $second = $pair.InspectionFixtures
+    $sharing.FixtureDir = $first.DirectoryName
+    Set-Content -LiteralPath "$($first.FullName).pack" -Value 'first'
+    try {
+        $stage = & "$PSScriptRoot/new-comparison-run.ps1" @sharing
+        Remove-ComparisonProfileStage $stage.Directory
+        throw 'Run sharing accepted a partial pair of archives.'
+    } catch { if ($_.Exception.Message -notlike '*matching .run.pack*') { throw } }
+    Set-Content -LiteralPath "$($second.FullName).pack" -Value 'second'
+    $stage = & "$PSScriptRoot/new-comparison-run.ps1" @sharing
+    try {
+        $packs = @($stage.InspectionFixtures | Where-Object Extension -eq '.pack')
+        if ($packs.Count -ne 2) { throw 'Run sharing did not stage both archives.' }
+    } finally { Remove-ComparisonProfileStage $stage.Directory }
+} finally { Remove-ComparisonProfileStage $pair.Directory }
+
 $options = @{ Release = @{ version = $version; commit = $commit }; Scenario = 'cross-profile'; Language = 'eng' }
 function Test-ProfileOverride([string]$Directory, [string]$Expected, [switch]$InspectionOnly) {
     try { $stage = & "$PSScriptRoot/new-comparison-run.ps1" @options -FixtureDir $Directory -InspectionOnly:$InspectionOnly }

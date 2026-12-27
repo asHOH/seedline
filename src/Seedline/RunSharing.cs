@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.addons.mega_text;
@@ -87,6 +88,7 @@ internal sealed partial class RunComparisonScreen
         private readonly ComparisonButton folder = new() { Name = "ExportTo", Visible = false, AccessibilityName = Comparison("Export to another folder") };
         private readonly NPauseMenuButton import = TransferButton("ImportRun", "Import file", 180);
         private readonly Label status = Text("", 20, Neutral);
+        private Tween? fade;
         private readonly Label empty = Text(Comparison("Choose Import file or drop a .seedline file here."), 24, Neutral);
         private NRunHistory Screen => GetParent<NRunHistory>();
         private int personalIndex, importedIndex;
@@ -154,7 +156,27 @@ internal sealed partial class RunComparisonScreen
                 if (destination == null) ChooseFile(selection);
                 else TaskHelper.RunSafely(Export(selection, destination, remember: false));
             };
-            import.Released += _ => ChooseFile();
+            import.Focused += _ =>
+            {
+                var tip = new HoverTip(TipTitle([import.AccessibilityName]),
+                    Comparison("You can also drag a .seedline file onto Run History."));
+                ShowTransferTip(import, tip);
+            };
+            import.Unfocused += _ => NHoverTipSet.Remove(import);
+            import.Hidden += () => NHoverTipSet.Remove(import);
+            import.Released += _ =>
+            {
+                NHoverTipSet.Remove(import);
+                ChooseFile();
+            };
+        }
+
+        private void ShowTransferTip(Control owner, HoverTip tip)
+        {
+            // Feedback and the library switch can extend left of both buttons.
+            var action = export.Visible ? export : import;
+            Control anchor = status.GlobalPosition.X < action.GlobalPosition.X ? status : action;
+            NHoverTipSet.CreateAndShow(owner, tip)?.SetAlignment(anchor, HoverTipAlignment.Left);
         }
 
         private void AttachFolder()
@@ -185,7 +207,7 @@ internal sealed partial class RunComparisonScreen
                 var current = new DirectoryInfo(destination).Name.EscapeBbcodeTags();
                 var tip = new HoverTip(TipTitle([folder.AccessibilityName]),
                     Comparison("Current folder: {0}", current) + "\n" + Comparison("The new folder becomes your default."));
-                NHoverTipSet.CreateAndShow(folder, tip)?.SetAlignment(export, HoverTipAlignment.Left);
+                ShowTransferTip(folder, tip);
             }
             folder.MouseEntered += ShowFolderTip;
             folder.FocusEntered += ShowFolderTip;
@@ -244,7 +266,7 @@ internal sealed partial class RunComparisonScreen
             if (Source == HistorySource.Personal) personalIndex = index;
             else importedIndex = index;
             SetTransfersEnabled(import.IsEnabled);
-            if (import.IsEnabled) status.Text = "";
+            if (import.IsEnabled) ShowStatus("");
         }
 
         private void SetTransfersEnabled(bool enabled)
@@ -328,29 +350,62 @@ internal sealed partial class RunComparisonScreen
             dialog.PopupCentered(new(700, 500));
         }
 
+        private void ShowStatus(string message, bool temporary = false)
+        {
+            fade?.Kill();
+            status.Modulate = Colors.White;
+            status.Text = message;
+            if (!temporary) return;
+            fade = status.CreateTween();
+            fade.TweenProperty(status, "modulate:a", 0f, .4).SetDelay(5);
+            fade.Finished += () => status.Text = "";
+        }
+
+        private static string CheckpointSummary(int included, int total = 0)
+        {
+            var none = Comparison("No room replay in this file");
+            if (included == 0 && total == 0) return none;
+            var count = Comparison("Checkpoints: {0}", total == 0 ? included : $"{included}/{total}");
+            return included == 0 ? count + " · " + none : count;
+        }
+
         private void Import(string path)
         {
-            status.Text = "";
+            ShowStatus("");
+            NHoverTipSet.Remove(import);
+            var saved = false;
             try
             {
-                var (file, checkpoints) = RunBundle.Import(path);
+                var (file, checkpoints, existing) = RunBundle.Import(path);
+                saved = true;
                 TaskHelper.RunSafely(LiveMapComparison.IncludeImport(file));
                 // The visit may already have finished searching the old list.
                 catalogs.Remove(Screen);
                 Switch(HistorySource.Imported, file.Name);
-                status.Text = Comparison("Imported") + " · " + Comparison("Checkpoints: {0}", checkpoints);
+                if (!catalogs.TryGetValue(Screen, out var catalog) || catalog.Selected?.HistoryId.File != file)
+                    throw new InvalidOperationException("The imported run could not be selected.");
+                var action = Comparison(existing ? "Opened existing import" : "Imported");
+                ShowStatus(action + " · " + CheckpointSummary(checkpoints), temporary: true);
             }
             catch (Exception error)
             {
                 Log.Warn($"Seedline: run import failed: {error}");
-                FloorReplayMenu.Notice(Comparison("Import file"), Comparison("Could not open this run. Choose a valid .seedline file."));
+                FloorReplayMenu.Notice(Comparison("Import file"), Comparison(error switch
+                {
+                    _ when saved => "Run saved but could not be opened. Reopen Run History and try again.",
+                    RunBundle.StorageException => "Could not save the run. Check free space and write permissions.",
+                    NotSupportedException => "Incompatible run. Ask the sender to export it with matching game and Seedline versions.",
+                    InvalidDataException or JsonException => "Invalid or damaged .seedline file. Ask the sender for a new copy.",
+                    IOException or UnauthorizedAccessException => "Could not read the file. Check its location and permissions.",
+                    _ => "Could not open this run. Choose a valid .seedline file."
+                }));
             }
         }
 
         private async Task Export(SavedRun run, string directory, bool remember)
         {
             SetTransfersEnabled(false);
-            status.Text = Comparison("Exporting…");
+            ShowStatus(Comparison("Exporting…"));
             (string Path, int Included, int Total) result;
             try
             {
@@ -362,12 +417,12 @@ internal sealed partial class RunComparisonScreen
                 if (!IsInstanceValid(this) || !IsInsideTree()) return;
                 if (selection?.HistoryId != run.HistoryId)
                 {
-                    status.Text = Comparison("Export failed. Return to the previous run to retry.");
+                    ShowStatus(Comparison("Export failed. Return to the previous run to retry."));
                     return;
                 }
-                status.Text = Comparison(error is UnauthorizedAccessException or DirectoryNotFoundException
+                ShowStatus(Comparison(error is UnauthorizedAccessException or DirectoryNotFoundException
                     ? "Can't write to this folder. Choose another folder."
-                    : "Could not export this run.");
+                    : "Could not export this run."));
                 if (!remember && error is (IOException or UnauthorizedAccessException) && ActiveHistory() == Screen)
                     ChooseFile(run, retry: true);
                 return;
@@ -377,20 +432,14 @@ internal sealed partial class RunComparisonScreen
                 if (IsInstanceValid(this)) SetTransfersEnabled(true);
             }
 
-            var saved = Comparison("Run exported");
-            if (remember)
-            {
-                if (ModStorage.For(ModEntry.Id).WriteText(FolderPreference, directory))
-                {
-                    if (IsInstanceValid(this)) SetDestination(directory);
-                }
-                else saved = Comparison("Run exported, but the folder could not be remembered.");
-            }
-            var checkpoints = result.Total == 0 ? "0" : $"{result.Included}/{result.Total}";
-            var message = saved + " · " + Comparison("Checkpoints: {0}", checkpoints);
+            var remembered = !remember || ModStorage.For(ModEntry.Id).WriteText(FolderPreference, directory);
+            if (remember && remembered && IsInstanceValid(this)) SetDestination(directory);
+            var saved = Comparison(remembered ? "Run exported" : "Run exported, but the folder could not be remembered.");
+            var message = saved + " · " + CheckpointSummary(result.Included, result.Total);
             var revealed = Reveal(result.Path);
             if (!IsInstanceValid(this) || !IsInsideTree()) return;
-            status.Text = selection?.HistoryId == run.HistoryId ? message : Comparison("Previous run · {0}", message);
+            ShowStatus(selection?.HistoryId == run.HistoryId ? message : Comparison("Previous run · {0}", message),
+                temporary: remembered && revealed == Error.Ok);
             if (revealed != Error.Ok && ActiveHistory() == Screen)
                 FloorReplayMenu.Notice(Comparison("Export run"), status.Text + "\n" + result.Path.EscapeBbcodeTags());
         }

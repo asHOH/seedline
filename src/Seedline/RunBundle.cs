@@ -123,9 +123,10 @@ internal static class RunBundle
 
     internal static (ReadOnlyMemory<byte> History, ReadOnlyMemory<byte> Pack) Split(byte[] file)
     {
-        if (file.Length is < 12 or > MaxFile || !file.AsSpan(0, 4).SequenceEqual("SLN1"u8) ||
+        if (file.Length is < 12 or > MaxFile || !file.AsSpan(0, 3).SequenceEqual("SLN"u8) ||
             Crc32.HashToUInt32(file.AsSpan(..^4)) != BinaryPrimitives.ReadUInt32LittleEndian(file.AsSpan(^4)))
-            throw new InvalidDataException("Invalid or unsupported Seedline file.");
+            throw new InvalidDataException("Invalid Seedline file.");
+        if (file[3] != '1') throw new NotSupportedException("Unsupported Seedline file version.");
         var length = BinaryPrimitives.ReadInt32LittleEndian(file.AsSpan(4));
         if (length is <= 0 or > MaxHistory || length > file.Length - 12)
             throw new InvalidDataException("Invalid run history length.");
@@ -134,9 +135,12 @@ internal static class RunBundle
 
     private static void Validate(RunHistory history)
     {
+        if (history.SchemaVersion > 0 && history.SchemaVersion != SaveManager.Instance.GetLatestSchemaVersion<RunHistory>())
+            throw new NotSupportedException("Unsupported run history version.");
+
         // Native history allocates one control per slot and applies each card upgrade in a loop.
         // Both counts are eight-bit fields in the game's serialized player/card packets.
-        if (history.SchemaVersion != SaveManager.Instance.GetLatestSchemaVersion<RunHistory>() ||
+        if (history.SchemaVersion <= 0 ||
             history.Players is not [{ Id: 1, Character.Category: "CHARACTER", MaxPotionSlotCount: >= 0 and <= byte.MaxValue } player] ||
             player.Deck?.All(c => c is { Id.Category: "CARD", CurrentUpgradeLevel: >= 0 and <= byte.MaxValue }) != true ||
             player.Relics?.All(r => r?.Id?.Category == "RELIC") != true || player.Potions?.All(p => p?.Id?.Category == "POTION") != true ||
@@ -147,7 +151,8 @@ internal static class RunBundle
             history.KilledByEncounter == null || history.KilledByEvent == null ||
             history.Acts is not { Count: > 0 } || history.Acts.Any(a => a?.Category != "ACT") || history.MapPointHistory == null ||
             history.MapPointHistory.Count > history.Acts.Count || history.MapPointHistory.Any(a => a is not { Count: > 0 } ||
-                a.Any(p => p?.PlayerStats is not [{ PlayerId: 1 }] || p.Rooms is not { Count: > 0 } || p.Rooms.Contains(null!))))
+                a.Any(p => p?.PlayerStats is not [{ PlayerId: 1, CompletedQuests: not null }] ||
+                    p.Rooms is not { Count: > 0 } || p.Rooms.Contains(null!))))
             throw new InvalidDataException("Invalid or unsupported single-player Seedline history.");
     }
 
@@ -173,7 +178,9 @@ internal static class RunBundle
             name.Substring(split + 1, 32).All(char.IsAsciiHexDigitUpper);
     }
 
-    internal static (HistoryFile File, int Checkpoints) Import(string path)
+    internal sealed class StorageException() : IOException("Could not store the imported run.");
+
+    internal static (HistoryFile File, int Checkpoints, bool AlreadyImported) Import(string path)
     {
         using var stream = File.OpenRead(path);
         if (stream.Length is <= 0 or > MaxFile) throw new InvalidDataException("Invalid Seedline file size.");
@@ -188,9 +195,10 @@ internal static class RunBundle
         var name = Name(history.StartTime, file);
         var storage = ModStorage.For(ModEntry.Id);
         var key = $"{Folder}/{name}";
-        if (storage.Exists(key) ? !file.AsSpan().SequenceEqual(storage.ReadBytes(key)) : !storage.WriteBytes(key, file))
-            throw new IOException("Could not store the imported run.");
-        return (new(HistorySource.Imported, name), ids.Length);
+        var exists = storage.Exists(key);
+        if (exists ? !file.AsSpan().SequenceEqual(storage.ReadBytes(key)) : !storage.WriteBytes(key, file))
+            throw new StorageException();
+        return (new(HistorySource.Imported, name), ids.Length, exists);
     }
 
     internal static IEnumerable<string> Names()

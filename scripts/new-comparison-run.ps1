@@ -6,13 +6,15 @@ $repo = Split-Path -Parent $PSScriptRoot
 $gameBuild = "$($release.version)/$($release.commit)"
 $fixture = Get-ComparisonFixture $Scenario $FixtureDir $gameBuild
 if (!$InspectionOnly -or $fixture.Policy -eq 'Host') { Assert-ComparisonFixtureBuild $fixture -Automated:(!$InspectionOnly) }
-if ($Scenario -eq 'inspection' -and $FixtureDir) {
+$packs = @()
+if ($FixtureDir -and $Scenario -in 'inspection','run-sharing') {
     $packs = @(foreach ($file in $fixture.Files) {
         $path = "$($file.FullName).pack"
         if (Test-Path -LiteralPath $path -PathType Leaf) { Get-Item -LiteralPath $path }
     })
-    if ((!$InspectionOnly -or $packs.Count) -and $packs.Count -ne $fixture.Files.Count) {
-        throw 'Room replay inspection needs a matching .run.pack beside every .run file.'
+    $requirePacks = $Scenario -eq 'inspection' -and !$InspectionOnly
+    if (($requirePacks -or $packs.Count) -and $packs.Count -ne $fixture.Files.Count) {
+        throw "$Scenario needs a matching .run.pack beside every .run file for room replay."
     }
 }
 $defaultWindow = ($KeepOpen -or $InspectionOnly) -and $Scenario -eq 'standard' -and !$FixtureDir
@@ -125,7 +127,7 @@ if ($Scenario -eq 'discovery-sparse') {
     $older | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $path
 }
 $inspectionFixtures = @(Get-ChildItem -LiteralPath $historyDir -Filter '*.run' -File)
-if ($Scenario -eq 'inspection' -and $FixtureDir) {
+if ($packs.Count) {
     $inspectionFixtures += @($packs | Copy-Item -Destination $historyDir -PassThru)
 }
 if ($Scenario -eq 'cross-profile') {

@@ -571,9 +571,9 @@ public static partial class Checks
             var personal = saves.GetAllRunHistoryNames().Order().ToArray();
             var stats = JsonSerializationUtility.ToJson(saves.Progress.ToSerializable());
             var exported = await RunBundle.Export(source, path);
-            var (file, checkpoints) = RunBundle.Import(path);
+            var (file, checkpoints, existing) = RunBundle.Import(path);
             var imported = HistoryLibrary.Current.LoadInspectable(file, source.History.StartTime)!;
-            Assert(exported == (path, 3, 3) && checkpoints == 3 && file.Source == HistorySource.Imported && imported.HistoryId.File == file &&
+            Assert(exported == (path, 3, 3) && !existing && checkpoints == 3 && file.Source == HistorySource.Imported && imported.HistoryId.File == file &&
                 FloorReplay.Resolve(imported, 2, ReplayPoint.Victory).Save.PreFinishedRoom != null &&
                 RunComparisonData.Problems(imported.Setup, source.Setup).Length == 0 &&
                 personal.SequenceEqual(saves.GetAllRunHistoryNames().Order()) &&
@@ -582,10 +582,11 @@ public static partial class Checks
 
             var historyOnly = Path.Combine(root, "history-only.seedline");
             File.WriteAllBytes(historyOnly, RunBundle.Create(RunHistoryLabels.SerializeHistory(source.History), null).File);
-            var copyFile = RunBundle.Import(historyOnly).File;
+            var (copyFile, count, known) = RunBundle.Import(historyOnly);
             var copy = HistoryLibrary.Current.LoadInspectable(copyFile)!;
-            Assert(copyFile != file && copy.IsSharedCopyOf(imported) && source.IsSharedCopyOf(copy),
+            Assert(!known && count == 0 && copyFile != file && copy.IsSharedCopyOf(imported) && source.IsSharedCopyOf(copy),
                 "different checkpoint coverage does not make another playthrough");
+            Assert(RunBundle.Import(path) == (file, 3, true), "reimporting the full file opens the existing three-checkpoint copy");
             copy.Records!["history_revision"] = Guid.NewGuid().ToString();
             Assert(!copy.IsSharedCopyOf(imported), "another ending of the same run is a distinct playthrough");
             copy.Records.Remove("history_revision");
@@ -599,7 +600,7 @@ public static partial class Checks
 
             var branchPath = Path.Combine(root, "branch.seedline");
             await RunBundle.Export(victoryHistory, branchPath);
-            var (branchFile, _) = RunBundle.Import(branchPath);
+            var branchFile = RunBundle.Import(branchPath).File;
             var branch = HistoryLibrary.Current.LoadInspectable(branchFile)!;
             var result = FloorReplay.Resolve(branch, 2, ReplayPoint.Victory);
             RunCheckpoints.Fork(result.Save, branch.HistoryId, result.Revision, 2, result.Save.StartTime + 1);

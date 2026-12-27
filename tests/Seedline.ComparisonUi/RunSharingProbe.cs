@@ -21,6 +21,18 @@ public static partial class Probe
         var saves = SaveManager.Instance;
         var files = saves.GetAllRunHistoryNames();
         var count = saves.Progress.GetTotalNumberOfRuns();
+        var runs = LocalHistories().ToArray();
+        var originalRun = runs[0];
+        var withPacks = Directory.EnumerateFiles(root, "*.run.pack", SearchOption.AllDirectories).Any();
+        if (withPacks) InstallInspectionArchives(runs);
+        var total = originalRun.Records is { } records ?
+            Enum.GetValues<ReplayPoint>().Sum(p => ComparisonState.FloorEntries(records, p).Length) : 0;
+        var included = withPacks ? total : 0;
+        var noReplay = NoticeText.Comparison("No room replay in this file");
+        var exportSummary = total == 0 ? noReplay : NoticeText.Comparison("Checkpoints: {0}", $"{included}/{total}") +
+            (included == 0 ? " · " + noReplay : "");
+        var importSummary = included == 0 ? noReplay : NoticeText.Comparison("Checkpoints: {0}", included);
+        var success = NoticeText.Comparison("Run exported") + " · " + exportSummary;
         var history = game.MainMenu!.SubmenuStack.PushSubmenuType<NRunHistory>();
         await Delay(2);
         var bar = history.GetNode<RunComparisonScreen.HistoryBar>("RunLibrary");
@@ -68,10 +80,17 @@ public static partial class Probe
             actions.Export.Position.Y >= replay.End.Y && actions.Export.End.X < actions.Import.Position.X,
             "sharing actions sit below Play again at the right edge");
         Check(!shared.Visible && !shared.IsTicked && !folder.Visible, "no source switch or change-folder action before first use");
+        Move(actions.Import.GetCenter());
+        await Screenshot("sharing-import-tip");
+        var importTip = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
+        Check(importTip.GetNode<RichTextLabel>("%Description").GetParsedText().Contains(".seedline") &&
+            bounds.Encloses(importTip.GetGlobalRect()) && importTip.GetGlobalRect().End.X <= actions.Export.Position.X,
+            "the native Import tip explains file drops without covering either action");
+        Move(new(20, 20));
         await Pad(JoyButton.DpadRight);
         export.GrabFocus();
         await Pad(JoyButton.DpadRight);
-        Check(import.HasFocus(), "Right from Export skips the hidden folder before first use");
+        Check(import.HasFocus() && Tips().Any(), "Right from Export skips the hidden folder and shows the Import tip");
         NControllerManager.Instance!.ForceMouseMode();
         const FileDialog.FileModeEnum chooseFolder = FileDialog.FileModeEnum.OpenDir;
         await SelectFile(export, chooseFolder, null);
@@ -80,7 +99,7 @@ public static partial class Probe
         await SelectFile(export, chooseFolder, firstFolder);
         Check(Path.GetDirectoryName(path) == firstFolder && File.Exists(path) && Destination() == firstFolder &&
             folder.Visible && !RunBundle.Names().Any(), "first export reveals the file and remembers its folder without importing");
-        Check(status.Text.Contains(NoticeText.Comparison("Checkpoints: {0}", 0)), "export reports the checkpoint count");
+        Check(status.Text == success, "export describes the checkpoints in the file");
         await Screenshot("sharing-exported");
         Check(actions == ActionRects() && actions.Export.Encloses(folder.GetGlobalRect()) &&
             export.GetNode<Control>("Label").GetGlobalRect().End.X <= folder.GlobalPosition.X,
@@ -91,7 +110,8 @@ public static partial class Probe
         Move(folder.GetGlobalRect().GetCenter());
         await Screenshot("sharing-folder");
         var tip = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0).GetGlobalRect();
-        Check(bounds.Encloses(tip) && tip.End.X <= export.GlobalPosition.X, "the folder tip opens inward clear of the actions");
+        Check(bounds.Encloses(tip) && tip.End.X <= export.GlobalPosition.X && tip.End.X <= status.GlobalPosition.X,
+            "the folder tip opens inward clear of the actions and feedback");
         await SelectFile(folder, chooseFolder, null);
         Check(path == first && Destination() == firstFolder, "canceling a change keeps the original folder");
         await Pad(JoyButton.DpadRight);
@@ -110,6 +130,9 @@ public static partial class Probe
             status.Text == NoticeText.Comparison("Can't write to this folder. Choose another folder."),
             "an unusable folder prompts for another choice and leaves the previous default intact");
         await Screenshot("sharing-unwritable");
+        await Delay(5.5);
+        Check(status.Modulate.A == 1 && status.Text == NoticeText.Comparison("Can't write to this folder. Choose another folder."),
+            "a previous success fade cannot hide a later failure");
         File.WriteAllBytes(first, [42]);
         game.MainMenu.SubmenuStack.Pop();
         await Delay(.5);
@@ -136,9 +159,11 @@ public static partial class Probe
         ReplayChooser().NoButton.ForceClick();
         await Delay(.5);
         var original = File.ReadAllBytes(path);
+        static string Problem() => ReplayChooser().GetNode<RichTextLabel>("Description").GetParsedText();
         File.WriteAllBytes(path, original[..^1]);
         await SelectFile(import, FileDialog.FileModeEnum.OpenFile, path);
-        Check(NModalContainer.Instance?.OpenModal != null && !RunBundle.Names().Any(), "a truncated share is rejected in personal history");
+        Check(Problem() == NoticeText.Comparison("Invalid or damaged .seedline file. Ask the sender for a new copy.") &&
+            !RunBundle.Names().Any(), "a truncated share is reported as damaged in personal history");
         Check(status.Text.Length == 0, "a failed import clears the previous success message");
         await Screenshot("sharing-invalid");
         File.WriteAllBytes(path, original);
@@ -146,6 +171,28 @@ public static partial class Probe
         Check(!RunBundle.Names().Any(), "a modal blocks drops");
         ReplayChooser().NoButton.ForceClick();
         await Delay(.5);
+        async Task Reject(string file, string expected, string shot)
+        {
+            Drop(file);
+            await Screenshot(shot);
+            Check(Problem() == NoticeText.Comparison(expected) && !RunBundle.Names().Any(), shot + " explains the failed import");
+            ReplayChooser().NoButton.ForceClick();
+            await Delay(.5);
+        }
+        await Reject(Path.Combine(root, "missing.seedline"), "Could not read the file. Check its location and permissions.", "sharing-unreadable");
+        var edited = JsonNode.Parse(RunBundle.Split(original).History.Span)!;
+        var stats = edited["map_point_history"]![0]![0]!["player_stats"]![0]!.AsObject();
+        stats["completed_quests"] = null;
+        File.WriteAllBytes(path, RunBundle.Create(edited.ToJsonString(), null).File);
+        await Reject(path, "Invalid or damaged .seedline file. Ask the sender for a new copy.", "sharing-malformed");
+        stats.Remove("completed_quests");
+        edited["schema_version"] = 1;
+        File.WriteAllBytes(path, RunBundle.Create(edited.ToJsonString(), null).File);
+        await Reject(path, "Incompatible run. Ask the sender to export it with matching game and Seedline versions.", "sharing-incompatible");
+        File.WriteAllBytes(path, original);
+        Check(storage.WriteBytes("imports", [1]), "block the private import directory with a file");
+        await Reject(path, "Could not save the run. Check free space and write permissions.", "sharing-storage");
+        Check(storage.Delete("imports"), "restore the import directory");
         Check(bar.Source == HistorySource.Personal, "personal history is active before the drop");
         Check(actions == ActionRects(), "clearing feedback keeps the actions in place before the drop");
         Drop(path);
@@ -158,7 +205,10 @@ public static partial class Probe
         Check(bounds.Encloses(toggle) && toggle.Position.Y >= actions.Import.End.Y && actions.Import == import.GetGlobalRect() &&
             status.GetGlobalRect().End.X < toggle.Position.X, "feedback and the library switch fit below the stationary import button");
         var source = HistoryLibrary.Current.Files(HistorySource.Imported).Single();
-        Check(status.Text.Contains(NoticeText.Comparison("Checkpoints: {0}", 0)), "the import reports its checkpoint count");
+        Check(status.Text == NoticeText.Comparison("Imported") + " · " + importSummary, "the import reports its room replay coverage");
+        if (withPacks)
+            Check(included > 0 && FloorReplay.Resolve(HistoryLibrary.Current.LoadInspectable(source)!, 1).Save.StartTime == originalRun.History.StartTime,
+                "the imported file resolves a real room checkpoint");
         Check(bar.Source == HistorySource.Imported && saves.GetAllRunHistoryNames().SequenceEqual(files) &&
             saves.Progress.GetTotalNumberOfRuns() == count, "the shared run opens without changing personal histories or statistics");
         await Screenshot("sharing-imported");
@@ -174,8 +224,6 @@ public static partial class Probe
         Check(NModalContainer.Instance?.OpenModal == null, "comparison blocks drops on the underlying history");
         static bool Imported(RunPicker picker) => picker.FindChild("ImportedBadge", true, false) != null &&
             picker.AccessibilityName.Contains(NoticeText.Comparison("Imported"), StringComparison.Ordinal);
-        var runs = LocalHistories().ToArray();
-        var originalRun = runs[0];
         var alternative = runs.First(r => r != originalRun && RunComparisonData.Problems(r.Setup, originalRun.Setup).Length == 0);
         static bool Shows(RunPicker picker, SavedRun run) =>
             picker.AccessibilityName == RunFormat.AccessibleName(RunFormat.FormatDate(run.History), run);
@@ -229,7 +277,6 @@ public static partial class Probe
         Directory.CreateDirectory(other);
         var revealed = "";
         bar.Reveal = file => { revealed = file; return Error.Ok; };
-        var success = NoticeText.Comparison("Run exported") + " · " + NoticeText.Comparison("Checkpoints: {0}", 0);
         await NavigateDuringExport(ToggleSource, chooseNewFolder: true);
         Check(File.Exists(revealed) && Destination() == other && ImportsView() &&
             status.Text == NoticeText.Comparison("Previous run · {0}", success),
@@ -258,6 +305,17 @@ public static partial class Probe
         await SelectFile(import, FileDialog.FileModeEnum.OpenFile, path);
         Check(bar.Source == HistorySource.Imported && ImportsView() && RunBundle.Names().Count() == 1,
             "Import file in personal history opens the existing copy and hides export");
+        Check(status.Text == NoticeText.Comparison("Opened existing import") + " · " + importSummary && status.Modulate.A == 1,
+            "a duplicate opens the existing import with fresh feedback");
+        await Screenshot("sharing-duplicate");
+        Move(actions.Import.GetCenter());
+        await Screenshot("sharing-duplicate-tip");
+        Check(Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0).GetGlobalRect().End.X <= status.GlobalPosition.X,
+            "the Import tip leaves duplicate feedback and the library switch visible");
+        Move(new(20, 20));
+        await Delay(4.5);
+        Check(status.Text == "" && status.Modulate.A == 0 && toggle == shared.GetGlobalRect(),
+            "success fades without moving the library switch");
 
         var otherPath = Directory.GetFiles(root, alternative.HistoryId.File.Name, SearchOption.AllDirectories).Single();
         File.Move(otherPath, otherPath + ".hidden");
