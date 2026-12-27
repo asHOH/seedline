@@ -98,14 +98,22 @@ internal sealed partial class RunComparisonScreen
         internal void Attach(NRunHistory history)
         {
             history.AddChild(this);
+            // Keep both actions under Play again as the library and transfer status change.
+            SetAnchorsAndOffsetsPreset(LayoutPreset.BottomWide);
+            OffsetLeft = 24;
+            OffsetRight = -24;
+            OffsetBottom = -44;
+            OffsetTop = -88;
+            Alignment = AlignmentMode.End;
+            MouseFilter = MouseFilterEnum.Ignore;
             AddThemeConstantOverride("separation", 12);
-            AddChild(import);
-            AddChild(export);
-            AddChild(folder);
+            AddChild(status);
             AddChild(personal);
             AddChild(imported);
             AddChild(importedOnly);
-            AddChild(status);
+            AddChild(folder);
+            AddChild(export);
+            AddChild(import);
             status.Name = "TransferStatus";
             status.VerticalAlignment = VerticalAlignment.Center;
             importedOnly.VerticalAlignment = VerticalAlignment.Center;
@@ -119,7 +127,7 @@ internal sealed partial class RunComparisonScreen
                 var current = new DirectoryInfo(destination).Name.EscapeBbcodeTags();
                 var tip = new HoverTip(TipTitle([folder.AccessibilityName]),
                     Comparison("Current folder: {0}", current) + "\n" + Comparison("The new folder becomes your default."));
-                NHoverTipSet.CreateAndShow(folder, tip, HoverTipAlignment.Right)?.SetFollowOwner();
+                NHoverTipSet.CreateAndShow(folder, tip, HoverTipAlignment.Left)?.SetFollowOwner();
             };
             folder.MouseExited += () => NHoverTipSet.Remove(folder);
             folder.Hidden += () => NHoverTipSet.Remove(folder);
@@ -128,12 +136,8 @@ internal sealed partial class RunComparisonScreen
                 action.AddThemeStyleboxOverride("disabled", action.GetThemeStylebox("normal"));
                 action.AddThemeColorOverride("font_disabled_color", Muted);
             }
-            ComparisonButton.ReleaseFocusOnClick(personal);
-            ComparisonButton.ReleaseFocusOnClick(imported);
-            SetAnchorsAndOffsetsPreset(LayoutPreset.BottomLeft);
-            OffsetLeft = 32;
-            OffsetBottom = -20;
-            OffsetTop = -64;
+            foreach (var button in new[] { personal, imported, folder, export, import })
+                ComparisonButton.ReleaseFocusOnClick(button);
             Screen.AddChild(empty);
             empty.SetAnchorsAndOffsetsPreset(LayoutPreset.Center);
             empty.Hide();
