@@ -18,7 +18,14 @@ internal static class RunBundle
     private const string Folder = "imports";
     private const string Extension = ".seedline";
 
-    internal static async Task<(int Included, int Total)> Export(SavedRun run, string path)
+    internal static string ExportName(string character, int ascension, string seed, DateTime date)
+    {
+        static string Part(string text) => new(text.Take(64)
+            .Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_').ToArray());
+        return FormattableString.Invariant($"Seedline-{Part(character)}-A{ascension}-{Part(seed)}-{date:yyyy-MM-dd}{Extension}");
+    }
+
+    internal static async Task<(string Path, int Included, int Total)> Export(SavedRun run, string path)
     {
         if (run.HistoryId.Source != HistorySource.Personal || !path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Expected a personal run and a .seedline destination.");
@@ -29,15 +36,26 @@ internal static class RunBundle
         return await Task.Run(() =>
         {
             var (file, included, total) = Create(json, archive);
-            var temporary = path + $".{Guid.NewGuid():N}.tmp";
+            var temporary = Path.Combine(Path.GetDirectoryName(path)!, $"{Guid.NewGuid():N}.tmp");
             var output = new FileStream(temporary, FileMode.CreateNew);
             try
             {
                 using (output) output.Write(file);
-                File.Move(temporary, path);
+                var destination = path;
+                for (var copy = 2; ; copy++)
+                {
+                    try
+                    {
+                        File.Move(temporary, destination);
+                        return (destination, included, total);
+                    }
+                    catch (IOException) when (File.Exists(destination))
+                    {
+                        destination = $"{path[..^Extension.Length]} ({copy}){Extension}";
+                    }
+                }
             }
             finally { File.Delete(temporary); }
-            return (included, total);
         });
     }
 
@@ -155,7 +173,7 @@ internal static class RunBundle
             name.Substring(split + 1, 32).All(char.IsAsciiHexDigitUpper);
     }
 
-    internal static HistoryFile Import(string path)
+    internal static (HistoryFile File, int Checkpoints) Import(string path)
     {
         using var stream = File.OpenRead(path);
         if (stream.Length is <= 0 or > MaxFile) throw new InvalidDataException("Invalid Seedline file size.");
@@ -172,7 +190,7 @@ internal static class RunBundle
         var key = $"{Folder}/{name}";
         if (storage.Exists(key) ? !file.AsSpan().SequenceEqual(storage.ReadBytes(key)) : !storage.WriteBytes(key, file))
             throw new IOException("Could not store the imported run.");
-        return new(HistorySource.Imported, name);
+        return (new(HistorySource.Imported, name), ids.Length);
     }
 
     internal static IEnumerable<string> Names()

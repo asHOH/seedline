@@ -6,8 +6,8 @@ Once you unlock **Compendium**, open **Run History** and select a Seedline run. 
 
 ## Share runs
 
-- In **My runs**, select a Seedline run and choose **Export run…**. Save it as a new `.seedline` file. Seedline reports how many checkpoints it included. Even without checkpoints, a run can still qualify for comparison and Play again.
-- In **Imported runs**, choose **Import run…** and open the file. A down arrow into a tray marks imports in comparisons and on the live map. You can also import from **Pause → Compendium → Run History** during a run.
+- In **My runs**, select a Seedline run and choose **Export run**. Seedline saves a new `.seedline` file in **Downloads → Seedline**, shows it in your file manager and reports how many checkpoints it included. If it can’t save there, choose another folder. Even without checkpoints, a run can still qualify for comparison and Play again.
+- From either tab, choose **Import run…** or drag one `.seedline` file onto Run History. The run opens in **Imported runs**. A down arrow into a tray marks imports in comparisons and on the live map. You can also import from **Pause → Compendium → Run History** during a run.
 
 Imports are read-only copies shared by your profiles on this device. They stay out of personal history, statistics and Steam Cloud. If you save a replay, the new run belongs to the profile you choose.
 

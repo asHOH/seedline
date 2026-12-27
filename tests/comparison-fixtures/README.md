@@ -103,7 +103,7 @@ The manual window starts minimized. It uses the final scenario’s language suff
 - `decisions-shop` — filter matching purchases with different stock on 4 and 15. Inspect Courier restocks on 37 and 36.
 - `wide-hp` — expand the upper elite on 31 and check pointer position and act alignment. Click its node twice to check missing entries and return to Final.
 - `decisions-branch` — preview Burning Pact on 11 and 19 without obscuring shared choices or highlights.
-- `run-sharing` — export and import the newest run using simulated file selections. Compare it with the original, swap sides and use Play again from a profile with no history files. Import the first matching route after opening the map.
+- `run-sharing` — export twice, fall back to Save As, and import through both tabs using simulated file selections and drops. Capture the file manager request. Compare the import with the original, swap sides and use Play again from a profile with no history files. Import the first matching route after opening the map.
 
 ### Scenario index
 

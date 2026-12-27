@@ -8,6 +8,15 @@ namespace Seedline.Tests;
 public sealed class RunBundleTests
 {
     [Fact]
+    public void ExportNameKeepsRunDetailsInOnePortableFileName()
+    {
+        Assert.Equal("Seedline-IRONCLAD-A10-DOCKS82200-2026-12-26.seedline",
+            RunBundle.ExportName("IRONCLAD", 10, "DOCKS82200", new(2026, 12, 26)));
+        Assert.Equal("Seedline-铁甲战士-A0-___test___-2026-01-02.seedline",
+            RunBundle.ExportName("铁甲战士", 0, "../test:?*", new(2026, 1, 2)));
+    }
+
+    [Fact]
     public void SharingALaterBranchIncludesOnlyItsAvailableEntriesAndVictories()
     {
         var files = new Dictionary<string, byte[]>();

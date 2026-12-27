@@ -1,8 +1,11 @@
 using Godot;
 using HarmonyLib;
+using MegaCrit.Sts2.Core.Debug;
 using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Logging;
+using MegaCrit.Sts2.Core.Nodes.Screens;
 using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
+using MegaCrit.Sts2.Core.Nodes.Screens.ScreenContext;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 using static Seedline.ComparisonUi;
@@ -45,6 +48,26 @@ internal sealed partial class RunComparisonScreen
         }
     }
 
+    private static NRunHistory? ActiveHistory()
+    {
+        var current = ActiveScreenContext.Instance.GetCurrentScreen();
+        var history = (current is NCapstoneSubmenuStack menu ? menu.Stack.Peek() : current) as NRunHistory;
+        return history != null && history.IsVisibleInTree() && !history.HasNode("SeedlineComparison") ? history : null;
+    }
+
+    // The game handles .run drops itself and reports other extensions as errors.
+    [OptionalPatch("RunHistoryComparison")]
+    [HarmonyPatch(typeof(FileDropHandler), nameof(FileDropHandler.OnFilesDropped))]
+    private static class DropRun
+    {
+        private static bool Prefix(string[] files)
+        {
+            if (files is not [var path] || !path.EndsWith(".seedline", StringComparison.OrdinalIgnoreCase)) return true;
+            ActiveHistory()?.GetNode<HistoryBar>("RunLibrary").Drop(path);
+            return false;
+        }
+    }
+
     internal sealed partial class HistoryBar : HBoxContainer
     {
         private static readonly AccessTools.FieldRef<NRunHistory, List<string>> names =
@@ -54,13 +77,16 @@ internal sealed partial class RunComparisonScreen
 
         private readonly Button personal = Button(Comparison("My runs"), "PersonalRuns");
         private readonly Button imported = Button(Comparison("Imported runs"), "ImportedRuns");
-        private readonly Button transfer = Button("", "TransferRun", framed: true);
-        private readonly Label empty = Text(Comparison("Choose Import run to open a shared .seedline file."), 24, Neutral);
+        private readonly Button export = Button(Comparison("Export run"), "ExportRun", framed: true);
+        private readonly Button import = Button(Comparison("Import run…"), "ImportRun", framed: true);
+        private readonly Label status = Text("", 20, Neutral);
+        private readonly Label empty = Text(Comparison("Choose Import run or drop a .seedline file here."), 24, Neutral);
         private NRunHistory Screen => GetParent<NRunHistory>();
         private int personalIndex, importedIndex;
-        private bool exporting;
         private SavedRun? selection;
         internal HistorySource Source { get; private set; }
+        internal string Downloads { get; set; } = OS.GetSystemDir(OS.SystemDir.Downloads);
+        internal Func<string, Error> Reveal { get; set; } = path => OS.ShellShowInFileManager(path, false);
 
         internal void Attach(NRunHistory history)
         {
@@ -68,7 +94,13 @@ internal sealed partial class RunComparisonScreen
             AddThemeConstantOverride("separation", 12);
             AddChild(personal);
             AddChild(imported);
-            AddChild(transfer);
+            AddChild(export);
+            AddChild(import);
+            AddChild(status);
+            status.Name = "TransferStatus";
+            status.VerticalAlignment = VerticalAlignment.Center;
+            export.AddThemeStyleboxOverride("disabled", export.GetThemeStylebox("normal"));
+            export.AddThemeColorOverride("font_disabled_color", Muted);
             ComparisonButton.ReleaseFocusOnClick(personal);
             ComparisonButton.ReleaseFocusOnClick(imported);
             SetAnchorsAndOffsetsPreset(LayoutPreset.BottomLeft);
@@ -80,7 +112,11 @@ internal sealed partial class RunComparisonScreen
             empty.Hide();
             personal.Pressed += () => Switch(HistorySource.Personal);
             imported.Pressed += () => Switch(HistorySource.Imported);
-            transfer.Pressed += ChooseFile;
+            export.Pressed += () =>
+            {
+                if (selection != null) TaskHelper.RunSafely(Export(selection));
+            };
+            import.Pressed += () => ChooseFile();
         }
 
         internal bool Open()
@@ -108,22 +144,23 @@ internal sealed partial class RunComparisonScreen
                 tab.Modulate = new Color(Colors.White, active ? 1f : tab.Disabled ? .5f : .8f);
                 tab.AddThemeStyleboxOverride("normal", style);
                 var hover = Panel(new Color("29394a"), Neutral, 2);
+                style.ContentMarginLeft = style.ContentMarginRight = hover.ContentMarginLeft = hover.ContentMarginRight = 4;
                 if (active) hover.BorderWidthBottom = 4;
                 tab.AddThemeStyleboxOverride("hover", hover);
             }
             Mark(personal, !imports);
             Mark(imported, imports);
-            transfer.Text = Comparison(imports ? "Import run…" : "Export run…");
             empty.Hide();
             Screen.GetNode<Control>("ScreenContents").Show();
         }
 
         internal void Selected(SavedRun? run, int index)
         {
-            selection = run;
+            selection = Source == HistorySource.Personal ? run : null;
             if (Source == HistorySource.Personal) personalIndex = index;
             else importedIndex = index;
-            transfer.Disabled = Source == HistorySource.Personal && (exporting || run == null);
+            export.Disabled = import.Disabled || selection == null;
+            if (!import.Disabled) status.Text = "";
         }
 
         private void Switch(HistorySource source, string? reveal = null)
@@ -151,19 +188,28 @@ internal sealed partial class RunComparisonScreen
             TaskHelper.RunSafely(select(screen, Math.Clamp(index, 0, files.Count - 1)));
         }
 
-        private void ChooseFile()
+        internal void Drop(string path)
         {
-            var run = Source == HistorySource.Personal ? selection : null;
+            if (!import.Disabled && !HasNode("RunFile")) Import(path);
+        }
+
+        private static string FileName(RunHistory history) => RunBundle.ExportName(history.Players[0].Character.Entry,
+            history.Ascension, history.Seed, DateTimeOffset.FromUnixTimeSeconds(history.StartTime).LocalDateTime);
+
+        private void ChooseFile(SavedRun? run = null)
+        {
             var dialog = new FileDialog
             {
+                Name = "RunFile",
                 UseNativeDialog = true,
-                Title = Comparison(run == null ? "Import run" : "Export run"),
                 FileMode = run == null ? FileDialog.FileModeEnum.OpenFile : FileDialog.FileModeEnum.SaveFile,
+                Title = Comparison(run == null ? "Import run" : "Could not save to Downloads. Choose another folder."),
                 Access = FileDialog.AccessEnum.Filesystem,
                 Filters = ["*.seedline"]
             };
             AddChild(dialog);
-            if (run != null) dialog.CurrentFile = $"Seedline-{run.History.StartTime}.seedline";
+            if (run != null) dialog.CurrentFile = FileName(run.History);
+            else if (Directory.Exists(Downloads)) dialog.CurrentDir = Downloads;
             dialog.Canceled += dialog.QueueFree;
             dialog.FileSelected += path =>
             {
@@ -171,18 +217,20 @@ internal sealed partial class RunComparisonScreen
                 if (run == null) Import(path);
                 else TaskHelper.RunSafely(Export(run, path));
             };
-            dialog.Show();
+            dialog.PopupCentered(new(700, 500));
         }
 
         private void Import(string path)
         {
+            status.Text = "";
             try
             {
-                var file = RunBundle.Import(path);
+                var (file, checkpoints) = RunBundle.Import(path);
                 TaskHelper.RunSafely(LiveMapComparison.IncludeImport(file));
                 // The visit may already have finished searching the old list.
                 catalogs.Remove(Screen);
                 Switch(HistorySource.Imported, file.Name);
+                status.Text = Comparison("Imported") + " · " + Comparison("Checkpoints: {0}", checkpoints);
             }
             catch (Exception error)
             {
@@ -191,25 +239,48 @@ internal sealed partial class RunComparisonScreen
             }
         }
 
-        private async Task Export(SavedRun run, string path)
+        private string DefaultPath(RunHistory history)
         {
-            exporting = transfer.Disabled = true;
-            string message;
+            if (!Path.IsPathFullyQualified(Downloads)) throw new IOException("Downloads folder unavailable.");
+            var folder = Directory.CreateDirectory(Path.Combine(Downloads, "Seedline"));
+            return Path.Combine(folder.FullName, FileName(history));
+        }
+
+        private async Task Export(SavedRun run, string? chosenPath = null)
+        {
+            export.Disabled = import.Disabled = true;
+            status.Text = Comparison("Exporting…");
+            (string Path, int Included, int Total) result;
             try
             {
-                var (included, total) = await RunBundle.Export(run, path);
-                message = total == 0 ? Comparison("Run exported without checkpoints.") :
-                    Comparison("Run exported with {0} of {1} checkpoints.", included, total);
+                result = await RunBundle.Export(run, chosenPath ?? DefaultPath(run.History));
             }
             catch (Exception error)
             {
                 Log.Warn($"Seedline: run export failed: {error}");
-                message = Comparison("Could not export this run. Choose a new file in a writable folder.");
+                if (!IsInstanceValid(this) || !IsInsideTree()) return;
+                status.Text = Comparison("Could not export this run.");
+                if (chosenPath == null && error is (IOException or UnauthorizedAccessException) && ActiveHistory() == Screen)
+                    ChooseFile(run);
+                return;
             }
-            exporting = false;
+            finally
+            {
+                if (IsInstanceValid(this))
+                {
+                    import.Disabled = false;
+                    export.Disabled = selection == null;
+                }
+            }
+
+            var saved = chosenPath == null ? Comparison("Saved to Downloads/Seedline") : Comparison("Run exported");
+            var checkpoints = result.Total == 0 ? "0" : $"{result.Included}/{result.Total}";
+            var message = saved + " · " + Comparison("Checkpoints: {0}", checkpoints);
+            var revealed = Reveal(result.Path);
             if (!IsInstanceValid(this) || !IsInsideTree()) return;
-            transfer.Disabled = Source == HistorySource.Personal && selection == null;
-            if (IsVisibleInTree()) FloorReplayMenu.Notice(Comparison("Export run"), message);
+            status.Text = message;
+            if (revealed != Error.Ok && ActiveHistory() == Screen)
+                FloorReplayMenu.Notice(Comparison("Export run"), message + "\n" + result.Path.EscapeBbcodeTags());
         }
     }
 }

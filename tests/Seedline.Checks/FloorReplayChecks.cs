@@ -571,9 +571,9 @@ public static partial class Checks
             var personal = saves.GetAllRunHistoryNames().Order().ToArray();
             var stats = JsonSerializationUtility.ToJson(saves.Progress.ToSerializable());
             var exported = await RunBundle.Export(source, path);
-            var file = RunBundle.Import(path);
+            var (file, checkpoints) = RunBundle.Import(path);
             var imported = HistoryLibrary.Current.LoadInspectable(file, source.History.StartTime)!;
-            Assert(exported == (3, 3) && file.Source == HistorySource.Imported && imported.HistoryId.File == file &&
+            Assert(exported == (path, 3, 3) && checkpoints == 3 && file.Source == HistorySource.Imported && imported.HistoryId.File == file &&
                 FloorReplay.Resolve(imported, 2, ReplayPoint.Victory).Save.PreFinishedRoom != null &&
                 RunComparisonData.Problems(imported.Setup, source.Setup).Length == 0 &&
                 personal.SequenceEqual(saves.GetAllRunHistoryNames().Order()) &&
@@ -582,7 +582,7 @@ public static partial class Checks
 
             var branchPath = Path.Combine(root, "branch.seedline");
             await RunBundle.Export(victoryHistory, branchPath);
-            var branchFile = RunBundle.Import(branchPath);
+            var (branchFile, _) = RunBundle.Import(branchPath);
             var branch = HistoryLibrary.Current.LoadInspectable(branchFile)!;
             var result = FloorReplay.Resolve(branch, 2, ReplayPoint.Victory);
             RunCheckpoints.Fork(result.Save, branch.HistoryId, result.Revision, 2, result.Save.StartTime + 1);
