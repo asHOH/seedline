@@ -24,12 +24,11 @@ public static partial class Probe
         var history = game.MainMenu!.SubmenuStack.PushSubmenuType<NRunHistory>();
         await Delay(2);
         var bar = history.GetNode<RunComparisonScreen.HistoryBar>("RunLibrary");
-        var export = bar.GetNode<Button>("ExportRun");
-        var import = bar.GetNode<Button>("ImportRun");
-        var folder = bar.GetNode<Button>("ExportTo");
-        var personal = bar.GetNode<Button>("PersonalRuns");
-        var imported = bar.GetNode<Button>("ImportedRuns");
-        var status = bar.GetNode<Label>("TransferStatus");
+        var export = bar.GetNode<NButton>("Actions/ExportRun");
+        var import = bar.GetNode<NButton>("Actions/ImportRun");
+        var folder = export.GetNode<Button>("ExportTo");
+        var shared = bar.GetNode<NTickbox>("Details/SharedRuns");
+        var status = bar.GetNode<Label>("Details/TransferStatus");
         var path = "";
         var storage = ModStorage.For(ModEntry.Id);
         string? Destination() => storage.ReadText("export-folder.txt");
@@ -45,7 +44,7 @@ public static partial class Probe
             if (child is FileDialog dialog) dialog.UseNativeDialog = false;
         }
         bar.ChildEnteredTree += UseEmbeddedDialog;
-        async Task SelectFile(Button button, FileDialog.FileModeEnum mode, string? file)
+        async Task SelectFile(Control button, FileDialog.FileModeEnum mode, string? file)
         {
             Click(button.GetGlobalRect().GetCenter());
             await Delay(.25);
@@ -68,7 +67,12 @@ public static partial class Probe
             actions.Import.GetCenter().X <= replay.End.X &&
             actions.Export.Position.Y >= replay.End.Y && actions.Export.End.X < actions.Import.Position.X,
             "sharing actions sit below Play again at the right edge");
-        Check(!personal.Visible && !imported.Visible && !folder.Visible, "no source switch or change-folder action before first use");
+        Check(!shared.Visible && !shared.IsTicked && !folder.Visible, "no source switch or change-folder action before first use");
+        await Pad(JoyButton.DpadRight);
+        export.GrabFocus();
+        await Pad(JoyButton.DpadRight);
+        Check(import.HasFocus(), "Right from Export skips the hidden folder before first use");
+        NControllerManager.Instance!.ForceMouseMode();
         const FileDialog.FileModeEnum chooseFolder = FileDialog.FileModeEnum.OpenDir;
         await SelectFile(export, chooseFolder, null);
         Check(path == "" && Destination() == null, "canceling the first export writes nothing");
@@ -78,15 +82,29 @@ public static partial class Probe
             folder.Visible && !RunBundle.Names().Any(), "first export reveals the file and remembers its folder without importing");
         Check(status.Text.Contains(NoticeText.Comparison("Checkpoints: {0}", 0)), "export reports the checkpoint count");
         await Screenshot("sharing-exported");
-        Check(actions == ActionRects() && folder.GetGlobalRect().End.X < export.GlobalPosition.X,
-            "showing the folder and checkpoint count keeps both actions in place");
+        Check(actions == ActionRects() && actions.Export.Encloses(folder.GetGlobalRect()) &&
+            export.GetNode<Control>("Label").GetGlobalRect().End.X <= folder.GlobalPosition.X,
+            "the folder has its own target inside Export without moving the actions or overlapping the caption");
         var first = path;
+        Move(actions.Export.End - new Vector2(15, 10));
+        Check(PointerViewport.GuiGetHoveredControl() == folder, "the outer edge of the folder segment cannot trigger default export");
         Move(folder.GetGlobalRect().GetCenter());
         await Screenshot("sharing-folder");
         var tip = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0).GetGlobalRect();
-        Check(bounds.Encloses(tip) && tip.End.X <= folder.GlobalPosition.X, "the folder tip opens inward clear of the actions");
+        Check(bounds.Encloses(tip) && tip.End.X <= export.GlobalPosition.X, "the folder tip opens inward clear of the actions");
         await SelectFile(folder, chooseFolder, null);
         Check(path == first && Destination() == firstFolder, "canceling a change keeps the original folder");
+        await Pad(JoyButton.DpadRight);
+        export.GrabFocus();
+        await Pad(JoyButton.DpadRight);
+        Check(folder.HasFocus(), "Right from Export reaches the folder shortcut");
+        await Pad(JoyButton.DpadRight);
+        Check(import.HasFocus(), "Right from the folder reaches Import");
+        await Pad(JoyButton.DpadLeft);
+        Check(folder.HasFocus(), "Left from Import reaches the folder shortcut");
+        await Pad(JoyButton.DpadLeft);
+        Check(export.HasFocus(), "Left from the folder returns to Export");
+        NControllerManager.Instance!.ForceMouseMode();
         await SelectFile(folder, chooseFolder, first);
         Check(path == first && Destination() == firstFolder &&
             status.Text == NoticeText.Comparison("Can't write to this folder. Choose another folder."),
@@ -120,7 +138,7 @@ public static partial class Probe
         var original = File.ReadAllBytes(path);
         File.WriteAllBytes(path, original[..^1]);
         await SelectFile(import, FileDialog.FileModeEnum.OpenFile, path);
-        Check(NModalContainer.Instance?.OpenModal != null && !RunBundle.Names().Any(), "a truncated share is rejected on My runs");
+        Check(NModalContainer.Instance?.OpenModal != null && !RunBundle.Names().Any(), "a truncated share is rejected in personal history");
         Check(status.Text.Length == 0, "a failed import clears the previous success message");
         await Screenshot("sharing-invalid");
         File.WriteAllBytes(path, original);
@@ -128,15 +146,17 @@ public static partial class Probe
         Check(!RunBundle.Names().Any(), "a modal blocks drops");
         ReplayChooser().NoButton.ForceClick();
         await Delay(.5);
-        Check(bar.Source == HistorySource.Personal, "My runs is active before the drop");
+        Check(bar.Source == HistorySource.Personal, "personal history is active before the drop");
         Check(actions == ActionRects(), "clearing feedback keeps the actions in place before the drop");
         Drop(path);
         await Delay(.6);
-        Check(personal.Visible && imported.Visible && export.Disabled && folder.Disabled && !import.Disabled,
-            "the first import enables switching libraries without allowing re-export");
-        Move(imported.GetGlobalRect().GetCenter());
-        await Delay(.25);
-        Check(actions == ActionRects(), "showing and hovering the tabs keeps both actions in place");
+        bool ImportsView() => shared.Visible && shared.IsTicked && !bar.GetNode<Control>("Details/SharedOnly").Visible &&
+            !export.IsVisibleInTree() && !folder.IsVisibleInTree() && !export.IsEnabled && folder.Disabled &&
+            import.IsEnabled && import.IsVisibleInTree();
+        Check(ImportsView(), "the first import checks the library switch and hides both export targets");
+        var toggle = shared.GetGlobalRect();
+        Check(bounds.Encloses(toggle) && toggle.Position.Y >= actions.Import.End.Y && actions.Import == import.GetGlobalRect() &&
+            status.GetGlobalRect().End.X < toggle.Position.X, "feedback and the library switch fit below the stationary import button");
         var source = HistoryLibrary.Current.Files(HistorySource.Imported).Single();
         Check(status.Text.Contains(NoticeText.Comparison("Checkpoints: {0}", 0)), "the import reports its checkpoint count");
         Check(bar.Source == HistorySource.Imported && saves.GetAllRunHistoryNames().SequenceEqual(files) &&
@@ -159,16 +179,20 @@ public static partial class Probe
         await Screenshot("sharing-swapped");
         screen.GetNode<NBackButton>("CloseComparison").ForceClick();
         await Delay(.4);
-        Click(personal.GetGlobalRect().GetCenter());
+        void ToggleSource() => Click(shared.GetNode<Label>("Caption").GetGlobalRect().GetCenter());
+        ToggleSource();
         await Delay(.5);
-        Check(bar.Source == HistorySource.Personal && !export.Disabled, "the personal list supports export again");
-        Click(imported.GetGlobalRect().GetCenter());
+        Check(bar.Source == HistorySource.Personal && !shared.IsTicked && export.IsEnabled && folder.IsVisibleInTree() &&
+            toggle == shared.GetGlobalRect() && actions == ActionRects(), "clicking the caption restores export without moving the switch");
+        Move(new(20, 20));
+        await Screenshot("sharing-both");
+        Click(toggle.Position + new Vector2(16, toggle.Size.Y / 2));
         await Delay(.5);
-        Check(bar.Source == HistorySource.Imported && history.GetNode<Control>("ScreenContents").Visible &&
-            export.Disabled && folder.Disabled, "the Imported runs tab opens the read-only copy");
-        Click(personal.GetGlobalRect().GetCenter());
+        Check(bar.Source == HistorySource.Imported && history.GetNode<Control>("ScreenContents").Visible && ImportsView() &&
+            toggle == shared.GetGlobalRect(), "clicking the checkbox opens the read-only copy");
+        ToggleSource();
         await Delay(.5);
-        Check(bar.Source == HistorySource.Personal, "return to My runs for another import");
+        Check(bar.Source == HistorySource.Personal, "return to personal history for another import");
 
         // Hold the export at the checkpoint queue until navigation has completed.
         async Task NavigateDuringExport(Action navigate, bool chooseNewFolder = false)
@@ -179,44 +203,44 @@ public static partial class Probe
             {
                 if (chooseNewFolder) await SelectFile(folder, chooseFolder, other);
                 else Click(export.GetGlobalRect().GetCenter());
-                Check(import.Disabled && status.Text == NoticeText.Comparison("Exporting…"), "export is pending before switching");
+                Check(!import.IsEnabled && status.Text == NoticeText.Comparison("Exporting…"), "export is pending before switching");
                 navigate();
             }
             finally { resume.SetResult(); }
-            await WaitForDraw("export after switching runs", () => !import.Disabled);
+            await WaitForDraw("export after switching runs", () => import.IsEnabled);
         }
         Directory.CreateDirectory(other);
         var revealed = "";
         bar.Reveal = file => { revealed = file; return Error.Ok; };
         var success = NoticeText.Comparison("Run exported") + " · " + NoticeText.Comparison("Checkpoints: {0}", 0);
-        await NavigateDuringExport(() => Click(imported.GetGlobalRect().GetCenter()), chooseNewFolder: true);
-        Check(File.Exists(revealed) && Destination() == other && export.Disabled && folder.Disabled &&
+        await NavigateDuringExport(ToggleSource, chooseNewFolder: true);
+        Check(File.Exists(revealed) && Destination() == other && ImportsView() &&
             status.Text == NoticeText.Comparison("Previous run · {0}", success),
             "switching to imports preserves reveal, the chosen default and the previous run's count");
         File.Delete(revealed);
-        Click(personal.GetGlobalRect().GetCenter());
+        ToggleSource();
         await Delay(.25);
         await NavigateDuringExport(() =>
         {
-            Click(imported.GetGlobalRect().GetCenter());
+            ToggleSource();
             Check(bar.Source == HistorySource.Imported, "leave the exporting run");
-            Click(personal.GetGlobalRect().GetCenter());
+            ToggleSource();
         });
         Check(bar.Source == HistorySource.Personal && File.Exists(revealed) && status.Text == success,
             "returning to the same run keeps its export result");
         File.Delete(revealed);
         Directory.Delete(other);
         await NavigateDuringExport(() => history.GetNode<NRunHistoryArrowButton>("LeftArrow").ForceClick());
-        Check(!bar.HasNode("RunFile") && !export.Disabled &&
+        Check(!bar.HasNode("RunFile") && export.IsEnabled &&
             status.Text == NoticeText.Comparison("Export failed. Return to the previous run to retry."),
             "a failed export reports the previous run without opening a retry picker over another personal run");
         await Screenshot("sharing-previous");
-        Check(bounds.Encloses(status.GetGlobalRect()) && status.GetGlobalRect().End.X < personal.GlobalPosition.X &&
-            actions == ActionRects(), "feedback fits beside the tabs without shifting the actions");
+        Check(bounds.Encloses(status.GetGlobalRect()) && status.GetGlobalRect().End.X < shared.GlobalPosition.X &&
+            actions == ActionRects(), "feedback fits beside the switch without shifting the actions");
 
         await SelectFile(import, FileDialog.FileModeEnum.OpenFile, path);
-        Check(bar.Source == HistorySource.Imported && export.Disabled && RunBundle.Names().Count() == 1,
-            "Import run on My runs opens the existing copy and disables export");
+        Check(bar.Source == HistorySource.Imported && ImportsView() && RunBundle.Names().Count() == 1,
+            "Import file in personal history opens the existing copy and hides export");
 
         game.MainMenu.SubmenuStack.Pop();
         await Delay(.5);
@@ -241,19 +265,22 @@ public static partial class Probe
         history = game.MainMenu.SubmenuStack.GetSubmenuType<NRunHistory>();
         bar = history.GetNode<RunComparisonScreen.HistoryBar>("RunLibrary");
         bar.ChildEnteredTree += UseEmbeddedDialog;
+        import = bar.GetNode<NButton>("Actions/ImportRun");
         Check(!history.GetNode<Control>("ScreenContents").Visible && !history.GetNode<Control>("ReplaySeedlineRun").Visible &&
-            bar.GetChildren().OfType<Button>().Single(b => b.Visible).Name == "ImportRun", "empty history offers only import");
+            import.IsVisibleInTree() && !bar.GetNode<Control>("Actions/ExportRun").Visible &&
+            !bar.GetNode<Control>("Details/SharedRuns").Visible && !bar.GetNode<Control>("Details/SharedOnly").Visible,
+            "empty history offers only import");
         await Screenshot("sharing-empty");
-        Check(bar.GetNode<Button>("ImportRun").GetGlobalRect() == actions.Import, "Import stays put in empty history");
-        await SelectFile(bar.GetNode<Button>("ImportRun"), FileDialog.FileModeEnum.OpenFile, path);
+        Check(import.GetGlobalRect() == actions.Import, "Import stays put in empty history");
+        await SelectFile(import, FileDialog.FileModeEnum.OpenFile, path);
         Check(history.GetNode<Control>("ScreenContents").Visible && history.GetNode<Control>("ReplaySeedlineRun").Visible,
             "importing into empty history reveals the run and its actions");
         game.MainMenu.SubmenuStack.Pop();
         await Delay(.5);
         open.ForceClick();
         await Delay(1);
-        Check(history.IsVisibleInTree() && bar.Source == HistorySource.Imported && !bar.GetNode<Button>("PersonalRuns").Visible &&
-            !bar.GetNode<Button>("ImportedRuns").Visible && !bar.GetNode<Button>("ExportRun").Visible && bar.GetNode<Button>("ImportRun").Visible,
+        Check(history.IsVisibleInTree() && bar.Source == HistorySource.Imported && !bar.GetNode<Control>("Details/SharedRuns").Visible &&
+            bar.GetNode<Control>("Details/SharedOnly").Visible && !bar.GetNode<Control>("Actions/ExportRun").Visible && import.IsVisibleInTree(),
             "import-only history shows no source switch or export actions");
         await Screenshot("sharing-imports-only");
         history.GetNode<NConfirmButton>("ReplaySeedlineRun").ForceClick();
@@ -291,7 +318,7 @@ public static partial class Probe
         Drop(path);
         await Delay(.6);
         Check(RunBundle.Names().Count() == 2, "a drop opens a new run from the in-run Compendium");
-        await SelectFile(bar.GetNode<Button>("ImportRun"), FileDialog.FileModeEnum.OpenFile, path);
+        await SelectFile(bar.GetNode<NButton>("Actions/ImportRun"), FileDialog.FileModeEnum.OpenFile, path);
         menu.Stack.Pop();
         menu.Stack.Pop();
         await Delay(.5);

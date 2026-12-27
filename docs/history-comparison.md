@@ -6,10 +6,10 @@ Once you unlock **Compendium**, open **Run History** and select a Seedline run. 
 
 ## Share runs
 
-- **Export run** — Select one of your Seedline runs and choose a folder on your first export. Seedline shows the new `.seedline` file in your file manager and remembers the folder across profiles on this device. Use the folder icon beside **Export run** to export to a different folder and make it the default.
-- **Import run** — Choose a file or drag one `.seedline` file onto Run History. You can also import from **Pause → Compendium → Run History** during a run. A down arrow into a tray marks imports in comparisons and on the live map.
+- **Export run** — Select one of your Seedline runs and choose a folder on your first export. Seedline shows the new `.seedline` file in your file manager and remembers the folder across profiles on this device. Use the folder icon on **Export run** to export to a different folder and make it the default.
+- **Import file** — Choose a file or drag one `.seedline` file onto Run History. You can also import from **Pause → Compendium → Run History** during a run. A down arrow into a tray marks imports in comparisons and on the live map.
 
-When you have both personal and imported runs, switch between **My runs** and **Imported runs**. Each transfer shows how many checkpoints the file contains. Even without checkpoints, a run can still qualify for comparison and Play again.
+When you have both personal and imported runs, check **View shared runs** to browse imports. Uncheck it to return to your own runs. Each transfer shows how many checkpoints the file contains. Even without checkpoints, a run can still qualify for comparison and Play again.
 
 Imports are read-only copies shared by your profiles on this device. They stay out of personal history, statistics and Steam Cloud. If you save a replay, the new run belongs to the profile you choose.
 
@@ -17,7 +17,7 @@ Share only with people you trust. The file includes the run history and availabl
 
 ## Partner selection
 
-**My runs** lists the active profile’s runs. Seedline looks for partners among imports and across all available profiles, including enabled [Better Save Slots](compatibility.md#integrated-mods). A profile icon marks other profiles, with numbers for slots above 3. Viewing a run never switches profiles or changes its history.
+Your personal history lists the active profile’s runs. Seedline looks for partners among imports and across all available profiles, including enabled [Better Save Slots](compatibility.md#integrated-mods). A profile icon marks other profiles, with numbers for slots above 3. Viewing a run never switches profiles or changes its history.
 
 - Seedline normally selects the newest match. For a [room replay](#replay-from-a-floor), it selects the original run instead. If you started from the live map or the original is missing or ineligible, you can choose a match manually.
 - Choose a run on either side to replace it. Changing the left run keeps the right one if it still qualifies. Otherwise Seedline searches again. Choose **Single run** on the right to inspect one run, or continue alone if no partner qualifies.
