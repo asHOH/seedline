@@ -204,25 +204,28 @@ internal static class ReplayProfilePicker
             {
                 var (label, detail) = labels[sources.Count];
                 var side = Button("", $"ReplaySource{sources.Count}", option.Accent);
+                var sourceName = SourceName(option.Side, label.Text);
                 side.AccessibilityName = visits[0].Side == visits[1].Side
-                    ? $"{Comparison(sources.Count == 0 ? "Left run" : "Right run")} · {label.Text}"
-                    : SourceName(option.Side, label.Text);
+                    ? $"{Comparison(sources.Count == 0 ? "Left run" : "Right run")} · {sourceName}"
+                    : sourceName;
                 side.Position = new(68 + sources.Count * (buttonWidth + 8), top);
                 side.Size = new(buttonWidth, height);
                 panel.AddChild(side);
                 Radio.Add(side);
                 label.Position = new(inset, 0);
                 side.AddChild(label);
-                for (var size = 20; size > 16 && label.GetCombinedMinimumSize().X > width; size--)
+                var inline = detail != null && (compact || label.Text.Contains('\n'));
+                var captionWidth = inline ? width - SourceGap - detail!.GetCombinedMinimumSize().X : width;
+                for (var size = 20; size > 16 && label.GetCombinedMinimumSize().X > captionWidth; size--)
                     label.AddThemeFontSizeOverride("font_size", size - 1);
-                var stacked = detail != null && !compact;
-                label.Size = new(compact && detail != null ? label.GetCombinedMinimumSize().X : width, stacked ? height / 2 : height);
+                var stacked = detail != null && !inline;
+                label.Size = new(inline ? label.GetCombinedMinimumSize().X : width, stacked ? height / 2 : height);
                 label.VerticalAlignment = VerticalAlignment.Center;
                 if (detail != null)
                 {
                     side.AddChild(detail);
                     detail.Size = detail.GetCombinedMinimumSize();
-                    detail.Position = new(compact ? label.GetRect().End.X + SourceGap : inset,
+                    detail.Position = new(inline ? label.GetRect().End.X + SourceGap : inset,
                         (height - detail.Size.Y) / 2 + (stacked ? height / 4 : 0));
                 }
                 sources.Add(side);

@@ -18,6 +18,14 @@ internal sealed record ReplaySource(string Caption, int? Ascension = null, strin
 {
     internal static ReplaySource[] Labels(SavedRun left, SavedRun right)
     {
+        var labels = Distinguish(left, right);
+        if (left.HistoryId.Source == HistorySource.Imported) labels[0] = labels[0] with { Imported = true };
+        if (right.HistoryId.Source == HistorySource.Imported) labels[1] = labels[1] with { Imported = true };
+        return labels;
+    }
+
+    private static ReplaySource[] Distinguish(SavedRun left, SavedRun right)
+    {
         var a = left.History;
         var b = right.History;
         var showYear = ShowYear(left, right);
@@ -27,7 +35,7 @@ internal sealed record ReplaySource(string Caption, int? Ascension = null, strin
         static string Source(SavedRun run) => SourceLabel(run) ?? ProfileName(SaveManager.Instance.CurrentProfileId);
 
         static ReplaySource Origin(SavedRun run, string date) => run.HistoryId.Source == HistorySource.Imported
-            ? new(date, Imported: true) : new($"{date}\n{Source(run)}");
+            ? new(date) : new($"{date}\n{Source(run)}");
         if (left.HistoryId.Source != right.HistoryId.Source) return [Origin(left, first), Origin(right, second)];
         if (a.Ascension != b.Ascension) return [new(first, a.Ascension), new(second, b.Ascension)];
         if (Result(a) != Result(b)) return With(Result(a), Result(b));

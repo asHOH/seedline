@@ -317,9 +317,13 @@ public static partial class Probe
             picker.AccessibilityName == RunFormat.AccessibleName(RunFormat.FormatDate(run.History), run);
         Check(Imported(left) && Shows(right, alternative), "an import prefers another playthrough over its personal original");
         await Screenshot("sharing-comparison");
-        Click(((Control)screen.FindChild("SharedMap_0_0", true, false)!).GetGlobalRect().GetCenter(), MouseButton.Right);
-        await Delay(.55);
-        var paired = ReplayChooser();
+        async Task<NVerticalPopup> SharedRoom(Control view)
+        {
+            Click(((Control)view.FindChild("SharedMap_0_0", true, false)!).GetGlobalRect().GetCenter(), MouseButton.Right);
+            await Delay(.55);
+            return ReplayChooser();
+        }
+        var paired = await SharedRoom(screen);
         var importedSide = paired.GetNode<Button>("ReplaySource0");
         var personalSide = paired.GetNode<Button>("ReplaySource1");
         Check(Imported(importedSide) && personalSide.FindChild("ImportedBadge", true, false) == null &&
@@ -428,6 +432,38 @@ public static partial class Probe
         }
         finally { File.Move(otherPath + ".hidden", otherPath); }
 
+        async Task CheckImportedPair(string shot)
+        {
+            var (view, _, picker) = await Inspect();
+            picker.EmitSignal(Button.SignalName.Pressed);
+            await WaitForComparison(view);
+            picker.Rows.GetChildren().OfType<Button>().Single(Imported).EmitSignal(Button.SignalName.Pressed);
+            await WaitForComparison(view);
+            var popup = await SharedRoom(view);
+            var first = popup.GetNode<Button>("ReplaySource0");
+            var second = popup.GetNode<Button>("ReplaySource1");
+            Check(Imported(first) && Imported(second) && first.AccessibilityName != second.AccessibilityName,
+                "two imported rooms keep both badges and distinct accessible names");
+            foreach (var side in new[] { first, second })
+            {
+                var badge = (Control)side.FindChild("ImportedBadge", true, false)!;
+                var label = side.GetChildren().OfType<Label>().Single();
+                Check(badge.IsVisibleInTree() && side.GetGlobalRect().Encloses(badge.GetGlobalRect()) &&
+                    !label.GetGlobalRect().Intersects(badge.GetGlobalRect()), "the import badge fits beside the replay caption");
+            }
+            await Screenshot(shot);
+            popup.NoButton.ForceClick();
+            await Delay(.5);
+            view.GetNode<NBackButton>("CloseComparison").ForceClick();
+            await Delay(.4);
+        }
+
+        File.WriteAllBytes(path, RunBundle.Create(RunHistoryLabels.SerializeHistory(alternative.History), null).File);
+        Drop(path);
+        await Delay(.6);
+        await CheckImportedPair("sharing-room-imports");
+        Check(storage.Delete($"imports/{RunBundle.Names().Single(n => n != source.Name)}"), "remove the second playthrough");
+
         async Task CheckLimitedImport(byte[] bytes, string reason, string shot, bool historyOnly)
         {
             File.WriteAllBytes(path, bytes);
@@ -444,6 +480,7 @@ public static partial class Probe
             Check(status.Text == NoticeText.Comparison(reason) && status.Modulate.A == 1,
                 "the compatibility warning remains visible after import confirmation fades");
             if (historyOnly) await Screenshot("sharing-history-only-warning");
+            else await CheckImportedPair("sharing-room-identical-imports");
             var name = RunBundle.Names().Single(n => n != source.Name);
             Check(storage.Delete($"imports/{name}"), "remove the extra compatibility sample");
         }
