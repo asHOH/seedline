@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../src/Seedline/RewardAddress.cs" Link="RewardAddress.cs" />
+    <Compile Include="../../src/Seedline/BrotliData.cs" Link="BrotliData.cs" />
     <Compile Include="../../src/Seedline/PackedComparison.cs" Link="PackedComparison.cs" />
     <InternalsVisibleTo Include="Seedline.Tests" />
   </ItemGroup>

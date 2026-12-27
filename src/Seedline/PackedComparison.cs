@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Buffers.Text;
 using System.IO.Compression;
 using System.Text;
@@ -37,9 +36,7 @@ internal static class PackedComparison
             var compressed = Base64Url.DecodeFromChars(data);
             expanded = length;
             var json = new byte[length];
-            using var decoder = new BrotliDecoder();
-            if (decoder.Decompress(compressed, json, out var consumed, out var written) != OperationStatus.Done ||
-                consumed != compressed.Length || written != length) return null;
+            if (!BrotliData.TryDecodeExact(compressed, json)) return null;
             return JsonNode.Parse(json) as JsonObject;
         }
         catch (Exception error) when (error is FormatException or JsonException or InvalidOperationException) { return null; }

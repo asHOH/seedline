@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.IO.Hashing;
@@ -145,9 +144,7 @@ internal static class RunBundle
         if (length <= 0 || length > file.Length - 16 || expanded is <= 0 or > MaxHistory)
             throw new InvalidDataException("Invalid run history length.");
         var history = new byte[expanded];
-        using var decoder = new BrotliDecoder();
-        if (decoder.Decompress(file.AsSpan(12, length), history, out var consumed, out var written) != OperationStatus.Done ||
-            consumed != length || written != expanded)
+        if (!BrotliData.TryDecodeExact(file.AsSpan(12, length), history))
             throw new InvalidDataException("Invalid compressed run history.");
         return (history, file.AsMemory((12 + length)..^4));
     }

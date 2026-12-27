@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.IO.Hashing;
@@ -140,11 +139,8 @@ internal sealed class FloorArchive(Guid runId, Func<string, bool> exists, Func<s
                 total += entry.Length;
             }
 
-            var compressed = payload.Span;
             var raw = new byte[total];
-            using var decoder = new BrotliDecoder();
-            if (decoder.Decompress(compressed, raw, out var consumed, out var written) != OperationStatus.Done ||
-                consumed != compressed.Length || written != total) return null;
+            if (!BrotliData.TryDecodeExact(payload.Span, raw)) return null;
             var result = new Dictionary<Guid, ReadOnlyMemory<byte>>(entries.Length);
             var offset = 0;
             foreach (var entry in entries)
