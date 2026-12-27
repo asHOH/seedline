@@ -194,6 +194,7 @@ internal static class FloorReplay
 
     internal static SerializableRun Decode(SavedRun source, int floor, FloorReference reference, byte[] bytes)
     {
+        if (source.HistoryId.Source == HistorySource.Imported) RunBundle.ValidateInventoryCounts(bytes);
         var history = source.History;
         var save = Decode(bytes, floor, reference.Run, reference.Id, reference.Point, history.StartTime,
             history.MapPointHistory, source.Records, source.HistoryId);

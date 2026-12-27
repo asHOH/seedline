@@ -104,6 +104,15 @@ public sealed class RunBundleTests
         BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(^4), Crc32.HashToUInt32(file.AsSpan(..^4)));
 
     [Fact]
+    public void SharedHistoryBoundsUpgradesOutsideTheFinalDeck()
+    {
+        const string history = """
+            {"map_point_history":[[{"player_stats":[{"cards_removed":[{"id":"CARD.BASH","current_upgrade_level":256}]}]}]]}
+            """;
+        Assert.Throws<InvalidDataException>(() => RunBundle.Create(history, null));
+    }
+
+    [Fact]
     public void CompressedHistoryHasAnExactBoundaryIndependentOfTheFloorPack()
     {
         var json = new JsonObject { ["seedline"] = true, ["seed"] = new string('A', 4096) }.ToJsonString();

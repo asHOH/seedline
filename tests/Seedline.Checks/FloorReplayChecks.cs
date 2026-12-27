@@ -690,6 +690,30 @@ public static partial class Checks
                 stats == JsonSerializationUtility.ToJson(saves.Progress.ToSerializable()) && !saves.HasRunSave,
                 "sharing both entries and the victory makes a comparable copy without adding personal history, progress or Continue");
 
+            var checkpoint = JsonNode.Parse(original)!;
+            var player = checkpoint["players"]![0]!;
+            bool CanDecode()
+            {
+                try { FloorReplay.Decode(imported, 2, reference, JsonSerializer.SerializeToUtf8Bytes(checkpoint)); }
+                catch (InvalidDataException) { return false; }
+                return true;
+            }
+            foreach (var (slots, upgrades, valid) in new[] {
+                (0, 0, true), (255, 255, true), (-1, 0, false), (256, 0, false), (0, -1, false), (0, 256, false) })
+            {
+                player["max_potion_slot_count"] = slots;
+                player["deck"]![0]!["current_upgrade_level"] = upgrades;
+                Assert(CanDecode() == valid, $"imported checkpoint checks inventory independently of history ({slots} slots, {upgrades} upgrades)");
+            }
+            player["deck"]![0]!["current_upgrade_level"] = 0;
+            var tooth = JsonNode.Parse("""
+                {"id":"RELIC.ARCHAIC_TOOTH","props":{"cards":[{"name":"StarterCard","value":{"id":"CARD.BASH"}}]}}
+                """)!;
+            player["relics"]!.AsArray().Add(tooth);
+            Assert(CanDecode(), "an imported checkpoint can include a relic with a stored card");
+            tooth["props"]!["cards"]![0]!["value"]!["current_upgrade_level"] = 256;
+            Assert(!CanDecode(), "the upgrade limit includes cards restored by relics");
+
             var historyOnly = Path.Combine(root, "history-only.seedline");
             File.WriteAllBytes(historyOnly, RunBundle.Create(RunHistoryLabels.SerializeHistory(source.History), null).File);
             var (copyFile, count, known) = RunBundle.Import(historyOnly);

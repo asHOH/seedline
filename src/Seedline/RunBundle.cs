@@ -123,6 +123,7 @@ internal static class RunBundle
         }
         var history = JsonSerializer.SerializeToUtf8Bytes(root);
         if (history.Length > MaxHistory) throw new InvalidDataException("Run history exceeds the size limit.");
+        ValidateInventoryCounts(history);
         using var compressed = new MemoryStream();
         using (var brotli = new BrotliStream(compressed, CompressionLevel.Optimal, leaveOpen: true))
             brotli.Write(history);
@@ -162,12 +163,24 @@ internal static class RunBundle
             throw new NotSupportedException("Unsupported run history version.");
     }
 
+    // Native code allocates per slot and loops per upgrade. Both packet fields are eight bits.
+    // Cards also occur inside relics, room history and pending rewards, not just the deck.
+    internal static void ValidateInventoryCounts(ReadOnlySpan<byte> json)
+    {
+        var reader = new Utf8JsonReader(json);
+        while (reader.Read())
+        {
+            if (reader.TokenType != JsonTokenType.PropertyName ||
+                !(reader.ValueTextEquals("max_potion_slot_count"u8) || reader.ValueTextEquals("current_upgrade_level"u8))) continue;
+            if (!reader.Read() || reader.TokenType != JsonTokenType.Number || !reader.TryGetByte(out _))
+                throw new InvalidDataException("Invalid potion slot count or card upgrade level in shared run.");
+        }
+    }
+
     private static void Validate(RunHistory history)
     {
-        // Native history allocates one control per slot and applies each card upgrade in a loop.
-        // Both counts are eight-bit fields in the game's serialized player/card packets.
-        if (history.Players is not [{ Id: 1, Character.Category: "CHARACTER", MaxPotionSlotCount: >= 0 and <= byte.MaxValue } player] ||
-            player.Deck?.All(c => c is { Id.Category: "CARD", CurrentUpgradeLevel: >= 0 and <= byte.MaxValue }) != true ||
+        if (history.Players is not [{ Id: 1, Character.Category: "CHARACTER" } player] ||
+            player.Deck?.All(c => c?.Id?.Category == "CARD") != true ||
             player.Relics?.All(r => r?.Id?.Category == "RELIC") != true || player.Potions?.All(p => p?.Id?.Category == "POTION") != true ||
             player.Badges?.All(b => !string.IsNullOrWhiteSpace(b?.Id)) != true || !Enum.IsDefined(history.PlatformType) ||
             !SavedRun.Supports(history) || string.IsNullOrWhiteSpace(history.Seed) || RunComparisonData.AscensionGroup(history.Ascension) < 0 ||
@@ -189,6 +202,7 @@ internal static class RunBundle
             schema.ValueKind != JsonValueKind.Number || !schema.TryGetInt32(out var version))
             throw new InvalidDataException("Missing run history version.");
         RequireHistoryVersion(version);
+        ValidateInventoryCounts(json.Span);
         var history = root.Deserialize(JsonSerializationUtility.GetTypeInfo<RunHistory>());
         if (history == null || root.TryGetProperty(RunHistoryLabels.ComparisonName, out var comparison) &&
             comparison.ValueKind != JsonValueKind.Null && RunHistoryLabels.ComparisonRecords(history) == null)
