@@ -12,7 +12,7 @@ internal readonly record struct HistoryView(JsonObject History, JsonObject? Reco
 // Eligibility reads recorded facts, never the currently installed game or mods.
 internal static class RunComparisonData
 {
-    internal sealed record RouteColumn(int Index, int? A, int? B, bool Shared, bool DifferentResolution)
+    internal sealed record RouteColumn(int Index, int? A, int? B, bool Shared, bool DifferentResolution, bool BothLocated)
     {
         internal bool HasA => A.HasValue;
         internal bool HasB => B.HasValue;
@@ -92,7 +92,7 @@ internal static class RunComparisonData
         var a = first.History;
         var left = (a["map_point_history"] as JsonArray)?.ElementAtOrDefault(act) as JsonArray ?? [];
         if (second is not { } partner)
-            return left.Select((point, i) => new RouteColumn(i, point?["rooms"] is JsonArray { Count: > 0 } ? i : null, null, false, false)).ToArray();
+            return left.Select((point, i) => new RouteColumn(i, point?["rooms"] is JsonArray { Count: > 0 } ? i : null, null, false, false, false)).ToArray();
         var b = partner.History;
         var right = (b["map_point_history"] as JsonArray)?.ElementAtOrDefault(act) as JsonArray ?? [];
         string? Type(JsonArray points, int? i) => i is { } index ? (points.ElementAtOrDefault(index)?["rooms"] as JsonArray)?
@@ -122,10 +122,12 @@ internal static class RunComparisonData
                 (Type(left, ai + 1) == "boss" || Type(right, bi + 1) == "boss");
             var anchor = sameTypes && (preBossRest || mapA is "ancient" or "boss");
             var coordinate = RecordedCoordinate(first.Records, act, ai ?? -1);
-            var samePosition = coordinate != null && coordinate == RecordedCoordinate(partner.Records, act, bi ?? -1);
+            var other = RecordedCoordinate(partner.Records, act, bi ?? -1);
+            var samePosition = coordinate != null && coordinate == other;
             var differentResolution = !differentMaps && samePosition && typeA != null && typeB != null && typeA != typeB &&
                 mapA == "unknown" && mapB == "unknown";
-            return new RouteColumn(i, ai, bi, anchor || sameTypes && samePosition && !differentMaps, differentResolution);
+            return new RouteColumn(i, ai, bi, anchor || sameTypes && samePosition && !differentMaps, differentResolution,
+                anchor || coordinate != null && other != null);
         }).ToArray();
     }
 

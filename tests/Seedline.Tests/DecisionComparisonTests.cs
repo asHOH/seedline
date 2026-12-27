@@ -4,12 +4,14 @@ using static Seedline.DecisionComparison;
 
 namespace Seedline.Tests;
 
-public class DecisionComparisonTests
+public partial class DecisionComparisonTests
 {
     private static JsonObject[] Runs(string set) => Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, set), "*.run")
         .Order().Select(path => JsonNode.Parse(File.ReadAllText(path))!.AsObject()).ToArray();
 
-    private static Line[] Compare(JsonObject a, JsonObject b, Func<string, string>? name = null)
+    private static Line[] Compare(JsonObject a, JsonObject b, Func<string, string>? name = null) => Read(a, b, name).Lines;
+
+    private static Report Read(JsonObject a, JsonObject b, Func<string, string>? name = null)
     {
         static RunComparisonPair.Side Side(JsonObject run) =>
             RunComparisonPair.Side.History(run, RunComparisonOffer.WithEventPickup(run, run["seedline_comparison"] as JsonObject));
@@ -1947,6 +1949,7 @@ public class DecisionComparisonTests
         var removal = Assert.Single(Differences(run, other));
         Assert.Equal(Difference.Partial, removal.Difference);
         Assert.Contains("− CARD.STRIKE_IRONCLAD+", removal.Left);
+        Assert.Equal(default, Measure(run, other).Decisions);
 
         stats.AsObject().Remove("cards_removed");
         point["rooms"]![0]!["model_id"] = "EVENT.TRIAL";
@@ -1958,6 +1961,7 @@ public class DecisionComparisonTests
         other = run.DeepClone().AsObject();
         stats["upgraded_cards"]![0] = "CARD.TAUNT";
         Assert.Equal(Difference.Partial, Assert.Single(Differences(run, other)).Difference);
+        Assert.Equal(new Rate(1, 1), Measure(run, other).Decisions);
     }
 
     [Theory]
@@ -1996,6 +2000,7 @@ public class DecisionComparisonTests
         var result = Assert.Single(Compare(run, other));
         Assert.True(result is { Section: Section.Events, Difference: Difference.Result, ResultAfterMatch: true });
         Assert.Equal("↑ CARD.C+", Assert.Single(result.LeftDetail.Outcomes!).Text);
+        Assert.Equal(new Rate(1, 1), Measure(run, other).Decisions);
     }
 
     [Theory]

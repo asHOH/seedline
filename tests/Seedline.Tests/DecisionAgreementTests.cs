@@ -1,0 +1,200 @@
+using System.Text.Json.Nodes;
+using Xunit;
+using static Seedline.DecisionComparison;
+
+namespace Seedline.Tests;
+
+public partial class DecisionComparisonTests
+{
+    private static Agreement Measure(JsonObject left, JsonObject right)
+    {
+        var result = Read(left, right).Agreement;
+        Assert.Equal(result, Read(right, left, _ => "localized").Agreement);
+        return result;
+    }
+
+    [Fact]
+    public void RoutePairCountsEachWholeOfferAndOnlyComparableDecisions()
+    {
+        var runs = Runs("routes");
+        // Seven shared coordinates plus three pre-boss fires. Of 20 card offers,
+        // two differ by an upgrade. The other 18 add to five comparable prompts.
+        Assert.Equal(new Agreement(new(10, 49), new(55, 57), new(19, 23), 0), Measure(runs[0], runs[1]));
+    }
+
+    [Fact]
+    public void RouteCountsCommonPositionsNotRoomOutcomesOrLongerTails()
+    {
+        var a = Fire(4, "HEAL", boss: true);
+        var b = a.DeepClone().AsObject();
+        foreach (var run in new[] { a, b })
+        {
+            run["seedline_comparison"]!["map_coords"] = JsonNode.Parse("[[[1,0],[2,1],[3,2],null,null]]");
+            var points = run["map_point_history"]![0]!;
+            points[0]!["map_point_type"] = "unknown";
+            points[4]!["map_point_type"] = "boss";
+        }
+        var right = b["map_point_history"]![0]!.AsArray();
+        right[0]!["rooms"]![0]!["room_type"] = "shop";
+        b["seedline_comparison"]!["map_coords"]![0]![1]![0] = 4;
+        b["seedline_comparison"]!["map_coords"]![0]![2] = null;
+        while (right.Count > 5) right.RemoveAt(5);
+        // A shared ?, a branch, an unknown, then the pre-boss fire and boss.
+        Assert.Equal(new Agreement(new(3, 4), default, default, 0), Measure(a, b));
+    }
+
+    private static JsonObject CardRun()
+    {
+        var run = Fire(6, "HEAL");
+        var records = run["seedline_comparison"]!;
+        records["environments"] = JsonNode.Parse("""[{"from":0,"reload":0,"game_build":"test","seedline_version":"0.4.3","mods":[]}]""");
+        records["offers"] = JsonNode.Parse("""
+            [{"at":[0,0,0],"kind":"reward","source":"CardReward.OnSelect","state":"closed",
+              "address":"[\"card triple\",\"IRONCLAD\",\"non-Rare\",0]","alternatives":["Skip"],
+              "actions":[{"order":0,"items":[0],"result":"success"}],
+              "items":[{"type":"card","value":{"id":"CARD.A"},"entry":"[\"card triple\",\"IRONCLAD\",\"non-Rare\",0,0]"},
+                       {"type":"card","value":{"id":"CARD.B"},"entry":"[\"card triple\",\"IRONCLAD\",\"non-Rare\",0,1]"}]}]
+            """);
+        return run;
+    }
+
+    [Fact]
+    public void AWholeMenuPairsOnceAcrossFloorsEvenWithoutAResolvedChoice()
+    {
+        var a = CardRun();
+        var b = CardRun();
+        var offers = b["seedline_comparison"]!["offers"]!.AsArray();
+        var card = offers[0]!;
+        card["at"]![1] = 7;
+        var items = card["items"]!.AsArray();
+        var first = items[0]!;
+        items.RemoveAt(0);
+        items.Add(first);
+        Assert.Equal(new Agreement(default, new(1, 1), new(0, 1), 0), Measure(a, b));
+        card["actions"]![0]!["items"]![0] = 1;
+        Assert.Equal(new Rate(1, 1), Measure(a, b).Decisions);
+        card["actions"] = new JsonArray();
+        Assert.Equal(new Rate(0, 1), Measure(a, b).Decisions); // Unopened counts as Skip.
+        card["state"] = "unresolved";
+        Assert.Equal(new Agreement(default, new(1, 1), default, 0), Measure(a, b));
+        offers.Add(card.DeepClone());
+        Assert.Equal(new Agreement(default, default, default, 0), Measure(a, b));
+    }
+
+    [Fact]
+    public void AChangedOfferExcludesEvenMatchingChoicesAndOnlyIdentifiableConflictsAreFlagged()
+    {
+        var a = CardRun();
+        var b = CardRun();
+        var records = b["seedline_comparison"]!;
+        var items = records["offers"]![0]!["items"]!;
+        items[1]!["value"]!["current_upgrade_level"] = 1;
+        var changed = new Agreement(default, new(0, 1), default, 0);
+        Assert.Equal(changed, Measure(a, b));
+        items[1]!["value"]!["id"] = "CARD.C";
+        Assert.Equal(changed with { Unexplained = 1 }, Measure(a, b));
+        items[0]!["value"]!["id"] = "CARD.D";
+        Assert.Equal(changed with { Unexplained = 1 }, Measure(a, b));
+        items[0]!["value"]!["id"] = "CARD.A";
+        records["complete"] = false;
+        Assert.Equal(changed, Measure(a, b));
+        records["complete"] = true;
+        records["environments"]![0]!["game_build"] = "another";
+        Assert.Equal(changed, Measure(a, b));
+        records["environments"]![0]!["game_build"] = "test";
+        items[1]!.AsObject().Remove("entry");
+        Assert.Equal(changed, Measure(a, b));
+        var rug = new JsonArray("Rug colorless identity", (string)a["seedline_comparison"]!["offers"]![0]!["items"]![1]!["entry"]!).ToJsonString();
+        a["seedline_comparison"]!["offers"]![0]!["items"]![1]!["entry"] = rug;
+        items[1]!["entry"] = rug;
+        Assert.Equal(changed, Measure(a, b));
+    }
+
+    [Fact]
+    public void MultiPickCountsPartialAgreementOnceAndNeedsTheSameSelectionRules()
+    {
+        var a = CardRun();
+        var first = a["seedline_comparison"]!["offers"]![0]!.AsObject();
+        first["source"] = "RELIC.SEA_GLASS";
+        first.Remove("alternatives");
+        var b = a.DeepClone().AsObject();
+        var second = b["seedline_comparison"]!["offers"]![0]!;
+        second["actions"]![0]!["items"] = new JsonArray(0, 1);
+        Assert.Equal(new Agreement(default, new(1, 1), new(0, 1), 0), Measure(a, b));
+        first["source"] = "RELIC.HEFTY_TABLET";
+        Assert.Equal(new Agreement(default, new(1, 1), default, 0), Measure(a, b));
+    }
+
+    [Fact]
+    public void ARealRerollAndItsCrossFloorReplacementAreEachOneOpportunity()
+    {
+        static JsonObject Sample(JsonObject run, params int[] points)
+        {
+            var records = run["seedline_comparison"]!.AsObject();
+            var cards = points.SelectMany(point => RunComparisonOffer.AtPoint(records, 1, point))
+                .Where(o => (string?)o["source"] == "CardReward.OnSelect");
+            var sample = Fire(6, "HEAL");
+            var offers = sample["seedline_comparison"]!["offers"]!.AsArray();
+            foreach (var card in cards)
+            {
+                var copy = card.DeepClone();
+                copy["at"]![0] = 0;
+                if (copy["parent"] is { } parent) parent["offer"] = 0;
+                offers.Add(copy);
+            }
+            return sample;
+        }
+        var runs = Runs("natural-drift");
+        var a = Sample(runs[0], 1);
+        var b = Sample(runs[1], 1, 5);
+        Assert.Equal(new Agreement(default, new(2, 2), new(1, 2), 0), Measure(a, b));
+        a["seedline_comparison"]!["offers"]![1]!["actions"] = new JsonArray();
+        Assert.Equal(new Agreement(default, new(2, 2), new(0, 1), 0), Measure(a, b));
+    }
+
+    [Fact]
+    public void DrawsAndGoldCountBeforeHidingMatchesOrResolvingClaimsAndBelts()
+    {
+        var a = DropRun("10");
+        AddRelicDraw(a, 0, 1, "RELIC.TEST", "RELIC.A", 0);
+        var offers = a["seedline_comparison"]!["offers"]!.AsArray();
+        offers.Add(JsonNode.Parse("""
+            {"at":[0,1,0],"kind":"reward","source":"GoldReward.OnSelect","state":"closed",
+             "address":"[\"gold reward\",\"normal\",0]","items":[{"type":"gold","value":14}],
+             "actions":[{"order":2,"items":[0],"result":"success"}]}
+            """));
+        var b = a.DeepClone().AsObject();
+        var other = b["seedline_comparison"]!["offers"]!;
+        other[0]!["kind"] = "grant";
+        other[0]!["actions"] = other[1]!["actions"]!.DeepClone();
+        other[1]!["kind"] = "reward";
+        other[1]!["actions"] = new JsonArray();
+        Assert.Equal(new Agreement(default, new(3, 3), default, 0), Measure(a, b));
+        other[2]!["actions"] = new JsonArray();
+        other[0]!["items"]![0]!["value"]!["id"] = "POTION.B";
+        Assert.Equal(new Rate(2, 3), Measure(a, b).Rewards);
+        other[0]!["actions"] = new JsonArray();
+        Assert.Equal(new Rate(2, 2), Measure(a, b).Rewards);
+        foreach (var side in new[] { offers, other }) side[2]!["address"] = "[\"history\",\"reward\",\"GoldReward\",0]";
+        Assert.Equal(new Rate(1, 1), Measure(a, b).Rewards);
+    }
+
+    [Fact]
+    public void EventsCountIndividualPromptsBeforeGroupingButNotForcedOrChangedMenus()
+    {
+        var a = Fire(6, "HEAL");
+        a["map_point_history"]![0]![0]!["rooms"]![0] = JsonNode.Parse("""{"room_type":"event","model_id":"EVENT.TEST"}""");
+        a["seedline_comparison"]!["event_menus"] = JsonNode.Parse("""
+            [{"at":[0,0,0],"options":["A","B"],"chosen":0},
+             {"at":[0,0,0],"options":["C","D"],"chosen":0},
+             {"at":[0,0,0],"options":["E","F"],"chosen":0,"locked":[1]}]
+            """);
+        var b = a.DeepClone().AsObject();
+        var page = b["seedline_comparison"]!["event_menus"]![1]!;
+        Assert.Equal(new Rate(2, 2), Measure(a, b).Decisions);
+        page["chosen"] = 1;
+        Assert.Equal(new Rate(1, 2), Measure(a, b).Decisions);
+        page["options"]![0] = "X";
+        Assert.Equal(new Rate(1, 1), Measure(a, b).Decisions);
+    }
+}

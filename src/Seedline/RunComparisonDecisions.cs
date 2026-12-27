@@ -76,10 +76,11 @@ internal sealed partial class RunComparisonScreen
     private readonly HBoxContainer comparisonBar = Row(10);
     private readonly HBoxContainer decisionNotices = Row(18);
     private readonly Godot.Button inventoryTab = Button("", "InventoryTab");
+    private readonly Godot.Button agreementButton = Button("", "RunAgreement");
     private readonly Godot.Button decisionFilter = Button("", "DecisionFilter");
     private readonly Label decisionFeedback = Text(Comparison("Experimental feature. Feedback welcome!"), 18, Muted);
     private DecisionPage? activePage;
-    private Lazy<DecisionComparison.Line[]>? decisionLines;
+    private Lazy<DecisionComparison.Report>? decisionLines;
     private bool differencesOnly;
     private readonly HashSet<Control> litDecisions = [];
 
@@ -89,6 +90,8 @@ internal sealed partial class RunComparisonScreen
         comparisonBar.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
         comparisonBar.Hide();
         parent.AddChild(comparisonBar);
+        AddAgreementTip();
+        comparisonBar.AddChild(BarDivider());
         AddTab(inventoryTab, "Inventory", null);
         foreach (var page in decisionPages)
         {
@@ -98,13 +101,7 @@ internal sealed partial class RunComparisonScreen
             page.Scroll.ItemRectChanged += PlacePins;
         }
 
-        comparisonBar.AddChild(new ColorRect
-        {
-            Color = new Color("43576a"),
-            CustomMinimumSize = new(1, 28),
-            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
-            MouseFilter = Control.MouseFilterEnum.Ignore
-        });
+        comparisonBar.AddChild(BarDivider());
         static Texture2D Funnel(Color left, Color right) => SvgIcon(
             $"<g stroke-linecap='butt'><path stroke='#{left.ToHtml(false)}' d='M16 5H3L13 16V28L16 26.5'/>" +
             $"<path stroke='#{right.ToHtml(false)}' d='M16 5H29L19 16V25L16 26.5'/></g>", size: 26);
@@ -139,6 +136,52 @@ internal sealed partial class RunComparisonScreen
         decisionNotices.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
         parent.AddChild(decisionNotices);
         ShowPage(null);
+    }
+
+    private static ColorRect BarDivider() => new()
+    {
+        Color = new Color("43576a"),
+        CustomMinimumSize = new(1, 28),
+        SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+        MouseFilter = Control.MouseFilterEnum.Ignore
+    };
+
+    private void AddAgreementTip()
+    {
+        var button = agreementButton;
+        ConfigureBarButton(button, "Run agreement");
+        button.ToggleMode = false;
+        button.CustomMinimumSize = new(40, 40);
+        button.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        button.Icon = SvgIcon("<path d='M6 27L26 5'/><circle cx='9' cy='9' r='4'/><circle cx='23' cy='23' r='4'/>", Neutral, 26);
+        comparisonBar.AddChild(button);
+        void ShowTip()
+        {
+            if (decisionLines == null) return;
+            var tip = new HoverTip(TipTitle([button.AccessibilityName]), AgreementText(decisionLines.Value.Agreement));
+            NHoverTipSet.CreateAndShow(button, tip, HoverTipAlignment.Left)?.SetFollowOwner();
+        }
+        void HideTip() => NHoverTipSet.Remove(button);
+        button.MouseEntered += ShowTip;
+        button.FocusEntered += ShowTip;
+        button.MouseExited += HideTip;
+        button.FocusExited += HideTip;
+        button.Hidden += HideTip;
+    }
+
+    private static string AgreementText(DecisionComparison.Agreement totals)
+    {
+        static string Rate(DecisionComparison.Rate rate) => rate.Total == 0 ? "—" :
+            $"{rate.Matches}/{rate.Total}  ({100.0 * rate.Matches / rate.Total:0}%)";
+        var differences = totals.Rewards.Total == totals.Rewards.Matches ? "" :
+            $"\n{Comparison("Unexplained differences")}  {totals.Unexplained}" +
+            $"\n{Comparison("Unchecked differences")}  {totals.Unchecked}";
+        return $"[gold]{Comparison("Route overlap")}[/gold]  {Rate(totals.Route)}\n" +
+            Comparison("Same spot in columns both runs reached.") +
+            $"\n\n[gold]{Comparison("Rewards")}[/gold]  {Rate(totals.Rewards)}\n" +
+            Comparison("Paired card offers, item draws and base gold.") + differences +
+            $"\n\n[gold]{Comparison("Decisions")}[/gold]  {Rate(totals.Decisions)}\n" +
+            Comparison("Card picks, events and Ancients with equivalent options. Excludes deck targets and unknowns.");
     }
 
     private readonly StyleBoxFlat tabArc = TabArc(Neutral, 6, 6);
@@ -244,6 +287,7 @@ internal sealed partial class RunComparisonScreen
         activePage = page;
         inventoryTab.SetPressedNoSignal(page == null);
         scroll.Visible = page == null;
+        NHoverTipSet.Remove(agreementButton);
         NHoverTipSet.Remove(decisionFilter);
         decisionFeedback.Visible = page != null;
         decisionNotices.Visible = page != null && decisionNotices.GetChildCount() > 0;
@@ -282,7 +326,9 @@ internal sealed partial class RunComparisonScreen
             panel.ResetSize();
             flow.Size = new(panel.Size.X, panel.Size.Y + 5);
             var bounds = button.GetGlobalRect();
-            flow.Scale = Vector2.One * Math.Min(1, (comparisonBar.Size.Y + 10) / panel.Size.Y);
+            // Pinned panels can start immediately below the bar, inside the usual spacing.
+            var height = comparisonBar.Size.Y + (pinnedBox == null ? 10 : 0);
+            flow.Scale = Vector2.One * Math.Min(1, height / panel.Size.Y);
             var size = panel.Size * flow.Scale;
             var anchor = new Vector2(bounds.End.X + 8, bounds.GetCenter().Y - size.Y / 2);
             if (pinnedBox?.GetGlobalRect() is { } rooms && rooms.Intersects(new Rect2(anchor, size)))
@@ -322,7 +368,7 @@ internal sealed partial class RunComparisonScreen
 
     private void BuildDecisionRows()
     {
-        var sections = decisionLines!.Value.ToLookup(line => line.Section);
+        var sections = decisionLines!.Value.Lines.ToLookup(line => line.Section);
         foreach (var notice in sections[Section.Coverage])
         {
             if (notice.Left.Length > 0) decisionNotices.AddChild(Text(notice.Left, 20, Gold));

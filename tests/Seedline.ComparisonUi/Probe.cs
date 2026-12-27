@@ -3316,6 +3316,7 @@ public static partial class Probe
         await WaitForComparison(screen);
         Control At(string name) => (Control)screen.FindChild(name, true, false)!;
         void Hover(string name) => Move(At(name).GetGlobalRect().GetCenter());
+        var agreement = (Button)At("RunAgreement");
         var state = (Button)At("InventoryTab");
         var filter = (Button)At("DecisionFilter");
         var feedback = (Label)At("DecisionFeedback");
@@ -3371,7 +3372,7 @@ public static partial class Probe
                 tabs.Where(t => t != selected).All(t => Sample(t, .25f).G < .5f && Sample(t, .75f).G < .5f),
                 $"only {selected.Name} has an underline (filtered {filtered}, left {left}, right {right})");
         }
-        Button[] controls = [.. tabs, filter];
+        Button[] controls = [agreement, .. tabs, filter];
         var bar = At("ComparisonBar").GetGlobalRect();
         var positions = controls.Select(b => b.GetGlobalRect()).ToArray();
         Check(Descendants(At("ComparisonBar")).OfType<Button>().SequenceEqual(controls) &&
@@ -3379,11 +3380,28 @@ public static partial class Probe
             positions.Zip(positions.Skip(1)).All(p => p.First.End.X <= p.Second.Position.X) &&
             Math.Abs((positions[0].Position.X + positions[^1].End.X) / 2 - screen.GetGlobalRect().GetCenter().X) <= 1 &&
             heart.GetGlobalRect().End.Y < bar.Position.Y && At("FrozenRoutes").GetGlobalRect().End.Y <= bar.Position.Y,
-            "five icons form one centered row below the route");
+            "agreement, the four tabs and the filter form one centered row below the route");
         Check(state.Icon == ((Button)At("LeftRun")).Icon && tabs.All(t => t.ButtonPressed == (t == state) && t.Size == state.Size) &&
             !filter.Disabled && !filter.ButtonPressed && filter.Size.X == filter.Size.Y,
             "the shared character selects Inventory with an enabled square funnel");
         Check(!feedback.Visible, "Inventory has no experimental notice");
+        async Task<string> ReadAgreement(string shot)
+        {
+            Hover("RunAgreement");
+            await Screenshot(shot);
+            var panel = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
+            var text = panel.GetNode<RichTextLabel>("%Description").GetParsedText();
+            Check(agreement.AccessibilityName == NoticeText.Comparison("Run agreement") && agreement.TooltipText == "" &&
+                new[] { "Route overlap", "Rewards", "Decisions" }.All(key => text.Contains(NoticeText.Comparison(key))) &&
+                (longPair || text.Contains(NoticeText.Comparison("Unexplained differences")) && text.Contains(NoticeText.Comparison("Unchecked differences"))) &&
+                text.Count(c => c == '%') == 3 && screen.GetGlobalRect().Encloses(panel.GetGlobalRect()) &&
+                !panel.GetGlobalRect().Intersects(agreement.GetGlobalRect()), "the native agreement tip shows all three rates beside its trigger");
+            Move(new(20, 20));
+            await Delay(.2);
+            Check(!Tips().Any(), "leaving agreement clears its tip");
+            return text;
+        }
+        var originalAgreement = await ReadAgreement("agreement");
         await CheckFilterTip("inventory-filter-tip", inventorySelected: true);
         string[] Inventory() => Descendants(At("InventoryBody")).Select(node => node switch
         {
@@ -3479,20 +3497,24 @@ public static partial class Probe
             "the hover-only HP chart appears before decisions and keeps the game pointer");
         await HoverTab(Tab("Cards"), "Cards");
         Check(!list.Visible && inventory.Visible && !At("HpChart0").Visible, "hover alone does not open the list");
-        Tab("Cards").GrabFocus();
-        Hover("DecisionFilter");
-        await Delay(.2);
-        Check(Tips().Any(), "the filter tip is open before activating the focused tab");
-        foreach (var down in new[] { true, false })
-            PointerViewport.PushInput(new InputEventAction { Action = MegaInput.select, Pressed = down }, true);
-        await Delay(.4);
-        Check(On() && feedback.IsVisibleInTree() && !Tips().Any(), "activating Cards clears the Inventory tip under a stationary pointer");
+        foreach (var tool in new[] { agreement, filter })
+        {
+            Tab("Cards").GrabFocus();
+            Move(tool.GetGlobalRect().GetCenter());
+            await Delay(.2);
+            Check(Tips().Any(), $"{tool.Name} shows its tip before activating the focused tab");
+            foreach (var down in new[] { true, false })
+                PointerViewport.PushInput(new InputEventAction { Action = MegaInput.select, Pressed = down }, true);
+            await Delay(.4);
+            Check(On() && feedback.IsVisibleInTree() && !Tips().Any(), $"activating Cards clears {tool.Name} under a stationary pointer");
+            if (tool == agreement) await Select("InventoryTab");
+        }
         Check(filter.IsVisibleInTree() && !filter.ButtonPressed &&
             At("FrozenRoutes").GetGlobalRect() == route && screen.GetNode("PinnedRooms/RoomPanel0") == pin,
             "the list replaces inventories without moving the route or losing the pin");
         Check(At("ComparisonBar").GetGlobalRect() == bar && inventoryTop == list.GlobalPosition.Y &&
             controls.Select(b => b.GetGlobalRect()).SequenceEqual(positions) && bar.End.Y <= At("PinnedRooms").GlobalPosition.Y,
-            "opening Cards keeps all five icons fixed above rooms pinned from inventory");
+            "opening Cards keeps the comparison controls fixed above rooms pinned from inventory");
         Check(pages.Select(id => Tab(id).Icon!.ResourcePath).SequenceEqual(
             new[] { "cards", "potions_seen", "chest" }.Select(name => $"res://images/atlases/stats_screen_atlas.sprites/stats_{name}.tres")),
             "Cards, Potions and Rooms use the game's cards, flask and chest in order");
@@ -3532,7 +3554,7 @@ public static partial class Probe
             Check(screen.GetNode("PinnedRooms/RoomPanel0") == pin &&
                 At("ComparisonBar").GetGlobalRect().End.Y <= At("PinnedRooms").GlobalPosition.Y,
                 "reopening with a dragged pin keeps the decision tabs reachable");
-            // A pin just below the bar can still catch the bottom of the native tip.
+            // A pin just below the bar must leave the native tip clear.
             var pinned = At("PinnedRooms");
             var origin = pinned.GlobalPosition;
             pinned.ResetSize();
@@ -3559,9 +3581,10 @@ public static partial class Probe
         {
             control.GrabFocus();
             await Delay(.2);
-            Check(control.HasFocus() && (control == filter
-                ? Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0).GetNode<RichTextLabel>("%Description").GetParsedText() == filter.AccessibilityName
-                : !Tips().Any()), $"{control.Name} takes focus and only the funnel shows a tip");
+            Check(control.HasFocus() && (control == filter || control == agreement
+                ? Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0).GetNode<RichTextLabel>("%Description").GetParsedText() ==
+                    (control == filter ? filter.AccessibilityName : originalAgreement)
+                : !Tips().Any()), $"{control.Name} takes focus and only the two tools show tips");
         }
         Check(feedback.IsVisibleInTree() && feedback.GetGlobalRect() == caption &&
             !Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0).GetGlobalRect().Intersects(caption),
@@ -4650,6 +4673,8 @@ public static partial class Probe
         Click(At("SwapRuns").GetGlobalRect().GetCenter());
         await WaitForComparison(screen);
         await Screenshot("decisions-swapped");
+        Check(await ReadAgreement("agreement-swapped") == originalAgreement,
+            "swapping runs, filtering and changing tabs preserve the full-pair agreement");
         CheckPotionTables();
         CheckTabArc(Tab("Potions"), true);
         CheckDecisionLayout(PageRows("Potions"));
@@ -4734,7 +4759,7 @@ public static partial class Probe
 
         var columns = Enumerable.Range(0, drift.History.MapPointHistory.Count)
             .Select(act => RunComparisonData.RouteColumns(drift.View, drift.View, act)).ToArray();
-        var lines = new DecisionComparison(RunComparisonScreen.DecisionName).Compare(drift.Json, drift.Json, new(Side(true), Side(false)), columns)
+        var lines = new DecisionComparison(RunComparisonScreen.DecisionName).Compare(drift.Json, drift.Json, new(Side(true), Side(false)), columns).Lines
             .Where(l => l.Section == DecisionComparison.Section.Cards).ToArray();
         var floors = drift.Room.MapPointHistory.SelectMany(act => act).ToArray();
         VBoxContainer Sample(float x)

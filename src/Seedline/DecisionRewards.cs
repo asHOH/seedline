@@ -169,7 +169,7 @@ internal sealed partial class DecisionComparison
                             continue;
                         }
                         var claim = Claim(visit, offer, key, result);
-                        yield return claim with { Unknown = ambiguous || claim.Unknown };
+                        yield return claim with { Unknown = ambiguous || claim.Unknown, Reward = ambiguous ? null : result };
                         continue;
                     }
                     var section = (string?)item["type"] == "potion" ? Section.PotionRewards : Section.Rewards;
@@ -204,11 +204,13 @@ internal sealed partial class DecisionComparison
                         Value[] picks = !known ? [result] : action.Replaced != null ? perDraw!.Delta :
                             [new(action.Verb == "Gained" ? "+" + result.Id : "pass", result.Text)];
                         yield return new(section, key, floor, picks, Unknown: !known,
-                            PairedOnly: true, Room: (int)offer["at"]![2]!, Potions: [action], PotionItem: item.AsObject());
+                            PairedOnly: true, Room: (int)offer["at"]![2]!, Potions: [action], PotionItem: item.AsObject())
+                        { Reward = result };
                         continue;
                     }
                     yield return new(section, key, floor, [], Results: [result], Unknown: ambiguous, PairedOnly: !ambiguous,
-                        Room: (int)offer["at"]![2]!, Subject: section == Section.PotionRewards ? kind == "grant" ? "Gained" : "Offered" : null);
+                        Room: (int)offer["at"]![2]!, Subject: section == Section.PotionRewards ? kind == "grant" ? "Gained" : "Offered" : null)
+                    { Reward = ambiguous ? null : result };
                     if (kind == "transform") RecordCard(Transformation(item, draw));
                     continue;
                 }
@@ -226,16 +228,17 @@ internal sealed partial class DecisionComparison
                 {
                     // Collected gold is already in the room details. Keep it for comparisons with another reward.
                     var amount = (int)items[0]!["value"]!;
-                    var key = RewardAddress.ReadPurpose(address, draw: false) is "gold reward" or "chest gold"
-                        ? "gold/" + address : $"gold/{visit.Source}/{offer["source"]}";
+                    var addressed = RewardAddress.ReadPurpose(address, draw: false) is "gold reward" or "chest gold";
+                    var key = addressed ? "gold/" + address : $"gold/{visit.Source}/{offer["source"]}";
                     var gold = new Value(amount.ToString(), $"{amount} {name("Gold")}");
                     if (kind == "grant")
                     {
                         var taken = RunComparisonOffer.ForItem(offer, 0).Taken;
                         yield return new(Section.Rewards, key, floor, [], Results: [gold],
-                            Unknown: !taken, GoldTaken: taken, Room: (int)offer["at"]![2]!);
+                            Unknown: !taken, GoldTaken: taken, Room: (int)offer["at"]![2]!)
+                        { Reward = addressed && taken ? gold : null };
                     }
-                    else yield return Claim(visit, offer, key, gold);
+                    else yield return Claim(visit, offer, key, gold) with { Reward = addressed ? gold : null };
                 }
                 else if (kind == "grant")
                 {

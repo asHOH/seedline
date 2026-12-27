@@ -114,7 +114,7 @@ public static partial class Checks
         {
             Assert(RunComparisonData.Problems(a.Setup, b.Setup).Length == 0, "rest histories have compatible settings");
             var selection = new HistorySelection(a, b, new(key => key));
-            return selection.Decisions!.Value.Single(row => row.Section == DecisionComparison.Section.Campfires);
+            return selection.Decisions!.Value.Lines.Single(row => row.Section == DecisionComparison.Section.Campfires);
         }
 
         var plain = Compare(Rest(24, []), Rest(25, []));

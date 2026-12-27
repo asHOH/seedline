@@ -107,6 +107,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         JsonObject[]? BeltItems = null, Observation[]? Standalone = null)
     {
         internal Observation? IndependentDiscards { get; init; }
+        // The generated reward is independent of the claim, belt change or automatic grant.
+        internal Value? Reward { get; init; }
         internal Value[] Actions => Picks.Length == 0 ? Results ?? [] : Picks;
         internal JsonObject? CardOffer { get; init; }
         internal Value? UnopenedSkip { get; init; }
@@ -193,11 +195,12 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         }
     }
 
-    internal Line[] Compare(JsonObject left, JsonObject right, RunComparisonPair pair,
+    internal Report Compare(JsonObject left, JsonObject right, RunComparisonPair pair,
         RunComparisonData.RouteColumn[][] columns)
     {
         var a = History.Read(left, pair.LeftRecords);
         var b = History.Read(right, pair.RightRecords);
+        var tally = new AgreementTally(a, b, pair.Rewards);
         var rows = new List<Line>();
         if (!a.Complete || !b.Complete)
             rows.Add(new(Section.Coverage, Difference.Unknown, null, a.Complete ? "" : name("Incomplete history"),
@@ -217,8 +220,9 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
             var second = y[key].ToArray();
             if (first is [var l] && second is [var r])
             {
+                if (l.Reward != null && r.Reward != null) tally.Draw(l.Reward, r.Reward);
                 if (key.Section == Section.PotionRewards) potions.Compare(l, r);
-                else ComparePair(rows.Add, l, r);
+                else ComparePair(rows.Add, l, r, tally);
                 continue;
             }
             // An ambiguous match, absent coverage or interrupted choice cannot prove an extra opportunity.
@@ -239,7 +243,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         a.Potions.Link(rows, left: true);
         b.Potions.Link(rows, left: false);
         var ordered = rows.OrderBy(r => r.Section).ThenBy(r => Math.Min(r.LeftFloor ?? int.MaxValue, r.RightFloor ?? int.MaxValue)).ToArray();
-        return KeepRerollsTogether(ordered);
+        return new(KeepRerollsTogether(ordered), tally.Summary(columns));
     }
 
     internal readonly record struct RerollLink(int From, int To, bool Left, bool Right, bool Separate);
@@ -606,7 +610,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         return row.Section is Section.Relics or Section.Rewards && row.Picks is [{ Id: "take" }];
     }
 
-    private void ComparePair(Action<Line> emit, Observation a, Observation b)
+    private void ComparePair(Action<Line> emit, Observation a, Observation b, AgreementTally? tally = null)
     {
         Value[]? leftOutcomes = null, rightOutcomes = null;
         void Add(Difference kind, string left, string right, Value[]? showLeft = null, Value[]? showRight = null,
@@ -638,6 +642,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
             var changedOffer = m.Any(o => !IsRelicAction(o.Id)) || n.Any(o => !IsRelicAction(o.Id));
             var sameChoice = x.Length + y.Length == 0 || MatchesSkip(choicesA, choicesB, b.HasCardRelic) ||
                 MatchesSkip(choicesB, choicesA, a.HasCardRelic);
+            tally!.Cards(a, b, changedOffer, sameChoice);
             // Other unclaimed menus establish only that no card was taken.
             static Difference AgainstUnclaimed(Value[] other) =>
                 other.Any(p => p.Faces != null) ? Difference.Result : Difference.Unknown;
@@ -649,6 +654,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
             Add(kind, Describe(a), Describe(b), offerChoice: choice);
             return;
         }
+        if (IsEvent(a.Section) && m.Length + n.Length == 0) tally!.Prompt(a, b, x.Length + y.Length == 0);
         if (a.Forced && b.Forced && m.Length + n.Length == 0) return;
         // Keep the prompt with its consequences, including when only the outcome differs.
         var changedOutcome = false;

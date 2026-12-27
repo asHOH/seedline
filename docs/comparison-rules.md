@@ -29,6 +29,16 @@ A **hover highlight** can cross columns and acts. Suppress ambiguous or already 
 
 A Smith highlight can point to a different visit from the one used to [compare campfire decisions](#rest-sites).
 
+## Agreement prototype
+
+Compute [the summary](history-comparison.md#route-and-inventory) once per history pair, before hiding matches or grouping rows. Count only positive evidence for each measure independently. An interrupted card choice can still establish the offer.
+
+- **Route.** Include aligned columns with two recorded coordinates or a shared anchor. Count shared nodes and different resolutions of one question mark. Omit gaps and longer tails.
+- **Rewards.** Pair whole card pickers by unique offer address and compare their menus with the [card rules](#cards). Count unique relic, potion and permanent card draws and addressed combat or chest gold once each. Exclude shop stock, individual cards inside pickers, failed grants and room-only matches. Reroll replacements pair by their own address.
+- **Decisions.** Use resolved picks from equivalent card menus and non-forced event and Ancient prompts. Require matching selection rules. Omit the whole prompt if any option asks the player to choose from their deck. The selected target can be known without the list of alternatives. Compare actions independently of later results. Reconstructed campfire buttons, shop receipts, pickups and potion management are outside this prototype.
+
+Split reward differences by opportunity, not by item. Flag a difference as **unexplained** only for different item identities at the same unique draw within that pair, with complete records and one identical recorded environment per run. Within card menus, check only shared card triples and individual identity draws, excluding event-specific slots and Dingy Rug replacements. Leave the rest **unchecked**. A shifted offer in the same room is not a matched draw.
+
 ## Decisions and evidence
 
 One decision resolves one independent opportunity, including required targets. Taking gold, taking a relic and picking a card on one screen are separate. A bundle or multi-pick from one menu is one decision. Rest followed by a Dream Catcher offer is two. Dig produces one decision and one result. Backing out, reopening a menu and failed attempts add no decisions.

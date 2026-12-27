@@ -42,6 +42,14 @@ In Inventory, press **←** or **→** to move one route column at a time across
 
 With two runs selected, the funnel toggles **Differences only** across Inventory and all three decision tabs. A split gold and blue underline shows it’s on. Changing the filter returns each list to the top. Otherwise each tab remembers its scroll position. Swapping runs keeps the tab and filter.
 
+Hover **%** beside Inventory for an experimental summary of both runs. Each fraction shows exact matches out of comparable pairs, even with the filter on. Unknowns and unmatched opportunities don’t count. **—** means there’s nothing to compare.
+
+- **Route overlap** counts shared stops in columns both runs reached. The same question mark counts even when it led to different rooms.
+- **Rewards** compares whole card offers, individual item draws and base gold, regardless of what you took. A reward can pair across floors. A high percentage can still mean few rewards paired.
+- **Decisions** compares card picks, events and Ancient choices only when the options were equivalent. Prompts that let you choose a card from your deck don’t count because the history doesn’t show every eligible card. Partial matches count as different. Rerolling and choosing from the replacement are separate decisions.
+
+Each changed reward counts once, even if several cards in the offer changed. **Unexplained differences** counts rewards where the same draw produced different items in otherwise comparable records. This alone doesn’t prove a bug. **Unchecked differences** covers the rest, including changes to upgrades or gold amounts alone.
+
 In **Final** and filtered room entries, **×** means the runs chose different options at the same Ancient, event or card reward and only this run kept the item. Hover it to highlight the other pick. **+** marks other items unique to that run, including a removed card that never appeared in the other run’s deck.
 
 Relics stay in pickup order. When you compare two runs in **Final**, copies of the same card sit together. The original comes first, followed by upgraded copies, enchanted copies and copies with both changes. Extra copies, upgrades and enchantments alone don’t count as unique.
