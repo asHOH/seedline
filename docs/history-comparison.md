@@ -7,7 +7,7 @@ Once you unlock **Compendium**, open **Run History** and select a Seedline run. 
 ## Share runs
 
 - **Export run** — Select one of your Seedline runs and choose a folder on your first export. Seedline shows the new `.seedline` file in your file manager and remembers the folder across profiles on this device. Use the folder icon beside **Export run** to export to a different folder and make it the default.
-- **Import run…** — Choose a file or drag one `.seedline` file onto Run History. You can also import from **Pause → Compendium → Run History** during a run. A down arrow into a tray marks imports in comparisons and on the live map.
+- **Import run** — Choose a file or drag one `.seedline` file onto Run History. You can also import from **Pause → Compendium → Run History** during a run. A down arrow into a tray marks imports in comparisons and on the live map.
 
 When you have both personal and imported runs, switch between **My runs** and **Imported runs**. Each transfer shows how many checkpoints the file contains. Even without checkpoints, a run can still qualify for comparison and Play again.
 

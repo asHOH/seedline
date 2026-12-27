@@ -84,7 +84,7 @@ internal sealed partial class RunComparisonScreen
         private readonly Label importedOnly = Text(Comparison("Imported runs"), 22, Neutral);
         private readonly Button export = Button(Comparison("Export run"), "ExportRun", framed: true);
         private readonly Button folder = Button("", "ExportTo", framed: true);
-        private readonly Button import = Button(Comparison("Import run…"), "ImportRun", framed: true);
+        private readonly Button import = Button(Comparison("Import run"), "ImportRun", framed: true);
         private readonly Label status = Text("", 20, Neutral);
         private readonly Label empty = Text(Comparison("Choose Import run or drop a .seedline file here."), 24, Neutral);
         private NRunHistory Screen => GetParent<NRunHistory>();
@@ -112,7 +112,7 @@ internal sealed partial class RunComparisonScreen
             folder.CustomMinimumSize = new(48, 38);
             folder.Icon = SvgIcon("<path d='M3 8Q3 6 5 6H13L16 10H27Q29 10 29 12V25H3ZM3 13H29'/>", ButtonText, 25);
             folder.IconAlignment = HorizontalAlignment.Center;
-            folder.AccessibilityName = Comparison("Export to another folder…");
+            folder.AccessibilityName = Comparison("Export to another folder");
             folder.MouseEntered += () =>
             {
                 if (folder.Disabled || destination == null) return;
@@ -171,7 +171,6 @@ internal sealed partial class RunComparisonScreen
         private void SetDestination(string? path)
         {
             destination = path != null && Path.IsPathFullyQualified(path) ? path : null;
-            export.Text = Comparison(destination == null ? "Export run…" : "Export run");
             folder.Visible = hasPersonal && destination != null;
         }
 
