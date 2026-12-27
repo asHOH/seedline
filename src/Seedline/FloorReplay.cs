@@ -301,13 +301,15 @@ internal static class FloorReplay
             player.RelicGrabBag.RelicIdLists.Values.Concat(save.SerializableSharedRelicGrabBag.RelicIdLists.Values)
                 .Any(pool => pool.Any(Missing)))
             throw new InvalidDataException("The archived entry requires unavailable items.");
-        foreach (var act in save.Acts)
+        for (var i = 0; i < save.Acts.Count; i++)
         {
+            var act = save.Acts[i];
             var rooms = act.SerializableRooms;
             if (rooms.EventIds.Any(Missing) ||
                 rooms.NormalEncounterIds.Any(id => ModelDb.GetByIdOrNull<EncounterModel>(id)?.RoomType != RoomType.Monster) ||
                 rooms.EliteEncounterIds.Any(id => ModelDb.GetByIdOrNull<EncounterModel>(id)?.RoomType != RoomType.Elite) ||
-                Missing(rooms.BossId) || rooms.SecondBossId != null && Missing(rooms.SecondBossId) || Missing(rooms.AncientId))
+                Missing(rooms.BossId) || rooms.SecondBossId != null && Missing(rooms.SecondBossId) ||
+                !ReplayActs.HasValidAncient(i, act))
                 throw new InvalidDataException("The archived entry requires unavailable rooms.");
         }
     }

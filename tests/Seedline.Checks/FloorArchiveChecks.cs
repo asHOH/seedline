@@ -90,6 +90,36 @@ public static partial class Checks
         finished.WinTime = 105;
         RejectVictory("a save after the run ended");
         finished.WinTime = 0;
+        var last = finished.Acts[^1];
+        var ancient = last.SerializableRooms.AncientId;
+        last.SerializableRooms.AncientId = null;
+        if (finished.Acts.Count == 4 && last.Id?.Entry == "THE_ENDING")
+        {
+            var early = FloorReplay.Decode(new(history), floor, win, RunCheckpoints.Encode(finished));
+            Assert(early.CurrentActIndex == 0 && early.Acts[3].SerializableRooms.AncientId == null,
+                "an Act 1 replay preserves The Ending without an Ancient");
+            Assert(!ReplayActs.HasValidAncient(2, last) &&
+                !ReplayActs.HasValidAncient(3, new() { Id = finished.Acts[0].Id, SerializableRooms = last.SerializableRooms }),
+                "only The Ending in slot four may omit its Ancient");
+            last.SavedMap = new()
+            {
+                StartingPoint = new() { PointType = MapPointType.RestSite },
+                BossPoint = new() { PointType = MapPointType.Boss }
+            };
+            Assert(ReplayActs.HasValidAncient(3, last), "The Ending can start at a rest site without an Ancient");
+            last.SavedMap.StartingPoint.PointType = MapPointType.Ancient;
+            RejectVictory("The Ending with an Ancient start but no Ancient");
+            last.SavedMap.StartingPoint.PointType = MapPointType.RestSite;
+            last.SavedMap.Points.Add(new() { PointType = MapPointType.Ancient });
+            RejectVictory("The Ending with a later Ancient point but no Ancient");
+            last.SavedMap = null;
+        }
+        else RejectVictory("a missing required Ancient in a later act");
+        last.SerializableRooms.AncientId = new("EVENT", "MISSING");
+        RejectVictory("an unavailable Ancient in a later act");
+        last.SerializableRooms.AncientId = last.SerializableRooms.BossId;
+        RejectVictory("a non-Ancient model in the Ancient slot");
+        last.SerializableRooms.AncientId = ancient;
         var combat = finished.PreFinishedRoom!;
         combat.ParentEventId = finished.Acts[0].SerializableRooms.EventIds.First();
         RejectVictory("an unrelated event");

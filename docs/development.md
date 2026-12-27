@@ -15,6 +15,8 @@ Full verification also checks formatting, runs script tests, exercises an isolat
 
 Full verification includes a [floor replay](implementation.md#floor-replay) check. It records a combat and a normal Continue, then restarts the isolated game to test launch failures, compare draws and finish an independent run. The first process's logs and result use the `record-` prefix. To run just this check after a Release build, use `./scripts/check-game.ps1 -GameDir $game -FloorReplay`.
 
+To test Act 4 Heart, add `-DependencyDirs '<Act 4 Heart package directory>'` to the `-FloorReplay` command. Confirm `record-result.json` includes “an Act 1 replay preserves The Ending without an Ancient” so a missing mod can’t pass unnoticed.
+
 - Set `-Dotnet '<dotnet.exe>'` to choose the SDK executable. Add `-RitsuLibDir '<package>'` to check [RitsuLib](implementation.md#ritsulib) in both load orders.
 - Close the game before deploying. Add `-Deploy` to full verification or run `./scripts/deploy.ps1 -GameDir $game` afterward.
 - On Windows, `./scripts/check-macos.ps1 -GameDir $game -MacApp '<SlayTheSpire2.app>'` builds both Mac architectures and runs the Intel assembly on Windows. Native macOS is untested.
