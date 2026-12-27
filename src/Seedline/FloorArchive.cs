@@ -15,7 +15,7 @@ internal sealed class FloorArchive(Guid runId, Func<string, bool> exists, Func<s
     private const int MaxManifest = 64 * 1024;
     internal const int MaxExpanded = 32 * 1024 * 1024;
     internal readonly record struct Entry(Guid Id, int Length);
-    private sealed record Manifest(int Version, Guid Run, Entry[] Entries);
+    private sealed record Manifest<T>(int Version, Guid Run, T Entries);
 
     private static readonly object gate = new();
     internal static Task Pending { get; private set; } = Task.CompletedTask;
@@ -89,7 +89,7 @@ internal sealed class FloorArchive(Guid runId, Func<string, bool> exists, Func<s
 
     internal static byte[]? Encode(Guid run, Dictionary<Guid, ReadOnlyMemory<byte>> entries)
     {
-        var manifest = new Manifest(1, run, entries.Select(e => new Entry(e.Key, e.Value.Length)).ToArray());
+        var manifest = new Manifest<Entry[]>(1, run, entries.Select(e => new Entry(e.Key, e.Value.Length)).ToArray());
         var header = JsonSerializer.SerializeToUtf8Bytes(manifest);
         if (header.Length > MaxManifest) return null;
 
@@ -116,16 +116,11 @@ internal sealed class FloorArchive(Guid runId, Func<string, bool> exists, Func<s
         if (length is <= 0 or > MaxManifest || length >= file.Length - 8) return null;
         try
         {
-            using var document = JsonDocument.Parse(bytes.Slice(4, length));
-            var root = document.RootElement;
-            if (root.ValueKind != JsonValueKind.Object ||
-                !root.TryGetProperty("Version", out var version) || version.ValueKind != JsonValueKind.Number ||
-                !version.TryGetInt32(out var format) || format <= 0 ||
-                !root.TryGetProperty("Run", out var owner) || owner.ValueKind != JsonValueKind.String ||
-                !owner.TryGetGuid(out var id) || id != run) return null;
-            if (format != 1) return new(null, default);
-            if (!root.TryGetProperty("Entries", out var index) || index.Deserialize<Entry[]>() is not { Length: > 0 } entries)
-                return null;
+            var manifest = JsonSerializer.Deserialize<Manifest<JsonElement>>(file.Slice(4, length));
+            if (manifest is not { Version: > 0 } || manifest.Run != run) return null;
+            if (manifest.Version != 1) return new(null, default);
+            if (manifest.Entries.ValueKind != JsonValueKind.Array ||
+                manifest.Entries.Deserialize<Entry[]>() is not { Length: > 0 } entries) return null;
             return new(entries, bytes[(4 + length)..^4]);
         }
         catch (JsonException) { return null; }

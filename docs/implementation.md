@@ -39,7 +39,9 @@ Keep the original bytes in account-local `ModStorage` under `imports/`, named by
 
 Require the game's current history schema on export, import and reopen. Check the declared version before deserialization and validate the single-player history. The first shared runs use schema 12. When the game changes it, revisit migration for those files, including stored imports. Never repair an import or migrate checkpoint saves.
 
-Validate the file and pack checksums and owner. On import and checkpoint access, decode supported packs and match the exact set of checkpoint IDs. A newer pack version hides room checkpoints. A newer comparison schema permits only native history browsing. Neither fallback applies to damaged data.
+Within `SLN1`, each pack has a length-prefixed JSON header (up to 64 KiB), a nonempty payload and a CRC32 over both, including the length. The header keeps a positive integer `Version` and the owning `Run` GUID. Check both checksums and the owner before accepting a newer pack. Its index and payload can change, so hide room checkpoints.
+
+Newer [comparison schemas](history-recording.md#provenance-and-checkpoints) permit only native history browsing. Keep the positive integer `schema_version` and, for packed runs, nonempty `run_id` and `history_revision` GUIDs. With a supported pack, keep `floor_entries` and `floor_victories` as `[floor, checkpoint GUID]` rows. Floors must be positive and strictly increasing within each list. IDs must be nonempty and unique across both lists. On import and checkpoint access, decode supported packs and match their IDs exactly to the readable references, even for newer comparisons.
 
 ### Floor replay
 

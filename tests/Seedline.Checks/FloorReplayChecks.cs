@@ -208,6 +208,12 @@ public static partial class Checks
             !SavedRun.CanInspect(browse) && !HistoryReplay.CanReplay(browse),
             "a newer comparison with a valid checkpoint pack leaves only native browsing available");
 
+        // Retain the supported pack but remove its references from the newer comparison.
+        var noReferences = RunBundle.Create(future.ToJsonString(), null).File;
+        byte[] unlinked = [.. noReferences[..^4], .. packed.Span, .. new byte[4]];
+        SharedRunFixture.Checksum(unlinked);
+        Reject<InvalidDataException>(unlinked);
+
         var newer = SharedRunFixture.NewerPack(bundle);
         var pack = bundle.AsSpan(bundle.Length - packed.Length - 4, packed.Length);
         pack[^1] ^= 1;

@@ -202,34 +202,34 @@ internal static class RunBundle
         var (json, bytes) = Split(file);
         var history = ReadHistory(json);
         var records = RunHistoryLabels.ComparisonRecords(history);
-        var historyOnly = records != null && !RunComparisonData.KnownSchema(records);
-        if (historyOnly && (records!["schema_version"] is not JsonValue schema ||
-            !schema.TryGetValue<int>(out var version) || version <= 0))
-            throw new InvalidDataException("Invalid comparison version.");
-        if (records != null) RemoveLocators(records);
         FloorArchive.CheckpointPack? pack = null;
         if (!bytes.IsEmpty)
         {
-            if (RunId(records) is not { } run || FloorArchive.ReadPack(run, bytes) is not { } archive)
-                throw new InvalidDataException("Invalid floor pack or owner.");
-            pack = archive;
+            var run = RunId(records) ?? throw new InvalidDataException("Missing floor pack owner.");
+            pack = FloorArchive.ReadPack(run, bytes) ?? throw new InvalidDataException("Invalid floor pack.");
         }
+        if (records == null) return (history, null);
+        RemoveLocators(records);
+        var historyOnly = !RunComparisonData.KnownSchema(records);
+        if (historyOnly && (records["schema_version"] is not JsonValue schema ||
+            !schema.TryGetValue<int>(out var version) || version <= 0))
+            throw new InvalidDataException("Invalid comparison version.");
+
+        // SLN1 keeps checkpoint references stable across comparison versions.
+        var newerPack = pack is { Supported: false };
         Dictionary<Guid, ReadOnlyMemory<byte>>? entries = null;
-        if (decode && pack is not { Supported: false })
+        if (decode && !newerPack)
         {
-            var ids = records == null ? [] : References(records).Select(e => e.Id).ToArray();
-            entries = pack?.Decode();
-            if (pack == null ? ids.Length != 0 :
-                entries == null || entries.Count != ids.Length || !entries.Keys.ToHashSet().SetEquals(ids))
+            if (pack != null) entries = pack.Decode() ?? throw new InvalidDataException("Invalid floor pack data.");
+            var ids = References(records).Select(e => e.Id).ToArray();
+            if (entries == null ? ids.Length != 0 : entries.Count != ids.Length || !entries.Keys.ToHashSet().SetEquals(ids))
                 throw new InvalidDataException("The floor pack does not match the run history.");
         }
-        if (historyOnly || pack is { Supported: false })
-        {
-            limits.Add(history, new(historyOnly));
-            foreach (var point in Enum.GetValues<ReplayPoint>()) records!.Remove(ComparisonState.CheckpointField(point));
-            entries = null;
-        }
-        return (history, entries);
+        if (!historyOnly && !newerPack) return (history, entries);
+
+        limits.Add(history, new(historyOnly));
+        foreach (var point in Enum.GetValues<ReplayPoint>()) records.Remove(ComparisonState.CheckpointField(point));
+        return (history, null);
     }
 
     // The stable name belongs to the exact bytes, not to a sender's filename or account.

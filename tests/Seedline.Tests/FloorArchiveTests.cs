@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Hashing;
+using System.Text.Json;
 using Xunit;
 
 namespace Seedline.Tests;
@@ -109,6 +110,29 @@ public sealed class FloorArchiveTests
         Assert.Null(Open().Read(a));
         var otherRun = new FloorArchive(Guid.NewGuid(), files.ContainsKey, _ => original, (_, _) => false, files.Remove);
         Assert.Null(otherRun.Read(a));
+    }
+
+    [Fact]
+    public void OnlyNewerPacksCanReplaceTheEntryIndex()
+    {
+        static byte[] PackWithHeader(object manifest)
+        {
+            var header = JsonSerializer.SerializeToUtf8Bytes(manifest);
+            byte[] file = [.. new byte[4], .. header, 1, .. new byte[4]];
+            BinaryPrimitives.WriteInt32LittleEndian(file, header.Length);
+            BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(^4), Crc32.HashToUInt32(file.AsSpan(..^4)));
+            return file;
+        }
+
+        var future = PackWithHeader(new { Version = 2, Run = run, Entries = new { } });
+        Assert.False(FloorArchive.ReadPack(run, future)!.Supported);
+        Assert.Null(FloorArchive.ReadPack(Guid.NewGuid(), future));
+        Assert.Null(FloorArchive.ReadPack(run, PackWithHeader(new { Version = 1, Run = run, Entries = new { } })));
+
+        Open().Write(a, [1]);
+        files[Pack] = PackWithHeader(new { Version = 1, Run = run });
+        Assert.Null(FloorArchive.ReadPack(run, files[Pack]));
+        Assert.Equal([1], Open().Read(a));
     }
 
     [Fact]
