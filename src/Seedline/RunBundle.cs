@@ -64,8 +64,8 @@ internal static class RunBundle
         Guid.TryParse((string?)records!["run_id"], out var run) && run != Guid.Empty &&
         Guid.TryParse((string?)records["history_revision"], out var revision) && revision != Guid.Empty ? run : null;
 
-    private static IEnumerable<Guid> References(JsonObject records) =>
-        Enum.GetValues<ReplayPoint>().SelectMany(p => ComparisonState.FloorEntries(records, p)).Select(e => e.Id);
+    private static IEnumerable<(int Floor, Guid Id)> References(JsonObject records) =>
+        Enum.GetValues<ReplayPoint>().SelectMany(p => ComparisonState.FloorEntries(records, p));
 
     private static void RemoveLocators(JsonObject records)
     {
@@ -82,7 +82,8 @@ internal static class RunBundle
         if (root[RunHistoryLabels.ComparisonName] is JsonObject records)
         {
             RemoveLocators(records);
-            var ids = References(records).ToArray();
+            // Keep similar saves together in the Brotli stream. Stable sorting puts entry before victory.
+            var ids = References(records).OrderBy(e => e.Floor).Select(e => e.Id).ToArray();
             total = ids.Length;
             Dictionary<Guid, ReadOnlyMemory<byte>> entries = [];
             if (ids.Length != 0 && RunId(records) is { } run && archive != null)
@@ -188,7 +189,7 @@ internal static class RunBundle
         stream.ReadExactly(file);
         var (history, pack) = Open(file);
         var records = RunHistoryLabels.ComparisonRecords(history);
-        var ids = records == null ? [] : References(records).ToArray();
+        var ids = records == null ? [] : References(records).Select(e => e.Id).ToArray();
         if (pack.IsEmpty ? ids.Length != 0 : RunId(records) is not { } run ||
             FloorArchive.Decode(run, pack.Span) is not { } entries || entries.Count != ids.Length || !entries.Keys.ToHashSet().SetEquals(ids))
             throw new InvalidDataException("The floor pack does not match the run history.");
@@ -237,7 +238,7 @@ internal static class RunBundle
     {
         var (history, pack) = Load(name);
         var records = RunHistoryLabels.ComparisonRecords(history);
-        if (RunId(records) is not { } run || !References(records!).Contains(id) ||
+        if (RunId(records) is not { } run || !References(records!).Any(e => e.Id == id) ||
             FloorArchive.Decode(run, pack.Span) is not { } entries || !entries.TryGetValue(id, out var bytes))
             throw new InvalidDataException("The imported checkpoint is unavailable.");
         return (history, bytes.ToArray());
