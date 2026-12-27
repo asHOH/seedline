@@ -317,6 +317,11 @@ internal sealed partial class RunComparisonScreen
             {
                 Log.Warn($"Seedline: run export failed: {error}");
                 if (!IsInstanceValid(this) || !IsInsideTree()) return;
+                if (selection?.HistoryId != run.HistoryId)
+                {
+                    status.Text = Comparison("Export failed. Return to the previous run to retry.");
+                    return;
+                }
                 status.Text = Comparison(error is UnauthorizedAccessException or DirectoryNotFoundException
                     ? "Can't write to this folder. Choose another folder."
                     : "Could not export this run.");
@@ -346,9 +351,9 @@ internal sealed partial class RunComparisonScreen
             var message = saved + " · " + Comparison("Checkpoints: {0}", checkpoints);
             var revealed = Reveal(result.Path);
             if (!IsInstanceValid(this) || !IsInsideTree()) return;
-            status.Text = message;
+            status.Text = selection?.HistoryId == run.HistoryId ? message : Comparison("Previous run · {0}", message);
             if (revealed != Error.Ok && ActiveHistory() == Screen)
-                FloorReplayMenu.Notice(Comparison("Export run"), message + "\n" + result.Path.EscapeBbcodeTags());
+                FloorReplayMenu.Notice(Comparison("Export run"), status.Text + "\n" + result.Path.EscapeBbcodeTags());
         }
     }
 }

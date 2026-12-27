@@ -157,6 +157,49 @@ public static partial class Probe
         Click(personal.GetGlobalRect().GetCenter());
         await Delay(.5);
         Check(bar.Source == HistorySource.Personal, "return to My runs for another import");
+
+        // Hold the export at the checkpoint queue until navigation has completed.
+        async Task NavigateDuringExport(Action navigate, bool chooseNewFolder = false)
+        {
+            var resume = new TaskCompletionSource();
+            FloorArchive.Enqueue(Guid.NewGuid(), _ => resume.Task.Wait(TimeSpan.FromSeconds(10)));
+            try
+            {
+                if (chooseNewFolder) await SelectFile(folder, chooseFolder, other);
+                else Click(export.GetGlobalRect().GetCenter());
+                Check(import.Disabled && status.Text == NoticeText.Comparison("Exporting…"), "export is pending before switching");
+                navigate();
+            }
+            finally { resume.SetResult(); }
+            await WaitForDraw("export after switching runs", () => !import.Disabled);
+        }
+        Directory.CreateDirectory(other);
+        var revealed = "";
+        bar.Reveal = file => { revealed = file; return Error.Ok; };
+        var success = NoticeText.Comparison("Run exported") + " · " + NoticeText.Comparison("Checkpoints: {0}", 0);
+        await NavigateDuringExport(() => Click(imported.GetGlobalRect().GetCenter()), chooseNewFolder: true);
+        Check(File.Exists(revealed) && Destination() == other && export.Disabled && folder.Disabled &&
+            status.Text == NoticeText.Comparison("Previous run · {0}", success),
+            "switching to imports preserves reveal, the chosen default and the previous run's count");
+        File.Delete(revealed);
+        Click(personal.GetGlobalRect().GetCenter());
+        await Delay(.25);
+        await NavigateDuringExport(() =>
+        {
+            Click(imported.GetGlobalRect().GetCenter());
+            Check(bar.Source == HistorySource.Imported, "leave the exporting run");
+            Click(personal.GetGlobalRect().GetCenter());
+        });
+        Check(bar.Source == HistorySource.Personal && File.Exists(revealed) && status.Text == success,
+            "returning to the same run keeps its export result");
+        File.Delete(revealed);
+        Directory.Delete(other);
+        await NavigateDuringExport(() => history.GetNode<NRunHistoryArrowButton>("LeftArrow").ForceClick());
+        Check(!bar.HasNode("RunFile") && !export.Disabled &&
+            status.Text == NoticeText.Comparison("Export failed. Return to the previous run to retry."),
+            "a failed export reports the previous run without opening a retry picker over another personal run");
+        await Screenshot("sharing-previous");
+
         await SelectFile(import, FileDialog.FileModeEnum.OpenFile, path);
         Check(bar.Source == HistorySource.Imported && export.Disabled && RunBundle.Names().Count() == 1,
             "Import run on My runs opens the existing copy and disables export");
