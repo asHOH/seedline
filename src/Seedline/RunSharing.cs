@@ -141,7 +141,7 @@ internal sealed partial class RunComparisonScreen
             if (files.Count == 0)
             {
                 empty.Show();
-                foreach (var child in new[] { "ScreenContents", "LeftArrow", "RightArrow", "CompareSeedlineRuns", "ReplaySeedlineRun", "ReplayRoomHint" })
+                foreach (var child in new[] { "ScreenContents", "LeftArrow", "RightArrow", "CompareSeedlineRuns", "ReplaySeedlineRun" })
                     screen.GetNode<Control>(child).Hide();
                 Selected(null, 0);
                 if (catalogs.TryGetValue(screen, out var catalog)) catalog.Selected = null;

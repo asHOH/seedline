@@ -1369,12 +1369,6 @@ internal sealed partial class RunComparisonScreen
             replay.AddChild(hint);
             hint.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
             replay.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ => RequestReplay(__instance, edit: false)));
-            var replayHint = Text(Comparison("Right-click a room to replay"), 19, Muted);
-            replayHint.Name = "ReplayRoomHint";
-            replayHint.Visible = false;
-            __instance.AddChild(replayHint);
-            replayHint.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterBottom);
-            replayHint.Position -= new Vector2(0, 20);
             new HistoryBar { Name = "RunLibrary" }.Attach(__instance);
             __instance.SubmenuClosed += () => catalogs.Remove(__instance);
             button.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ =>
@@ -1529,7 +1523,6 @@ internal sealed partial class RunComparisonScreen
             var catalog = catalogs.GetValue(__instance, _ => new());
             catalog.Selected = selected;
             var blocked = replay.Visible && RunManager.Instance.IsInProgress;
-            __instance.GetNode<Label>("ReplayRoomHint").Visible = button.Visible && replay.Visible && !blocked;
             replay.Modulate = blocked ? new Color(.6f, .6f, .6f) : Colors.White;
             replay.MouseFilter = blocked ? Control.MouseFilterEnum.Ignore : Control.MouseFilterEnum.Stop;
             replay.FocusMode = replay.Visible && !blocked ? Control.FocusModeEnum.All : Control.FocusModeEnum.None;
