@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Buffers.Binary;
+using System.IO.Compression;
 using System.IO.Hashing;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -10,7 +12,7 @@ using MegaCrit.Sts2.Core.Saves;
 
 namespace Seedline;
 
-// One plain history followed by an optional floor pack. Browsing never expands the checkpoints.
+// One Brotli history followed by an optional floor pack. Browsing never expands the checkpoints.
 internal static class RunBundle
 {
     private const int MaxHistory = 8 * 1024 * 1024;
@@ -113,25 +115,36 @@ internal static class RunBundle
         }
         var history = JsonSerializer.SerializeToUtf8Bytes(root);
         if (history.Length > MaxHistory) throw new InvalidDataException("Run history exceeds the size limit.");
-        var file = new byte[12 + history.Length + pack.Length];
+        using var compressed = new MemoryStream();
+        using (var brotli = new BrotliStream(compressed, CompressionLevel.Optimal, leaveOpen: true))
+            brotli.Write(history);
+        var length = (int)compressed.Length;
+        var file = new byte[16 + length + pack.Length];
         "SLN1"u8.CopyTo(file);
-        BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(4), history.Length);
-        history.CopyTo(file, 8);
-        pack.CopyTo(file, 8 + history.Length);
+        BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(4), length);
+        BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(8), history.Length);
+        compressed.GetBuffer().AsSpan(0, length).CopyTo(file.AsSpan(12));
+        pack.CopyTo(file, 12 + length);
         BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(^4), Crc32.HashToUInt32(file.AsSpan(..^4)));
         return (file, included, total);
     }
 
     internal static (ReadOnlyMemory<byte> History, ReadOnlyMemory<byte> Pack) Split(byte[] file)
     {
-        if (file.Length is < 12 or > MaxFile || !file.AsSpan(0, 3).SequenceEqual("SLN"u8) ||
+        if (file.Length is < 16 or > MaxFile || !file.AsSpan(0, 3).SequenceEqual("SLN"u8) ||
             Crc32.HashToUInt32(file.AsSpan(..^4)) != BinaryPrimitives.ReadUInt32LittleEndian(file.AsSpan(^4)))
             throw new InvalidDataException("Invalid Seedline file.");
         if (file[3] != '1') throw new NotSupportedException("Unsupported Seedline file version.");
         var length = BinaryPrimitives.ReadInt32LittleEndian(file.AsSpan(4));
-        if (length is <= 0 or > MaxHistory || length > file.Length - 12)
+        var expanded = BinaryPrimitives.ReadInt32LittleEndian(file.AsSpan(8));
+        if (length <= 0 || length > file.Length - 16 || expanded is <= 0 or > MaxHistory)
             throw new InvalidDataException("Invalid run history length.");
-        return (file.AsMemory(8, length), file.AsMemory((8 + length)..^4));
+        var history = new byte[expanded];
+        using var decoder = new BrotliDecoder();
+        if (decoder.Decompress(file.AsSpan(12, length), history, out var consumed, out var written) != OperationStatus.Done ||
+            consumed != length || written != expanded)
+            throw new InvalidDataException("Invalid compressed run history.");
+        return (history, file.AsMemory((12 + length)..^4));
     }
 
     private static void Validate(RunHistory history)

@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.IO.Compression;
 using System.IO.Hashing;
 using System.Text.Json.Nodes;
 using Xunit;
@@ -99,6 +100,59 @@ public sealed class RunBundleTests
         Assert.Equal(name, RunBundle.Name(123, file.ToArray()));
     }
 
+    private static void UpdateChecksum(byte[] file) =>
+        BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(^4), Crc32.HashToUInt32(file.AsSpan(..^4)));
+
+    [Fact]
+    public void CompressedHistoryHasAnExactBoundaryIndependentOfTheFloorPack()
+    {
+        var json = new JsonObject { ["seedline"] = true, ["seed"] = new string('A', 4096) }.ToJsonString();
+        var file = RunBundle.Create(json, null).File;
+        Assert.Equal("SLN1"u8.ToArray(), file[..4]);
+        var length = BinaryPrimitives.ReadInt32LittleEndian(file.AsSpan(4));
+        Assert.Equal(file.Length - 16, length);
+        Assert.True(length < json.Length);
+        Assert.Equal(json.Length, BinaryPrimitives.ReadInt32LittleEndian(file.AsSpan(8)));
+
+        byte[] withTail = [.. file[..^4], 42, 0, 0, 0, 0];
+        UpdateChecksum(withTail);
+        var (history, pack) = RunBundle.Split(withTail);
+        Assert.Equal(json, System.Text.Encoding.UTF8.GetString(history.Span));
+        Assert.Equal([42], pack.ToArray());
+        // Truncation and trailing bytes inside the compressed section are both invalid.
+        foreach (var size in new[] { length - 1, length + 1 })
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(withTail.AsSpan(4), size);
+            UpdateChecksum(withTail);
+            Assert.Throws<InvalidDataException>(() => RunBundle.Split(withTail));
+        }
+        foreach (var size in new[] { 0, json.Length - 1, json.Length + 1 })
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(8), size);
+            UpdateChecksum(file);
+            Assert.Throws<InvalidDataException>(() => RunBundle.Split(file));
+        }
+    }
+
+    [Theory]
+    [InlineData(8 * 1024 * 1024)]
+    [InlineData(8 * 1024 * 1024 + 1)]
+    public void HistoryLimitAppliesToActualExpandedBytes(int size)
+    {
+        var json = new byte[size];
+        json.AsSpan().Fill((byte)' ');
+        "{}"u8.CopyTo(json);
+        using var stream = new MemoryStream();
+        using (var brotli = new BrotliStream(stream, CompressionLevel.Fastest, leaveOpen: true))
+            brotli.Write(json);
+        byte[] file = [.. "SLN1"u8, .. new byte[8], .. stream.ToArray(), .. new byte[4]];
+        BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(4), (int)stream.Length);
+        BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(8), size);
+        UpdateChecksum(file);
+        if (size == 8 * 1024 * 1024) Assert.Equal(size, RunBundle.Split(file).History.Length);
+        else Assert.Throws<InvalidDataException>(() => RunBundle.Split(file));
+    }
+
     [Fact]
     public void InvalidVersionTruncationChecksumAndOutOfBoundsHistoryFailBeforeParsing()
     {
@@ -106,17 +160,16 @@ public sealed class RunBundleTests
         Assert.Throws<InvalidDataException>(() => RunBundle.Split(file[..8]));
         file[^1] ^= 1;
         Assert.Throws<InvalidDataException>(() => RunBundle.Split(file));
-        void UpdateChecksum() => BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(^4), Crc32.HashToUInt32(file.AsSpan(..^4)));
         file[3]++;
-        UpdateChecksum();
+        UpdateChecksum(file);
         Assert.Throws<NotSupportedException>(() => RunBundle.Split(file));
         file[0]++;
-        UpdateChecksum();
+        UpdateChecksum(file);
         Assert.Throws<InvalidDataException>(() => RunBundle.Split(file));
         file[0]--;
         file[3]--;
         BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(4), int.MaxValue);
-        UpdateChecksum();
+        UpdateChecksum(file);
         Assert.Throws<InvalidDataException>(() => RunBundle.Split(file));
     }
 }

@@ -31,7 +31,9 @@ One background writer stores compressed entries in account-local `ModStorage`, o
 
 ### Shared runs
 
-[Export](../src/Seedline/RunBundle.cs) one personal Seedline history with only its referenced, readable checkpoints. Omit earlier-room groups and parent history locators from both history and saves. A `.seedline` file contains `SLN1`, a little-endian 32-bit byte length, the UTF-8 history (up to 8 MiB), an optional [floor pack](#local-floor-archive) and a little-endian CRC32 of the preceding bytes.
+[Export](../src/Seedline/RunBundle.cs) one personal Seedline history with only its referenced, readable checkpoints. Omit earlier-room groups and parent history locators from both history and saves. Pack checkpoints by floor, entry before victory, so adjacent saves compress together.
+
+A `.seedline` file contains `SLN1`, the compressed and expanded history lengths in bytes, the Brotli-compressed UTF-8 history (up to 8 MiB expanded), an optional [floor pack](#local-floor-archive) and a CRC32 of all preceding bytes. Lengths and checksum are little-endian 32-bit values. Browsing expands only the history.
 
 On import, check the envelope, single-player history, pack owner and exact set of checkpoint IDs. Keep a read-only copy in account-local `ModStorage` under `imports/`, named by start time and the first 128 bits of the file’s SHA-256. Recheck identity on read. Imports require the current history schema on every read and do not migrate. Only [Run History](../src/Seedline/RunSharing.cs) and [Seedline’s readers](../src/Seedline/HistoryLibrary.cs) see imports. Never register them with the game’s save manager.
 
