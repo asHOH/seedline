@@ -267,6 +267,29 @@ public static partial class Probe
         Check(bar.Source == HistorySource.Imported && saves.GetAllRunHistoryNames().SequenceEqual(files) &&
             saves.Progress.GetTotalNumberOfRuns() == count, "the shared run opens without changing personal histories or statistics");
         await Screenshot("sharing-imported");
+        static bool Imported(Control control) => control.FindChild("ImportedBadge", true, false) != null &&
+            control.AccessibilityName.Contains(NoticeText.Comparison("Imported"), StringComparison.Ordinal);
+        if (withPacks)
+        {
+            var run = HistoryLibrary.Current.LoadInspectable(source)!;
+            var victories = ComparisonState.FloorEntries(run.Records!, ReplayPoint.Victory);
+            var floor = victories.FirstOrDefault(e => e.Floor > SavedRun.FloorCount(run.History) / 2 &&
+                !ReplayVisit.IsFinalBoss(run.History, e.Floor) && FloorReference.Find(run.Records, e.Floor) != null).Floor;
+            if (floor == 0) floor = 1;
+            var room = Descendants(history.GetNode<NMapPointHistory>("%MapPointHistory"))
+                .OfType<NMapPointHistoryEntry>().Single(r => r.FloorNum == floor);
+            Click(room.GetGlobalRect().GetCenter(), MouseButton.Right);
+            await Delay(.55);
+            var popup = ReplayChooser();
+            var single = popup.GetNode<PanelContainer>("ReplaySource0");
+            Check(Imported(single) && single.FindChild("AscensionBadge", true, false) != null &&
+                Descendants(single).OfType<Label>().First().Text == RunFormat.FormatDate(run.History),
+                "an imported room shows its date and badges without an inline origin label or separator");
+            Move(new(20, 20));
+            await Screenshot("sharing-room-entry");
+            popup.NoButton.ForceClick();
+            await Delay(.5);
+        }
         async Task<(Control Screen, RunPicker Left, RunPicker Right)> Inspect()
         {
             history.GetNode<NConfirmButton>("CompareSeedlineRuns").ForceClick();
@@ -277,13 +300,23 @@ public static partial class Probe
         var (screen, left, right) = await Inspect();
         Drop(Path.Combine(root, "missing.seedline"));
         Check(NModalContainer.Instance?.OpenModal == null, "comparison blocks drops on the underlying history");
-        static bool Imported(RunPicker picker) => picker.FindChild("ImportedBadge", true, false) != null &&
-            picker.AccessibilityName.Contains(NoticeText.Comparison("Imported"), StringComparison.Ordinal);
         var alternative = runs.First(r => r != originalRun && RunComparisonData.Problems(r.Setup, originalRun.Setup).Length == 0);
         static bool Shows(RunPicker picker, SavedRun run) =>
             picker.AccessibilityName == RunFormat.AccessibleName(RunFormat.FormatDate(run.History), run);
         Check(Imported(left) && Shows(right, alternative), "an import prefers another playthrough over its personal original");
         await Screenshot("sharing-comparison");
+        Click(((Control)screen.FindChild("SharedMap_0_0", true, false)!).GetGlobalRect().GetCenter(), MouseButton.Right);
+        await Delay(.55);
+        var paired = ReplayChooser();
+        var importedSide = paired.GetNode<Button>("ReplaySource0");
+        var personalSide = paired.GetNode<Button>("ReplaySource1");
+        Check(Imported(importedSide) && personalSide.FindChild("ImportedBadge", true, false) == null &&
+            !personalSide.AccessibilityName.Contains(NoticeText.Comparison("Imported"), StringComparison.Ordinal) &&
+            importedSide.GetChildren().OfType<Label>().Single().Text == left.Text,
+            "only the imported source in a mixed replay pair has the import badge and accessible name");
+        await Screenshot("sharing-room-pair");
+        paired.NoButton.ForceClick();
+        await Delay(.5);
         Click(((Button)screen.FindChild("SwapRuns", true, false)!).GetGlobalRect().GetCenter());
         await WaitForComparison(screen);
         Check(!Imported(left) && Imported(right), "the import badge follows a swap");

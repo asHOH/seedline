@@ -41,17 +41,19 @@ internal static class RunSummary
 
     internal static void AddSourceBadge(HBoxContainer row, SavedRun run)
     {
-        if (run.HistoryId.Source == HistorySource.Imported)
-        {
-            var badge = Icon(ImportIcon, Comparison("Imported"));
-            badge.Name = "ImportedBadge";
-            badge.MouseFilter = Control.MouseFilterEnum.Ignore;
-            row.AddChild(badge);
-        }
+        if (run.HistoryId.Source == HistorySource.Imported) row.AddChild(ImportedBadge());
         else if (run.HistoryId.Profile != 0) row.AddChild(ProfileBadge(run.HistoryId.Profile));
     }
 
     private static readonly Texture2D ImportIcon = SvgIcon("<path d='M16 4v15m-6-6 6 6 6-6M5 19v8h22v-8'/>", Neutral);
+
+    internal static TextureRect ImportedBadge()
+    {
+        var badge = Icon(ImportIcon, Comparison("Imported"));
+        badge.Name = "ImportedBadge";
+        badge.MouseFilter = Control.MouseFilterEnum.Ignore;
+        return badge;
+    }
 
     internal static TextureRect AscensionBadge(string level)
     {

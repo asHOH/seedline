@@ -14,7 +14,7 @@ using static Seedline.RunFormat;
 
 namespace Seedline;
 
-internal sealed record ReplaySource(string Caption, int? Ascension = null, string? Duration = null)
+internal sealed record ReplaySource(string Caption, int? Ascension = null, string? Duration = null, bool Imported = false)
 {
     internal static ReplaySource[] Labels(SavedRun left, SavedRun right)
     {
@@ -26,7 +26,9 @@ internal sealed record ReplaySource(string Caption, int? Ascension = null, strin
         ReplaySource[] With(string x, string y) => [new($"{first}\n{x}"), new($"{second}\n{y}")];
         static string Source(SavedRun run) => SourceLabel(run) ?? ProfileName(SaveManager.Instance.CurrentProfileId);
 
-        if (left.HistoryId.Source != right.HistoryId.Source) return With(Source(left), Source(right));
+        static ReplaySource Origin(SavedRun run, string date) => run.HistoryId.Source == HistorySource.Imported
+            ? new(date, Imported: true) : new($"{date}\n{Source(run)}");
+        if (left.HistoryId.Source != right.HistoryId.Source) return [Origin(left, first), Origin(right, second)];
         if (a.Ascension != b.Ascension) return [new(first, a.Ascension), new(second, b.Ascension)];
         if (Result(a) != Result(b)) return With(Result(a), Result(b));
         if (a.GameMode != b.GameMode) return With(Comparison(a.GameMode.ToString()), Comparison(b.GameMode.ToString()));
@@ -65,12 +67,7 @@ internal sealed record ReplayVisit(int Floor, MapPointHistoryEntry Point, Replay
             : !entry && !victory
             ? Comparison("No checkpoint was recorded for this visit.")
             : !HistoryReplay.CanReplay(run.History) ? Comparison("This run is incompatible with the current game.") : null;
-        if (side == null)
-        {
-            var date = FormatDate(run.History);
-            if (run.HistoryId.Source == HistorySource.Imported) date += $" · {Comparison("Imported")}";
-            side = new(date, run.History.Ascension);
-        }
+        side ??= new(FormatDate(run.History), run.History.Ascension, Imported: run.HistoryId.Source == HistorySource.Imported);
         return new(floor, point, side, accent ?? Neutral, entry, victory, problem,
             (choice, start) => HistoryReplay.StartFloor(run, floor, choice, start));
     }

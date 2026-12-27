@@ -60,6 +60,13 @@ internal static class ReplayProfilePicker
     {
         Control? detail = source.Ascension is { } level ? AscensionBadge(level.ToString())
             : source.Duration is { } time ? Metric("timer_icon", time, "Duration", color) : null;
+        if (source.Imported)
+        {
+            var icons = Row(SourceGap);
+            if (detail != null) icons.AddChild(detail);
+            icons.AddChild(ImportedBadge());
+            detail = icons;
+        }
         if (detail != null) IgnoreMouse(detail);
         return (Text(source.Caption, 20, color), detail);
     }
@@ -77,12 +84,12 @@ internal static class ReplayProfilePicker
         return true;
     }
 
-    private static string SourceName(ReplaySource source, string caption) => source switch
+    private static string SourceName(ReplaySource source, string caption)
     {
-        { Ascension: { } level } => $"{caption} · {Comparison("Ascension")} {level}",
-        { Duration: { } time } => $"{caption} · {Comparison("Duration")} {time}",
-        _ => caption
-    };
+        if (source.Ascension is { } level) caption += $" · {Comparison("Ascension")} {level}";
+        if (source.Duration is { } time) caption += $" · {Comparison("Duration")} {time}";
+        return source.Imported ? $"{caption} · {Comparison("Imported")}" : caption;
+    }
 
     private static PanelContainer SingleSource(ReplayVisit visit)
     {
