@@ -7,11 +7,13 @@ using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Modding;
+using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.HoverTips;
 using MegaCrit.Sts2.Core.Nodes.Screens;
 using MegaCrit.Sts2.Core.Nodes.Screens.PauseMenu;
 using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
 using MegaCrit.Sts2.Core.Nodes.Screens.ScreenContext;
+using MegaCrit.Sts2.Core.RichTextTags;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 using static Seedline.ComparisonUi;
@@ -87,6 +89,17 @@ internal sealed partial class RunComparisonScreen
         private readonly NPauseMenuButton export = TransferButton("ExportRun", "Export run", 214, 164);
         private readonly ComparisonButton folder = new() { Name = "ExportTo", Visible = false, AccessibilityName = Comparison("Export to another folder") };
         private readonly NPauseMenuButton import = TransferButton("ImportRun", "Import file", 180, 118);
+        private readonly RichTextLabel pickerDots = new()
+        {
+            Name = "PickerDots",
+            Visible = false,
+            MouseFilter = MouseFilterEnum.Ignore,
+            CustomMinimumSize = new(72, 0),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            ScrollActive = false,
+            BbcodeEnabled = true
+        };
         private readonly Label status = Text("", 20, Neutral);
         private string? importWarning;
         private Tween? fade;
@@ -138,6 +151,14 @@ internal sealed partial class RunComparisonScreen
             actions.MouseFilter = details.MouseFilter = MouseFilterEnum.Ignore;
             AddChild(actions);
             AddChild(details);
+            // Keep the game's animated dots on one line regardless of the locale's punctuation spacing.
+            pickerDots.AddThemeFontOverride("normal_font", GD.Load<Font>("res://themes/kreon_bold_glyph_space_one.tres"));
+            pickerDots.AddThemeFontSizeOverride("normal_font_size", 36);
+            pickerDots.AddThemeConstantOverride("outline_size", 6);
+            pickerDots.AddThemeStyleboxOverride("normal", new StyleBoxEmpty { ContentMarginBottom = 16 });
+            pickerDots.InstallEffect(new RichTextThinkyDots());
+            pickerDots.Text = "[thinky_dots]. . .[/thinky_dots]";
+            actions.AddChild(pickerDots);
             actions.AddChild(export);
             actions.AddChild(import);
             details.AddChild(status);
@@ -154,9 +175,7 @@ internal sealed partial class RunComparisonScreen
             shared.Toggled += box => Switch(box.IsTicked ? HistorySource.Imported : HistorySource.Personal);
             export.Released += _ =>
             {
-                if (selection == null) return;
-                if (destination == null) ChooseFile(selection);
-                else TaskHelper.RunSafely(Export(selection, destination, remember: false));
+                if (selection != null) TaskHelper.RunSafely(Transfer(selection, destination));
             };
             import.Focused += _ =>
             {
@@ -169,7 +188,7 @@ internal sealed partial class RunComparisonScreen
             import.Released += _ =>
             {
                 NHoverTipSet.Remove(import);
-                ChooseFile();
+                TaskHelper.RunSafely(Transfer());
             };
         }
 
@@ -219,7 +238,7 @@ internal sealed partial class RunComparisonScreen
             folder.Pressed += () =>
             {
                 NHoverTipSet.Remove(folder);
-                if (selection != null) ChooseFile(selection);
+                if (selection != null) TaskHelper.RunSafely(Transfer(selection));
             };
         }
 
@@ -274,7 +293,8 @@ internal sealed partial class RunComparisonScreen
                 { HistoryOnly: false } => Comparison("Newer checkpoint format. Room replay unavailable."),
                 null => null
             };
-            if (import.IsEnabled) ShowStatus(importWarning ?? "");
+            // Only an export in progress owns the status across selection changes.
+            if (import.IsEnabled || pickerDots.Visible) ShowStatus(importWarning ?? "");
         }
 
         private void SetTransfersEnabled(bool enabled)
@@ -320,42 +340,83 @@ internal sealed partial class RunComparisonScreen
 
         internal void Drop(string path)
         {
-            if (import.IsEnabled && !HasNode("RunFile")) Import(path);
+            if (import.IsEnabled) Import(path);
         }
 
         private static string FileName(RunHistory history) => RunBundle.ExportName(history.Players[0].Character.Entry,
             history.Ascension, history.Seed, DateTimeOffset.FromUnixTimeSeconds(history.StartTime).LocalDateTime);
 
-        private void ChooseFile(SavedRun? run = null, bool retry = false)
+        private async Task Transfer(SavedRun? run = null, string? directory = null)
         {
-            var title = run == null ? "Import file" : retry ? "Choose another default export folder" : "Choose default export folder";
-            var dialog = new FileDialog
+            if (!import.IsEnabled) return;
+            var focus = GetViewport().GuiGetFocusOwner();
+            SetTransfersEnabled(false);
+            string? path;
+            try
             {
-                Name = "RunFile",
-                UseNativeDialog = true,
-                FileMode = run == null ? FileDialog.FileModeEnum.OpenFile : FileDialog.FileModeEnum.OpenDir,
-                Title = Comparison(title),
-                Access = FileDialog.AccessEnum.Filesystem
-            };
-            AddChild(dialog);
-            var start = run != null && Directory.Exists(destination) ? destination : OS.GetSystemDir(OS.SystemDir.Downloads);
-            if (Directory.Exists(start)) dialog.CurrentDir = start;
-            dialog.Canceled += dialog.QueueFree;
-            if (run == null)
-            {
-                dialog.Filters = ["*.seedline"];
-                dialog.FileSelected += path =>
-                {
-                    dialog.QueueFree();
-                    Import(path);
-                };
+                path = directory ?? await ChooseFile(run);
+                if (path != null && run != null) await Export(run, path, remember: directory == null);
             }
-            else dialog.DirSelected += path =>
+            finally
             {
-                dialog.QueueFree();
-                TaskHelper.RunSafely(Export(run, path, remember: true));
-            };
-            dialog.PopupCentered(new(700, 500));
+                if (IsInstanceValid(this))
+                {
+                    SetTransfersEnabled(true);
+                    if (IsInstanceValid(focus) && focus.IsVisibleInTree() && IsAncestorOf(focus) &&
+                        GetViewport().GuiGetFocusOwner() == null && ActiveHistory() == Screen)
+                        focus.TryGrabFocus();
+                }
+            }
+            // Import switches libraries and places feedback after the controls regain focus.
+            if (run == null && path != null) Import(path);
+        }
+
+        private async Task<string?> ChooseFile(SavedRun? run, bool retry = false)
+        {
+            pickerDots.Show();
+            FileDialog? dialog = null;
+            try
+            {
+                // Draw feedback before directory access or native dialog setup can block.
+                await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                if (!IsInstanceValid(this) || !IsInsideTree() || ActiveHistory() != Screen ||
+                    run != null && selection?.HistoryId != run.HistoryId)
+                    return null;
+
+                var title = run == null ? "Import file" : retry ? "Choose another default export folder" : "Choose default export folder";
+                dialog = new FileDialog
+                {
+                    Name = "RunFile",
+                    UseNativeDialog = true,
+                    FileMode = run == null ? FileDialog.FileModeEnum.OpenFile : FileDialog.FileModeEnum.OpenDir,
+                    Title = Comparison(title),
+                    Access = FileDialog.AccessEnum.Filesystem
+                };
+                AddChild(dialog);
+                var start = run != null && Directory.Exists(destination) ? destination : OS.GetSystemDir(OS.SystemDir.Downloads);
+                if (Directory.Exists(start)) dialog.CurrentDir = start;
+                var choice = new TaskCompletionSource<string?>();
+                dialog.Canceled += () => choice.TrySetResult(null);
+                if (run == null)
+                {
+                    dialog.Filters = ["*.seedline"];
+                    dialog.FileSelected += path => choice.TrySetResult(path);
+                }
+                else dialog.DirSelected += path => choice.TrySetResult(path);
+                dialog.PopupCentered(new(700, 500));
+                return await choice.Task;
+            }
+            catch (Exception error)
+            {
+                Log.Warn($"Seedline: could not open file picker: {error}");
+                if (IsInstanceValid(this)) ShowStatus(Comparison("Could not open the file picker."));
+                return null;
+            }
+            finally
+            {
+                if (IsInstanceValid(dialog)) dialog.QueueFree();
+                if (IsInstanceValid(this)) pickerDots.Hide();
+            }
         }
 
         private void ShowStatus(string message, bool temporary = false)
@@ -416,7 +477,6 @@ internal sealed partial class RunComparisonScreen
 
         private async Task Export(SavedRun run, string directory, bool remember)
         {
-            SetTransfersEnabled(false);
             ShowStatus(Comparison("Exporting…"));
             (string Path, int Included, int Total) result;
             try
@@ -435,13 +495,10 @@ internal sealed partial class RunComparisonScreen
                 ShowStatus(Comparison(error is UnauthorizedAccessException or DirectoryNotFoundException
                     ? "Can't write to this folder. Choose another folder."
                     : "Could not export this run."));
-                if (!remember && error is (IOException or UnauthorizedAccessException) && ActiveHistory() == Screen)
-                    ChooseFile(run, retry: true);
+                if (!remember && error is (IOException or UnauthorizedAccessException) && ActiveHistory() == Screen &&
+                    await ChooseFile(run, retry: true) is { } replacement)
+                    await Export(run, replacement, remember: true);
                 return;
-            }
-            finally
-            {
-                if (IsInstanceValid(this)) SetTransfersEnabled(true);
             }
 
             var remembered = !remember || ModStorage.For(ModEntry.Id).WriteText(FolderPreference, directory);
