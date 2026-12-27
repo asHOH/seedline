@@ -76,8 +76,10 @@ public static partial class Probe
         await SelectFile(folder, chooseFolder, null);
         Check(path == first && Destination() == firstFolder, "canceling a change keeps the original folder");
         await SelectFile(folder, chooseFolder, first);
-        Check(path == first && Destination() == firstFolder && status.Text == NoticeText.Comparison("Could not export this run."),
-            "a failed export leaves the previous default intact");
+        Check(path == first && Destination() == firstFolder &&
+            status.Text == NoticeText.Comparison("Can't write to this folder. Choose another folder."),
+            "an unusable folder prompts for another choice and leaves the previous default intact");
+        await Screenshot("sharing-unwritable");
         File.WriteAllBytes(first, [42]);
         game.MainMenu.SubmenuStack.Pop();
         await Delay(.5);

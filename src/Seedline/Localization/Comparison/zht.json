@@ -15,6 +15,7 @@
   "Run exported": "對局已匯出",
   "Checkpoints: {0}": "存檔點：{0}",
   "Could not export this run.": "無法匯出此對局。",
+  "Can't write to this folder. Choose another folder.": "無法寫入此資料夾。請選擇其他資料夾。",
   "Run exported, but the folder could not be remembered.": "對局已匯出，但無法記住資料夾。",
   "Replay from floor {0}": "從第 {0} 層復盤",
   "Tmp": "臨",

@@ -317,7 +317,9 @@ internal sealed partial class RunComparisonScreen
             {
                 Log.Warn($"Seedline: run export failed: {error}");
                 if (!IsInstanceValid(this) || !IsInsideTree()) return;
-                status.Text = Comparison("Could not export this run.");
+                status.Text = Comparison(error is UnauthorizedAccessException or DirectoryNotFoundException
+                    ? "Can't write to this folder. Choose another folder."
+                    : "Could not export this run.");
                 if (!remember && error is (IOException or UnauthorizedAccessException) && ActiveHistory() == Screen)
                     ChooseFile(run, retry: true);
                 return;
