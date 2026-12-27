@@ -239,10 +239,11 @@ public static partial class Checks
             "a future pack keeps native history and comparison available without entry or victory references");
 
         // No checkpoint references remain, so a missing pack cannot cause the rejection.
-        var nested = RunHistoryLabels.SerializePersonalHistory(withoutPack);
-        Assert(JsonNode.Parse(nested)![RunHistoryLabels.ComparisonName]!.GetValue<string>().StartsWith("br1:", StringComparison.Ordinal),
+        var nested = PackedComparison.Pack(records);
+        Assert(nested?.StartsWith("br1:", StringComparison.Ordinal) == true,
             "the import sample contains a compressed personal comparison");
-        Reject<InvalidDataException>(RunBundle.Create(nested, null).File);
+        current[RunHistoryLabels.ComparisonName] = nested;
+        Reject<InvalidDataException>(RunBundle.Create(current.ToJsonString(), null).File);
     }
 
     private static async Task CheckFloorReplay(string root)

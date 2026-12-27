@@ -12,10 +12,11 @@ internal static class PackedComparison
 {
     private const int MaxBytes = 8 * 1024 * 1024;
 
-    internal static string? Pack(ReadOnlySpan<byte> json)
+    internal static string? Pack(JsonObject records)
     {
+        var json = JsonSerializer.SerializeToUtf8Bytes(records);
         // The game's feedback archive redacts Steam IDs by scanning the raw save text.
-        if (json.Length > MaxBytes || json.IndexOf("76561"u8) >= 0 &&
+        if (json.Length > MaxBytes || json.AsSpan().IndexOf("76561"u8) >= 0 &&
             Regex.IsMatch(Encoding.Latin1.GetString(json), @"\b76561\d{12}\b")) return null;
         using var stream = new MemoryStream();
         using (var brotli = new BrotliStream(stream, CompressionLevel.Optimal, leaveOpen: true))

@@ -253,7 +253,12 @@ public static partial class Checks
             Assert(RunHistoryLabels.IsSeedline(fallback) && fallback.Seed == history.Seed && RunHistoryLabels.ComparisonRecords(fallback) == null,
                 "an unreadable optional comparison does not prevent loading the marked history");
         }
-        var future = WithComparison("""{"schema_version":2,"extra":true,"inventories":{"states":[],"rows":[[1,"entry",[0,0],[0,0]]]}}""");
+        var futureRecords = comparison.DeepClone().AsObject();
+        futureRecords["schema_version"] = 2;
+        futureRecords["extra"] = true;
+        futureRecords["inventories"] = JsonNode.Parse("""{"states":[],"rows":[[1,"entry",[0,0],[0,0]]]}""");
+        Assert(PackedComparison.Pack(futureRecords) != null, "the future-schema sample would otherwise compress");
+        var future = WithComparison(futureRecords.ToJsonString());
         foreach (var fallback in new[] { ordinary, future })
         {
             var run = new SavedRun(fallback);
@@ -262,7 +267,7 @@ public static partial class Checks
                 "missing and unsupported records leave the native final inventory available");
         }
         Assert((bool?)JsonNode.Parse(JsonSerializationUtility.ToJson(future))![RunHistoryLabels.ComparisonName]!["extra"] == true &&
-            JsonNode.DeepEquals(SaveComparison(future), RunHistoryLabels.ComparisonRecords(future)),
+            JsonNode.DeepEquals(SaveComparison(future), futureRecords),
             "unknown comparison schemas round-trip without being displayed");
         manager.SaveHistory(ordinary);
         Assert(store.ReadFile(path) == JsonSerializationUtility.ToJson(ordinary),

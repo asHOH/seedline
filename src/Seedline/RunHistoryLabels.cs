@@ -4,7 +4,6 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Godot;
 using HarmonyLib;
@@ -61,35 +60,15 @@ internal static class RunHistoryLabels
         return Encoding.UTF8.GetString(stream.ToArray());
     }
 
-    private static readonly Lazy<JsonTypeInfo<RunHistory>> personalHistory = new(() =>
+    private static string SerializePersonalHistory(RunHistory history)
     {
-        // Match the compact writer without changing the shared contract used for exports.
-        var options = new JsonSerializerOptions(JsonSerializationUtility.Options) { WriteIndented = false, Encoder = null };
-        var info = (JsonTypeInfo<RunHistory>)options.TypeInfoResolver!.GetTypeInfo(typeof(RunHistory), options)!;
-        info.Properties.Single(p => p.Name == ComparisonName).CustomConverter = new PersonalComparison();
-        return info;
-    });
-
-    private sealed class PersonalComparison : JsonConverter<JsonNode>
-    {
-        public override JsonNode Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) =>
-            throw new NotSupportedException();
-
-        public override void Write(Utf8JsonWriter writer, JsonNode value, JsonSerializerOptions options)
-        {
-            if (value is not JsonObject records || !RunComparisonData.KnownSchema(records))
-            {
-                value.WriteTo(writer, options);
-                return;
-            }
-            var json = JsonSerializer.SerializeToUtf8Bytes(records);
-            if (PackedComparison.Pack(json) is { } packed) writer.WriteStringValue(packed);
-            else writer.WriteRawValue(json);
-        }
+        if (!IsSeedline(history) || ComparisonRecords(history) is not { } records ||
+            !RunComparisonData.KnownSchema(records) || PackedComparison.Pack(records) is not { } packed)
+            return SerializeHistory(history);
+        var root = JsonSerializer.SerializeToNode(history, JsonSerializationUtility.GetTypeInfo<RunHistory>())!;
+        root[ComparisonName] = packed;
+        return root.ToJsonString();
     }
-
-    internal static string SerializePersonalHistory(RunHistory history) =>
-        IsSeedline(history) ? JsonSerializer.Serialize(history, personalHistory.Value) : JsonSerializationUtility.ToJson(history);
 
     [HarmonyPatch(typeof(RunHistorySaveManager), nameof(RunHistorySaveManager.SaveHistory))]
     private static class Compact
