@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Godot;
+using MegaCrit.Sts2.Core.ControllerInput;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Nodes;
@@ -43,19 +44,13 @@ public static partial class Probe
         var status = bar.GetNode<Label>("Details/TransferStatus");
         var path = "";
         var storage = ModStorage.For(ModEntry.Id);
-        string? Destination() => storage.ReadText("export-folder.txt");
+        string? Destination() => storage.ReadText("export-folder.txt") is { } dir ? Path.GetFullPath(dir) : null;
         bar.Reveal = file =>
         {
             path = file;
             return Error.Ok;
         };
         void Drop(string file) => game.GetWindow().EmitSignal(Window.SignalName.FilesDropped, new[] { file });
-        // Exercise the buttons and selection callbacks without opening a system dialog on the private desktop.
-        static void UseEmbeddedDialog(Node child)
-        {
-            if (child is FileDialog dialog) dialog.UseNativeDialog = false;
-        }
-        bar.ChildEnteredTree += UseEmbeddedDialog;
         async Task SelectFile(Control button, FileDialog.FileModeEnum mode, string? file, string? pendingShot = null)
         {
             var dots = bar.GetNode<RichTextLabel>("Actions/PickerDots");
@@ -83,9 +78,35 @@ public static partial class Probe
             var directory = mode == FileDialog.FileModeEnum.OpenDir;
             Check(dots.IsVisibleInTree() && !bar.GetNode<NButton>("Actions/ImportRun").IsEnabled &&
                 dialog.FileMode == mode && (directory || dialog.Filters.SequenceEqual(["*.seedline"])), $"one pending run dialog for {mode}");
-            dialog.Hide();
-            if (file == null) dialog.EmitSignal(FileDialog.SignalName.Canceled);
-            else dialog.EmitSignal(directory ? FileDialog.SignalName.DirSelected : FileDialog.SignalName.FileSelected, file);
+            if (pendingShot == "sharing-opening-folder")
+            {
+                Click(history.GetNode<NRunHistoryArrowButton>("LeftArrow").GetGlobalRect().GetCenter());
+                Check(dialog.Visible && history.Get("_index").AsInt32() == 0, "the picker blocks history navigation");
+                Click((Vector2)dialog.Position + dialog.GetCancelButton().GetGlobalRect().GetCenter());
+            }
+            else if (file == null) PressKey(Key.Escape);
+            else if (directory && File.Exists(file))
+            {
+                // A chosen folder can become unwritable before the export starts.
+                dialog.Hide();
+                dialog.EmitSignal(FileDialog.SignalName.DirSelected, file);
+            }
+            else
+            {
+                dialog.CurrentDir = directory ? file : Path.GetDirectoryName(file)!;
+                await Delay(.15);
+                if (!directory)
+                {
+                    var row = (from list in Descendants(dialog.GetVBox()).OfType<ItemList>()
+                               from i in Enumerable.Range(0, list.ItemCount)
+                               where list.GetItemText(i) == Path.GetFileName(file)
+                               select list.GlobalPosition + list.GetItemRect(i).GetCenter()).Single();
+                    Click((Vector2)dialog.Position + row);
+                }
+                if (file == root || pendingShot != null)
+                    await Screenshot(directory ? "sharing-choose-folder" : "sharing-choose-file", .1);
+                Click((Vector2)dialog.Position + dialog.GetOkButton().GetGlobalRect().GetCenter());
+            }
             Move(new(20, 20));
             await Delay(.6);
             Check(!dots.Visible && !bar.HasNode("RunFile"), "choosing or canceling clears the picker");
@@ -117,11 +138,15 @@ public static partial class Probe
         await Pad(JoyButton.DpadRight);
         Check(import.HasFocus() && Tips().Any(), "Right from Export skips the hidden folder and shows the Import tip");
         await Pad(JoyButton.A);
-        var picker = bar.GetNode<FileDialog>("RunFile");
-        picker.Hide();
-        picker.EmitSignal(FileDialog.SignalName.Canceled);
+        Check(bar.GetNode<FileDialog>("RunFile").Visible && !import.IsEnabled, "controller opens the picker");
+        await Pad(JoyButton.B);
         await WaitForDraw("focus after cancel", () => import.HasFocus());
         Check(import.IsEnabled, "canceling a controller import returns focus to Import");
+        await Pad(JoyButton.A);
+        Check(!import.IsEnabled, "controller reopens the picker");
+        foreach (var down in new[] { true, false })
+            Input.ParseInputEvent(new InputEventAction { Action = Controller.faceButtonEast, Pressed = down });
+        await WaitForDraw("Steam Input cancel", () => import.IsEnabled && import.HasFocus());
         NControllerManager.Instance!.ForceMouseMode();
         Click(export.GetGlobalRect().GetCenter());
         game.MainMenu.SubmenuStack.Pop();
@@ -170,7 +195,8 @@ public static partial class Probe
             "a previous success fade cannot hide a later failure");
         Click(folder.GetGlobalRect().GetCenter());
         history.GetNode<NRunHistoryArrowButton>("LeftArrow").ForceClick();
-        await WaitForDraw("switch before picker", () => import.IsEnabled);
+        await WaitForDraw("switch before picker", () => import.IsEnabled &&
+            history.GetNode<Control>("ScreenContents").Position.IsEqualApprox(Vector2.Zero));
         Check(!bar.HasNode("RunFile") && export.IsEnabled && status.Text == "",
             "switching runs before the picker opens abandons the request and clears the old run's error");
         File.WriteAllBytes(first, [42]);
@@ -425,7 +451,6 @@ public static partial class Probe
         await Delay(2);
         history = game.MainMenu.SubmenuStack.GetSubmenuType<NRunHistory>();
         bar = history.GetNode<RunComparisonScreen.HistoryBar>("RunLibrary");
-        bar.ChildEnteredTree += UseEmbeddedDialog;
         import = bar.GetNode<NButton>("Actions/ImportRun");
         Check(!history.GetNode<Control>("ScreenContents").Visible && !history.GetNode<Control>("ReplaySeedlineRun").Visible &&
             import.IsVisibleInTree() && !bar.GetNode<Control>("Actions/ExportRun").Visible &&
@@ -475,7 +500,6 @@ public static partial class Probe
         menu.ShowScreen(CapstoneSubmenuType.Compendium).GetNode<NButton>("%RunHistoryButton").ForceClick();
         await Delay(2);
         bar = menu.Stack.GetSubmenuType<NRunHistory>().GetNode<RunComparisonScreen.HistoryBar>("RunLibrary");
-        bar.ChildEnteredTree += UseEmbeddedDialog;
         Drop(path);
         await Delay(.6);
         Check(RunBundle.Names().Count() == 2, "a drop opens a new run from the in-run Compendium");

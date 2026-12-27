@@ -2,6 +2,7 @@ using System.Text.Json;
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.addons.mega_text;
+using MegaCrit.Sts2.Core.ControllerInput;
 using MegaCrit.Sts2.Core.Debug;
 using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.HoverTips;
@@ -387,8 +388,10 @@ internal sealed partial class RunComparisonScreen
                 dialog = new FileDialog
                 {
                     Name = "RunFile",
-                    UseNativeDialog = true,
+                    // On Windows the native picker can disappear behind the still-interactive game.
+                    UseNativeDialog = !OperatingSystem.IsWindows(),
                     FileMode = run == null ? FileDialog.FileModeEnum.OpenFile : FileDialog.FileModeEnum.OpenDir,
+                    DisplayMode = FileDialog.DisplayModeEnum.List,
                     Title = Comparison(title),
                     Access = FileDialog.AccessEnum.Filesystem
                 };
@@ -397,6 +400,13 @@ internal sealed partial class RunComparisonScreen
                 if (Directory.Exists(start)) dialog.CurrentDir = start;
                 var choice = new TaskCompletionSource<string?>();
                 dialog.Canceled += () => choice.TrySetResult(null);
+                // StS2 translates Back into ui_cancel outside the embedded picker.
+                if (!dialog.UseNativeDialog)
+                    dialog.WindowInput += input =>
+                    {
+                        if (input is InputEventKey { Keycode: Key.Escape, Pressed: true } || input.IsActionPressed(Controller.faceButtonEast))
+                            choice.TrySetResult(null);
+                    };
                 if (run == null)
                 {
                     dialog.Filters = ["*.seedline"];
