@@ -1,6 +1,6 @@
 {
-  "View shared runs": "查看外部对局",
-  "Shared runs": "外部对局",
+  "View shared runs": "查看已导入的对局",
+  "Shared runs": "已导入的对局",
   "Imported": "已导入",
   "Import file": "导入对局",
   "ImportRun": "导入",
