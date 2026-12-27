@@ -189,10 +189,6 @@ public static partial class Checks
         Assert(JsonNode.DeepEquals(JsonNode.Parse(RunHistoryLabels.SerializeHistory(reopened)), current),
             "reopening a shared run preserves its history and comparison records");
 
-        var nested = current.DeepClone();
-        nested[RunHistoryLabels.ComparisonName] = PackedComparison.Pack(current[RunHistoryLabels.ComparisonName]!.AsObject());
-        Reject<InvalidDataException>(RunBundle.Create(nested.ToJsonString(), null).File);
-
         var latest = SaveManager.Instance.GetLatestSchemaVersion<RunHistory>();
         var unsupported = current.DeepClone();
         unsupported["players"] = "unreadable on this version";
@@ -241,6 +237,12 @@ public static partial class Checks
         Assert(SavedRun.CanInspect(withoutPack) && HistoryReplay.CanReplay(withoutPack) &&
             JsonNode.DeepEquals(JsonNode.Parse(RunHistoryLabels.SerializeHistory(withoutPack)), current),
             "a future pack keeps native history and comparison available without entry or victory references");
+
+        // No checkpoint references remain, so a missing pack cannot cause the rejection.
+        var nested = RunHistoryLabels.SerializePersonalHistory(withoutPack);
+        Assert(JsonNode.Parse(nested)![RunHistoryLabels.ComparisonName]!.GetValue<string>().StartsWith("br1:", StringComparison.Ordinal),
+            "the import sample contains a compressed personal comparison");
+        Reject<InvalidDataException>(RunBundle.Create(nested, null).File);
     }
 
     private static async Task CheckFloorReplay(string root)

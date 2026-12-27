@@ -226,18 +226,25 @@ public static partial class Checks
         CheckHistorySources(history, loaded);
         Assert(RunHistoryLabels.IsSeedline(loaded) && loaded.Seed == history.Seed,
             "the existing history manager restores the marker and original seed");
-        Assert(JsonNode.DeepEquals(JsonNode.Parse(JsonSerializationUtility.ToJson(loaded))![RunHistoryLabels.ComparisonName], comparison),
-            "history serializer round-trips comparison records");
+        Assert(JsonNode.DeepEquals(JsonNode.Parse(JsonSerializationUtility.ToJson(loaded))![RunHistoryLabels.ComparisonName], comparison) &&
+            JsonNode.DeepEquals(JsonNode.Parse(RunHistoryLabels.SerializeHistory(history))![RunHistoryLabels.ComparisonName], comparison),
+            "ordinary serialization and export retain plain records after a personal save");
         using var document = JsonDocument.Parse(json);
         var original = document.RootElement.GetProperty(RunHistoryLabels.ComparisonName).GetRawText();
         RunHistory WithComparison(string record) => JsonSerializationUtility.FromJson<RunHistory>(json.Replace(original, record, StringComparison.Ordinal)).SaveData!;
         Assert(JsonNode.DeepEquals(RunHistoryLabels.ComparisonRecords(WithComparison(comparison.ToJsonString())), comparison),
             "plain comparison records from earlier releases remain readable");
+        JsonNode SaveComparison(RunHistory run)
+        {
+            manager.SaveHistory(run);
+            return JsonNode.Parse(store.ReadFile(path)!)![RunHistoryLabels.ComparisonName]!;
+        }
         var sensitive = comparison.DeepClone().AsObject();
         sensitive["extra"] = "76561aaa-bbbb-cccc-dddd-eeeeeeeeeeee";
-        Assert(PackedComparison.Pack(sensitive) != null, "an unrelated ID prefix does not disable packing");
+        Assert(SaveComparison(WithComparison(sensitive.ToJsonString())) is JsonValue, "an unrelated ID prefix does not disable packing");
         sensitive["extra"] = "76561198000000000.run";
-        Assert(PackedComparison.Pack(sensitive) == null, "raw feedback redaction can still find Steam IDs");
+        Assert(JsonNode.DeepEquals(SaveComparison(WithComparison(sensitive.ToJsonString())), sensitive),
+            "raw feedback redaction can still find Steam IDs in the original records");
         foreach (var invalid in new[] { "[]", """{"schema_version":1,"schema_version":1}""",
             JsonSerializer.Serialize(packed[..^4]), JsonSerializer.Serialize(packed + "AAAA"),
             "\"br1:8388609:AA\"", "\"br1:12:!\"", "\"br1:1:\\uD800\"" })
@@ -254,7 +261,8 @@ public static partial class Checks
                 run.Inventory.Final(null).Left.DeckCount == fallback.Players[0].Deck.Count(),
                 "missing and unsupported records leave the native final inventory available");
         }
-        Assert((bool?)JsonNode.Parse(JsonSerializationUtility.ToJson(future))![RunHistoryLabels.ComparisonName]!["extra"] == true,
+        Assert((bool?)JsonNode.Parse(JsonSerializationUtility.ToJson(future))![RunHistoryLabels.ComparisonName]!["extra"] == true &&
+            JsonNode.DeepEquals(SaveComparison(future), RunHistoryLabels.ComparisonRecords(future)),
             "unknown comparison schemas round-trip without being displayed");
         manager.SaveHistory(ordinary);
         Assert(store.ReadFile(path) == JsonSerializationUtility.ToJson(ordinary),
