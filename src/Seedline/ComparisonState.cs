@@ -109,6 +109,13 @@ internal sealed class ComparisonState
         return entries;
     }
 
+    internal static IEnumerable<(int Floor, Guid Id)> Checkpoints(JsonObject records) =>
+        Enum.GetValues<ReplayPoint>().SelectMany(point => FloorEntries(records, point));
+
+    // Keep similar saves together for compression. Stable sorting puts entry before victory.
+    internal static Guid[] PackOrder(JsonObject records) =>
+        Checkpoints(records).OrderBy(e => e.Floor).Select(e => e.Id).ToArray();
+
     internal JsonObject ToHistory(Guid runId, int reloads)
     {
         var result = ToJson();

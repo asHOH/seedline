@@ -72,7 +72,7 @@ internal static class RunHistoryLabels
         {
             if (!IsSeedline(history) || ComparisonRecords(history) is not { } records ||
                 !RunComparisonData.KnownSchema(records) || !Guid.TryParse((string?)records["run_id"], out var runId)) return;
-            var ids = Enum.GetValues<ReplayPoint>().SelectMany(p => ComparisonState.FloorEntries(records, p)).Select(e => e.Id).ToArray();
+            var ids = ComparisonState.PackOrder(records);
             if (ids.Length > 0) FloorArchive.Enqueue(runId, archive => archive.Pack(ids));
         }
     }

@@ -74,9 +74,6 @@ internal static class RunBundle
         records["history_revision"] is JsonValue value && value.TryGetValue<string>(out var ending) &&
         Guid.TryParse(ending, out var revision) && revision != Guid.Empty ? run : null;
 
-    private static IEnumerable<(int Floor, Guid Id)> References(JsonObject records) =>
-        Enum.GetValues<ReplayPoint>().SelectMany(p => ComparisonState.FloorEntries(records, p));
-
     private static void RemoveLocators(JsonObject records)
     {
         records.Remove("replay_prefix");
@@ -92,8 +89,7 @@ internal static class RunBundle
         if (root[RunHistoryLabels.ComparisonName] is JsonObject records)
         {
             RemoveLocators(records);
-            // Keep similar saves together in the Brotli stream. Stable sorting puts entry before victory.
-            var ids = References(records).OrderBy(e => e.Floor).Select(e => e.Id).ToArray();
+            var ids = ComparisonState.PackOrder(records);
             total = ids.Length;
             Dictionary<Guid, ReadOnlyMemory<byte>> entries = [];
             if (ids.Length != 0 && RunId(records) is { } run && archive != null)
@@ -235,7 +231,7 @@ internal static class RunBundle
         if (decode && !newerPack)
         {
             if (pack != null) entries = pack.Decode() ?? throw new InvalidDataException("Invalid floor pack data.");
-            var ids = References(records).Select(e => e.Id).ToArray();
+            var ids = ComparisonState.Checkpoints(records).Select(e => e.Id).ToArray();
             if (entries == null ? ids.Length != 0 : entries.Count != ids.Length || !entries.Keys.ToHashSet().SetEquals(ids))
                 throw new InvalidDataException("The floor pack does not match the run history.");
         }

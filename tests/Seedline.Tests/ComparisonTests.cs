@@ -124,6 +124,7 @@ public sealed class ComparisonTests
         state.ForkCheckpoints(first, 10, 3, ReplayPoint.Victory);
         var forkVictory = state.NewCheckpointId!.Value;
         state.CaptureCheckpoint(5);
+        Assert.Equal([forkVictory, state.NewCheckpointId!.Value], ComparisonState.PackOrder(state.Records));
         var second = Guid.NewGuid();
         state.ForkCheckpoints(second, 20, 5, ReplayPoint.Entry);
 

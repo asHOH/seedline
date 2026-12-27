@@ -31,7 +31,7 @@ One background writer stores compressed entries in account-local `ModStorage`, o
 
 ### Shared runs
 
-[Export](../src/Seedline/RunBundle.cs) one personal Seedline history with only its referenced, readable checkpoints. Omit earlier-room groups and parent history locators from both history and saves. Pack checkpoints by floor, entry before victory, so adjacent saves compress together.
+[Export](../src/Seedline/RunBundle.cs) one personal Seedline history with only its referenced, readable checkpoints. Omit earlier-room groups and parent history locators from both history and saves. Both local and shared packs order checkpoints by floor, entry before victory, so adjacent saves compress together.
 
 A `.seedline` file contains `SLN1`, the compressed and expanded history lengths in bytes, the Brotli-compressed UTF-8 history (up to 8 MiB expanded), an optional [floor pack](#local-floor-archive) and a CRC32 of all preceding bytes. Lengths and checksum are little-endian 32-bit values. Browsing expands only the history.
 
