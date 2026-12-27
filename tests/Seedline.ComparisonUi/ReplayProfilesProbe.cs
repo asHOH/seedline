@@ -13,6 +13,21 @@ public static partial class Probe
     private static NVerticalPopup ReplayChooser() =>
         ((Node)NModalContainer.Instance!.OpenModal!).GetNode<NVerticalPopup>("VerticalPopup");
 
+    private static void CheckReplayHp(SerializableRun checkpoint)
+    {
+        var player = checkpoint.Players[0];
+        var header = ReplayChooser().GetNode<Control>("ReplayRoom");
+        var icon = header.GetNode<Control>("RoomIcon");
+        var heart = Descendants(header).OfType<Control>().Single(c => c.Name == "Heart");
+        var metric = heart.GetParent<Control>();
+        var expected = $"{player.CurrentHp}/{player.MaxHp}";
+        CheckHeart(heart.GetChild<TextureProgressBar>(0), player.CurrentHp, player.MaxHp);
+        Check(heart.IsVisibleInTree() && icon.GetGlobalRect().End.X <= heart.GlobalPosition.X &&
+            header.GetGlobalRect().Encloses(metric.GetGlobalRect()) &&
+            string.Concat(Descendants(metric).OfType<Label>().Select(l => l.Text)) == expected,
+            $"the heart and totals beside the room icon match the selected checkpoint ({expected})");
+    }
+
     private static async Task WaitForReplay(int profile, bool disposable = false)
     {
         var deadline = System.Diagnostics.Stopwatch.StartNew();

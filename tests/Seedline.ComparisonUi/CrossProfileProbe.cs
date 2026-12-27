@@ -130,8 +130,12 @@ public static partial class Probe
         var description = choice.GetNode<RichTextLabel>("Description");
         Check(choice.YesButton.IsEnabled && choice.HasNode("ReplaySource0") && choice.HasNode("ReplaySource1"),
             "a shared room offers both sources in the same confirmation");
-        Check(description.Text.Contains("[img") && !description.GetParsedText().Contains("[img"),
-            "the room description renders the map icon inline");
+        var roomRow = choice.GetNode<HBoxContainer>("ReplayRoom");
+        var roomIcon = roomRow.GetNode<TextureRect>("RoomIcon");
+        Check(roomIcon.IsVisibleInTree() && roomIcon.Texture != null &&
+            roomRow.GetChild<Label>(0).GetGlobalRect().End.X <= roomIcon.GlobalPosition.X &&
+            roomRow.FindChild("Heart", true, false) == null,
+            "the room name and map icon stay inline without inventing HP for an absent local archive");
         var disposable = choice.GetNode<Button>("Disposable");
         var profile = choice.GetNode<Button>("Profile1");
         var leftSource = choice.GetNode<Button>("ReplaySource0");
@@ -188,7 +192,7 @@ public static partial class Probe
         Check(Caption(leftSource) == ComparisonUi.Gold && Caption(rightSource) == ComparisonUi.Blue &&
             Selected(rightSource) && Mark(rightSource).SelfModulate == Caption(rightSource) &&
             !Selected(leftSource), "the left source stays gold and the right stays blue when selected");
-        Check(!choice.YesButton.IsEnabled && !description.Text.Contains("[img"),
+        Check(!choice.YesButton.IsEnabled && description.GetParsedText().Length > 0 && roomRow.GetChildCount() == 0,
             "the other source cannot borrow a checkpoint or room icon from the first");
         await Screenshot("floor-replay-unavailable");
         Click(disposable.GetGlobalRect().GetCenter());

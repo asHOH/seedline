@@ -55,6 +55,18 @@ internal static class ComparisonUi
         return label;
     }
 
+    internal static Label PopupLabel(string text, RichTextLabel style)
+    {
+        var label = new Label { Text = text, MouseFilter = Control.MouseFilterEnum.Ignore };
+        label.AddThemeFontOverride("font", style.GetThemeFont("normal_font"));
+        label.AddThemeFontSizeOverride("font_size", style.GetThemeFontSize("normal_font_size"));
+        label.AddThemeColorOverride("font_color", style.GetThemeColor("default_color"));
+        label.AddThemeColorOverride("font_shadow_color", style.GetThemeColor("font_shadow_color"));
+        label.AddThemeConstantOverride("shadow_offset_x", style.GetThemeConstant("shadow_offset_x"));
+        label.AddThemeConstantOverride("shadow_offset_y", style.GetThemeConstant("shadow_offset_y"));
+        return label;
+    }
+
     internal static TextureRect Icon(Texture2D texture, string accessibleName, float size = 28) => new()
     {
         Texture = texture,

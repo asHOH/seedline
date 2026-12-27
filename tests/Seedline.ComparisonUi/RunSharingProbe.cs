@@ -273,9 +273,9 @@ public static partial class Probe
         {
             var run = HistoryLibrary.Current.LoadInspectable(source)!;
             var victories = ComparisonState.FloorEntries(run.Records!, ReplayPoint.Victory);
-            var floor = victories.FirstOrDefault(e => e.Floor > SavedRun.FloorCount(run.History) / 2 &&
+            var combatFloor = victories.FirstOrDefault(e => e.Floor > SavedRun.FloorCount(run.History) / 2 &&
                 !ReplayVisit.IsFinalBoss(run.History, e.Floor) && FloorReference.Find(run.Records, e.Floor) != null).Floor;
-            if (floor == 0) floor = 1;
+            var floor = combatFloor == 0 ? 1 : combatFloor;
             var room = Descendants(history.GetNode<NMapPointHistory>("%MapPointHistory"))
                 .OfType<NMapPointHistoryEntry>().Single(r => r.FloorNum == floor);
             Click(room.GetGlobalRect().GetCenter(), MouseButton.Right);
@@ -287,6 +287,18 @@ public static partial class Probe
                 "an imported room shows its date and badges without an inline origin label or separator");
             Move(new(20, 20));
             await Screenshot("sharing-room-entry");
+            var entry = FloorReplay.Resolve(run, floor).Save;
+            CheckReplayHp(entry);
+            if (combatFloor != 0)
+            {
+                Click(popup.GetNode<Button>("ReplayVictory").GetGlobalRect().GetCenter());
+                Move(new(20, 20));
+                await Screenshot("sharing-room-victory");
+                CheckReplayHp(FloorReplay.Resolve(run, floor, ReplayPoint.Victory).Save);
+                Click(popup.GetNode<Button>("ReplayEntry").GetGlobalRect().GetCenter());
+                await Delay(.25);
+                CheckReplayHp(entry);
+            }
             popup.NoButton.ForceClick();
             await Delay(.5);
         }

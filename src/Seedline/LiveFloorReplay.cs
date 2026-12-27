@@ -98,7 +98,7 @@ internal static class LiveFloorReplay
                         return;
                     }
                     var visit = new ReplayVisit(number, point, new(Comparison("Current"), run.AscensionLevel), Neutral,
-                        entry, victory, null,
+                        entry, victory, null, start => FloorReplay.Resolve(run, number, start),
                         (choice, start) => HistoryReplay.StartFloor(run, number, choice, start));
                     FloorReplayMenu.Choose(map, [visit], live: true, cancel: () => TaskHelper.RunSafely(ShowRooms(map, run)));
                 };

@@ -518,6 +518,27 @@ internal sealed partial class RunComparisonScreen
         return slot;
     }
 
+    internal static HBoxContainer RoomHp(int hp, int maxHp, bool showCurrent = true, bool showMax = true,
+        List<Control[]>? columns = null)
+    {
+        static Label Number(int? value)
+        {
+            var label = Text(value?.ToString() ?? "", 23, Muted);
+            label.HorizontalAlignment = HorizontalAlignment.Right;
+            return label;
+        }
+        var metric = Row(5);
+        // Exit labels omit unchanged values, but the heart needs both.
+        metric.AddChild(RoomHeart(hp, maxHp));
+        var digits = Row(0);
+        metric.AddChild(digits);
+        Control[] parts = [Number(showCurrent ? hp : null), Text(showCurrent && showMax ? "/" : "", 14, HpSeparatorGray),
+            Number(showMax ? maxHp : null)];
+        foreach (var part in parts) digits.AddChild(part);
+        columns?.Add(parts);
+        return metric;
+    }
+
     private static MarginContainer? RoomVitals(VBoxContainer body, PlayerMapPointHistoryEntry stats,
         PlayerMapPointHistoryEntry? previous, int ascension, MapPointHistoryEntry point, ILookup<bool, Control> checkpoints, HBoxContainer? potionChanges, JsonObject[] offers)
     {
@@ -548,11 +569,6 @@ internal sealed partial class RunComparisonScreen
             grid.AddChild(metric);
         }
         var hpRows = new List<Control[]>();
-        void HpParts(HBoxContainer row, params Control[] parts)
-        {
-            foreach (var part in parts) row.AddChild(part);
-            hpRows.Add(parts);
-        }
         void AlignHpColumns()
         {
             if (hpRows.Count < 2) return;
@@ -583,26 +599,11 @@ internal sealed partial class RunComparisonScreen
             if (stats.MaxHpLost != 0 || stats.MaxHpGained != 0) CenterOn(2, hasHpChanges ? 1 : 0);
         }
         grid.Ready += AlignHpColumns;
-        Label HpText(string text)
-        {
-            var label = Text(text, 23, Muted);
-            label.HorizontalAlignment = HorizontalAlignment.Right;
-            return label;
-        }
         void Totals(int? current, int? max, int coins, bool showGold = true)
         {
-            if (current.HasValue || max.HasValue)
-            {
-                var hpMetric = Row(5);
-                // Exit labels omit unchanged values, but the heart needs both.
-                hpMetric.AddChild(RoomHeart(current ?? stats.CurrentHp, max ?? stats.MaxHp));
-                var parts = Row(0);
-                hpMetric.AddChild(parts);
-                HpParts(parts, HpText(current?.ToString() ?? ""), Text(current.HasValue && max.HasValue ? "/" : "", 14, HpSeparatorGray),
-                    HpText(max?.ToString() ?? ""));
-                grid.AddChild(hpMetric);
-            }
-            else grid.AddChild(new Control());
+            grid.AddChild(current.HasValue || max.HasValue
+                ? RoomHp(current ?? stats.CurrentHp, max ?? stats.MaxHp, current.HasValue, max.HasValue, hpRows)
+                : new Control());
             AddTotal(showGold, "gold", coins.ToString(), "Gold", Gold);
         }
 
@@ -669,7 +670,10 @@ internal sealed partial class RunComparisonScreen
             Change(maxChanges, stats.MaxHpGained, "Max HP gained");
             var slash = Text(maxChanges.GetChildCount() == 0 ? "" : "/", 11, HpSeparatorGray);
             slash.HorizontalAlignment = HorizontalAlignment.Center;
-            HpParts(hpLine, hpChanges, slash, maxChanges);
+            hpLine.AddChild(hpChanges);
+            hpLine.AddChild(slash);
+            hpLine.AddChild(maxChanges);
+            hpRows.Add([hpChanges, slash, maxChanges]);
             Change(goldChanges, -stats.GoldSpent, "Spent");
             Change(goldChanges, -stats.GoldLost, "Lost");
             Change(goldChanges, -stats.GoldStolen, "Stolen");

@@ -50,8 +50,29 @@ internal sealed record ReplaySource(string Caption, int? Ascension = null, strin
 }
 
 internal sealed record ReplayVisit(int Floor, MapPointHistoryEntry Point, ReplaySource Side, Color Accent,
-    bool Entry, bool Victory, string? Problem, Func<ReplayProfiles.Choice?, ReplayPoint, Task> Start)
+    bool Entry, bool Victory, string? Problem, Func<ReplayPoint, SerializableRun> Resolve,
+    Func<ReplayProfiles.Choice?, ReplayPoint, Task> Start)
 {
+    // Room totals can include rewards taken after victory. Preview the checkpoint itself,
+    // caching only the numbers for this dialog. Launch always checks the archive again.
+    private readonly Dictionary<ReplayPoint, (int Current, int Max)?> health = [];
+
+    internal (int Current, int Max)? Hp(ReplayPoint start)
+    {
+        if (health.TryGetValue(start, out var hp)) return hp;
+        try
+        {
+            var player = Resolve(start).Players[0];
+            hp = (player.CurrentHp, player.MaxHp);
+        }
+        catch (Exception error)
+        {
+            // A synced history can outlive the local archive. Keep the existing launch error.
+            MegaCrit.Sts2.Core.Logging.Log.Warn($"Seedline: could not preview floor {Floor} HP: {error.Message}");
+        }
+        return health[start] = hp;
+    }
+
     internal string Title => Comparison("Replay from floor {0}", Floor);
     internal bool CanChoose => Problem == null && Entry && Victory;
     internal ReplayPoint Default => !Entry && Victory ? ReplayPoint.Victory : ReplayPoint.Entry;
@@ -69,6 +90,7 @@ internal sealed record ReplayVisit(int Floor, MapPointHistoryEntry Point, Replay
             : !HistoryReplay.CanReplay(run.History) ? Comparison("This run is incompatible with the current game.") : null;
         side ??= new(FormatDate(run.History), run.History.Ascension, Imported: run.HistoryId.Source == HistorySource.Imported);
         return new(floor, point, side, accent ?? Neutral, entry, victory, problem,
+            start => FloorReplay.Resolve(run, floor, start).Save,
             (choice, start) => HistoryReplay.StartFloor(run, floor, choice, start));
     }
 

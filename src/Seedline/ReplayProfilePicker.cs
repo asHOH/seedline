@@ -118,13 +118,7 @@ internal static class ReplayProfilePicker
         var available = profiles.Slots.Any(s => s.CanStart);
         var disposable = Compatibility.RewindBridge.AllowsDisposableReplay;
         var sharedVisit = visits?.Length == 2;
-        string Description(ReplayVisit entry)
-        {
-            if (entry.Problem != null) return entry.Problem;
-            var room = RoomSource.VisitName(entry.Point);
-            if (RoomSource.From(entry.Point, 0) is { } icon) room += $"\u00a0[img width={RoomSource.Size}]{icon.Path}[/img]";
-            return live ? room + "\n" + Comparison("Your original run is saved.") : room;
-        }
+        string Description(ReplayVisit entry) => entry.Problem ?? (live ? Comparison("Your original run is saved.") : "");
         panel.SetText(visit?.Title ?? Comparison("Replay profile"), visit != null ? Description(visit) : !available && !disposable
             ? Comparison("Finish a saved run first.")
             : once ? Comparison("Choose a destination for this replay only.")
@@ -151,6 +145,42 @@ internal static class ReplayProfilePicker
         var sources = new List<Godot.Button>();
         var checkpoints = new List<Godot.Button>();
         var rowWidth = panel.Size.X - 136;
+        HBoxContainer? room = null;
+        if (visit != null)
+        {
+            room = Row(10);
+            room.Name = "ReplayRoom";
+            room.Alignment = BoxContainer.AlignmentMode.Center;
+            room.Position = new(68, body.OffsetTop);
+            room.Size = new(rowWidth, 36);
+            if (live) body.OffsetTop += room.Size.Y;
+            panel.AddChild(room);
+            TaskHelper.RunSafely(ShowRoom(visit, start));
+        }
+        async Task ShowRoom(ReplayVisit entry, ReplayPoint point)
+        {
+            var header = room!;
+            ClearChildren(header);
+            if (entry.Problem != null) return;
+            var name = PopupLabel(RoomSource.VisitName(entry.Point), body);
+            name.VerticalAlignment = VerticalAlignment.Center;
+            header.AddChild(name);
+            if (RoomSource.From(entry.Point, 0) is { } icon) header.AddChild(icon.Icon("RoomIcon"));
+            // Packing replaces loose checkpoints. The player can switch rows or close the dialog while it finishes.
+            await FloorArchive.Pending;
+            if (!GodotObject.IsInstanceValid(name) || !name.IsInsideTree()) return;
+            if (entry.Hp(point) is { } hp)
+            {
+                var inset = new MarginContainer();
+                inset.AddThemeConstantOverride("margin_left", 6);
+                inset.AddChild(RunComparisonScreen.RoomHp(hp.Current, hp.Max));
+                header.AddChild(inset);
+            }
+            for (var size = 23; size > 16 && header.GetCombinedMinimumSize().X > rowWidth; size--)
+                name.AddThemeFontSizeOverride("font_size", size - 1);
+            IgnoreMouse(header);
+        }
+
         const int buttonWidth = 260;
         void Separate()
         {
@@ -202,6 +232,7 @@ internal static class ReplayProfilePicker
                     visit = option;
                     if (!option.CanChoose) start = option.Default;
                     panel.SetText(option.Title, Description(option));
+                    TaskHelper.RunSafely(ShowRoom(option, start));
                     Refresh();
                 };
             }
@@ -232,7 +263,7 @@ internal static class ReplayProfilePicker
                 label.Size = new(buttonWidth - 62, 52);
                 label.VerticalAlignment = VerticalAlignment.Center;
                 button.AddChild(label);
-                button.Pressed += () => { start = point; Refresh(); };
+                button.Pressed += () => { start = point; TaskHelper.RunSafely(ShowRoom(visit!, point)); Refresh(); };
                 checkpoints.Add(button);
                 navigation.Add(button);
             }

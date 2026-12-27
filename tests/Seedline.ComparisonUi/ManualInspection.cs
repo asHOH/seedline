@@ -204,12 +204,23 @@ public static partial class Probe
         if (side == 0) await Screenshot("inspection-pair");
         var room = (Control)screen.FindChild("SharedMap_0_7", true, false)
             ?? throw new InvalidDataException("The longest inspection pair must share floor 8.");
-        Click(room.GetGlobalRect().GetCenter(), MouseButton.Right);
-        await Delay(.55);
+        // Switch to the second run while a checkpoint write is pending.
+        var release = new TaskCompletionSource();
+        if (side == 1) FloorArchive.Enqueue(Guid.NewGuid(), _ => release.Task.Wait(TimeSpan.FromSeconds(10)));
+        try
+        {
+            Click(room.GetGlobalRect().GetCenter(), MouseButton.Right);
+            await Delay(.55);
+            if (side == 1) Check(ReplayChooser().FindChild("Heart", true, false) == null, "HP waits for the archive");
+            Click(ReplayChooser().GetNode<Button>($"ReplaySource{side}").GetGlobalRect().GetCenter());
+            await Delay(.15);
+        }
+        finally { release.SetResult(); }
         var chooser = ReplayChooser();
-        Click(chooser.GetNode<Button>($"ReplaySource{side}").GetGlobalRect().GetCenter());
+        await WaitForDraw("selected checkpoint HP", () => chooser.FindChild("Heart", true, false) != null);
         Move(new(20, 20));
         await Screenshot($"inspection-source-{side}");
+        CheckReplayHp(FloorReplay.Resolve(source, 8).Save);
         Check(chooser.YesButton.IsEnabled, $"source {side} enables replay");
         await ConfirmFloorReplay(SaveUtil.CharacterOrDeprecated(source.History.Players[0].Character), $"inspection-transition-{side}");
         Check(DisposableReplay.Active && RunManager.Instance.DebugOnlyGetState() is { TotalFloor: 8 } run &&
@@ -233,6 +244,10 @@ public static partial class Probe
         await Screenshot("inspection-replay-hover");
         Click(Room(7).GetGlobalRect().GetCenter());
         await Delay(.55);
+        CheckReplayHp(FloorReplay.Resolve(saved, 7));
+        Check(ReplayChooser().GetNode<RichTextLabel>("Description").GetParsedText().Contains(NoticeText.Comparison("Your original run is saved.")),
+            "the live checkpoint preview keeps the original-run notice");
+        await Screenshot("inspection-earlier-room");
         await ConfirmFloorReplay(saved.Players[0].Character, "inspection-earlier-transition");
         Check(DisposableReplay.Active && RunManager.Instance.DebugOnlyGetState() is { TotalFloor: 7 } earlier &&
             (string?)RunCheckpoints.Require(earlier).Comparison.Records["replay_source"]!["run_id"] == (string?)source.Records!["run_id"] &&
