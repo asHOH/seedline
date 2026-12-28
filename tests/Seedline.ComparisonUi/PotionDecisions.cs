@@ -190,7 +190,7 @@ public static partial class Probe
         var useIcon = (TextureRect)eliteUse.FindChild("DecisionPotionIcon", true, false)!;
         Check(Math.Abs(useVerb.GetGlobalRect().GetCenter().Y - useIcon.GetGlobalRect().GetCenter().Y) <= 1,
             "the action verb lines up with the potion icon");
-        await CheckItem(useIcon, "Potion", radiant.Image);
+        await CheckItem(useIcon, "Potion", radiant.Image, "decisions-potion-used");
         Click(useIcon.GetGlobalRect().GetCenter());
         await Screenshot("decisions-potion-inspect");
         var details = Tips().Single().GetNode("textHoverTipContainer").GetChildren().Cast<Control>().ToArray();
@@ -226,10 +226,10 @@ public static partial class Probe
             bin.AccessibilityName == discard && arrow.GetThemeColor("font_color") == new Color("aeb7c4") &&
             OpacityWithin(bin, replacement) == 1 && PotionOpacities(replacement) is [1, .45f, ..],
             "the gray arrow, trash mark and muted discard wrap together after the full-color pickup");
-        await CheckItem(icons[0], "Potion", blood.Image);
+        await CheckItem(icons[0], "Potion", blood.Image, "decisions-potion-gained");
         Check(HasTrace(38, 49, "Used"), "the replacement Blood Potion leads to its final fight");
         await Screenshot("decisions-replacement-gained");
-        await CheckItem(icons[1], "Potion", attack.Image);
+        await CheckItem(icons[1], "Potion", attack.Image, "decisions-potion-discarded");
         await WaitForIconReset(icons[0]);
         Check(HasTrace(17, 38, "Discarded"),
             "moving to the discarded Attack Potion follows only its pickup");

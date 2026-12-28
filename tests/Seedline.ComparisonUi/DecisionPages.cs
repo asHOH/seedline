@@ -648,7 +648,7 @@ public static partial class Probe
             var popper = SaveUtil.RelicOrDeprecated(new("RELIC", "FESTIVE_POPPER"));
             var relicIcon = Descendants(list).OfType<TextureRect>()
                 .Single(i => i.Name == "DecisionRelicIcon" && i.AccessibilityName == popper.Title.GetFormattedText());
-            await CheckItem(relicIcon, "Relic", popper.Icon);
+            await CheckItem(relicIcon, "Relic", popper.Icon, "decisions-relic");
             var trade = rows.Single(r => Is(r, "Extra") && Values(r).Contains("31") && Values(r).Contains("→"));
             var traderName = SaveUtil.EventOrDeprecated(new("EVENT", "RELIC_TRADER")).Title.GetFormattedText();
             Check(Values(trade) is ["", "31", var eventName, ..] &&

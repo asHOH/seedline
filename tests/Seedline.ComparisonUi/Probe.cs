@@ -116,8 +116,10 @@ public static partial class Probe
     }
     private static void SaveScreenshot(string name)
     {
+        var path = Path.Combine(root, name + ".png");
+        if (File.Exists(path)) throw new IOException($"Duplicate screenshot: {path}");
         using var image = Tree.Root.GetTexture().GetImage();
-        Check(image.SavePng(Path.Combine(root, name + ".png")) == Error.Ok, name + " screenshot");
+        Check(image.SavePng(path) == Error.Ok, name + " screenshot");
     }
     private static async Task Pad(JoyButton button)
     {
@@ -3251,11 +3253,11 @@ public static partial class Probe
         }
     }
 
-    private static async Task CheckItem(TextureRect image, string kind, Texture2D texture)
+    private static async Task CheckItem(TextureRect image, string kind, Texture2D texture, string shot)
     {
         Check(image.Texture == texture, $"{kind} uses its room icon");
         await HoverItem(image);
-        await Screenshot($"decisions-{kind.ToLowerInvariant()}", 0);
+        await Screenshot(shot, 0);
         var set = Tips().Single();
         var panel = set.GetNode("textHoverTipContainer").GetChild<Control>(0);
         var hovered = PointerViewport.GuiGetHoveredControl();
