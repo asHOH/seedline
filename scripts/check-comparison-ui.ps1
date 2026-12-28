@@ -192,7 +192,11 @@ try {
     if (!$InspectionOnly) { Invoke-ComparisonBatch }
     if ($KeepOpen -or $InspectionOnly) {
         try { Open-ComparisonWindow $runs[-1] $explicitWindowLanguage }
-        catch { Write-Output "Rerun: $($runs[-1].Retries[0])"; throw }
+        catch {
+            Set-Content -LiteralPath (Join-Path $runs[-1].Directory 'launcher.failed') -Value $_.Exception.Message -ErrorAction Continue
+            Write-Output "Rerun: $($runs[-1].Retries[0])"
+            throw
+        }
     }
 } finally {
     # Includes staged siblings that never ran after a failed gate or serial probe.

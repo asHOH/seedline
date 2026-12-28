@@ -53,6 +53,7 @@ try {
     & (Join-Path $PSScriptRoot 'test-comparison-desktop.ps1')
     & (Join-Path $PSScriptRoot 'test-comparison-fixtures.ps1')
     & (Join-Path $PSScriptRoot 'test-comparison-hosts.ps1')
+    & (Join-Path $PSScriptRoot 'test-comparison-screenshots.ps1')
     & (Join-Path $PSScriptRoot 'test-comparison-reuse.ps1') -GameDir $env:STS2_GAME_DIR
     & (Join-Path $PSScriptRoot 'test-verify-deploy.ps1')
 

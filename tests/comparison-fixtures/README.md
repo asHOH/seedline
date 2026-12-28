@@ -34,6 +34,12 @@ Copy the command after `Rerun` to retry one failure, including any `-KeepOpen` c
 
 Add `-Reuse shop-review` from the first run, choosing a unique task name. Unchanged inputs and intact evidence allow same-day reuse in this worktree. Omit it for fresh renders. Performance, discovery, restart, `run-years` and manual cases always run fresh. Keep screenshots out of Git.
 
+### Screenshot cleanup
+
+Run `./scripts/clear-comparison-screenshots.ps1` to preview older runs in this worktree. Add an empty `.keep` file inside any run directory still under review. Older reports record renderer success only, so also protect any known launcher failures.
+
+Add `-Apply` to rescan and delete eligible PNGs. Preview again if the date changes. The command skips today’s runs, failed or incomplete results, private hosts, recorded window PIDs and runs with reuse records. It keeps logs, results, profiles and unlisted images.
+
 ## Manual inspection window
 
 For player-facing UI changes, leave **one window open on the final build with at least three replayable pairs on distinct seeds**. Match the installed game version and commit. Use older manual recordings only for compatibility checks.
