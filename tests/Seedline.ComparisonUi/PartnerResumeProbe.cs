@@ -47,7 +47,8 @@ public static partial class Probe
         }
         var library = Path.GetDirectoryName(Directory.GetFiles(root, $"{source}.run", SearchOption.AllDirectories).Single())!;
         var preferenceFile = Directory.GetFiles(root, LiveMapPreference.FileName, SearchOption.AllDirectories).Single();
-        const string imported = "000-friend.run";
+        // Sort the other partner ahead of the replay source but behind the ten later files.
+        var imported = $"{source}_friend.run";
         if (!manual)
         {
             File.Move(Path.Combine(library, $"{other}.run"), Path.Combine(library, imported));
@@ -71,7 +72,7 @@ public static partial class Probe
         Check(picker.Selected >= 0 && rows[picker.Selected].AccessibilityName.StartsWith(
             RunFormat.FormatDate(saves.LoadRunHistory($"{source}.run").SaveData!, showYear: true), StringComparison.Ordinal),
             "picker selects the restored replay source");
-        if (!manual) Check(rows.Length == 2, "recent replay source is not duplicated");
+        if (!manual) Check(rows.Length == 2 && picker.Selected == 1, "the older replay source stays selected in filename order");
         picker.Menu.Hide();
         ahead.ForceToggleTick();
         if (manual)
@@ -83,7 +84,7 @@ public static partial class Probe
             return;
         }
 
-        picker.Choose(1);
+        picker.Choose(0);
         Check(picker.AccessibilityName.StartsWith(RunFormat.FormatDate(saves.LoadRunHistory(imported).SaveData!),
             StringComparison.Ordinal), "manually selected a renamed history");
         var filler = JsonNode.Parse(File.ReadAllText(Path.Combine(library, $"{source}.run")))!;
@@ -98,7 +99,7 @@ public static partial class Probe
         Check(Overlay()?.Marks.Count > 1, "manually selected partner and Show ahead survive immediate quit");
         (picker, ahead) = await OpenRouteSettings();
         picker.EmitSignal(Button.SignalName.Pressed);
-        Check(picker.Rows.GetChildCount() == 2 && picker.Selected == 1 && ahead.IsTicked,
+        Check(picker.Rows.GetChildCount() == 2 && picker.Selected == 0 && ahead.IsTicked,
             "picker includes exactly the source and selected partner from outside the recent ten");
         CompareToggle(picker).ForceToggleTick();
         Check(!picker.Menu.Visible, "disabling comparison closes an open partner list");
@@ -108,10 +109,11 @@ public static partial class Probe
         (picker, ahead) = await OpenRouteSettings();
         Check(!CompareToggle(picker).IsTicked && !picker.Visible && !ahead.Visible, "comparison stays collapsed after Continue");
         CompareToggle(picker).ForceToggleTick();
-        Check(picker.Visible && picker.Selected == 1 && ahead.IsTicked, "reenabling restores the previous partner and route setting");
-        File.Move(Path.Combine(library, imported), Path.Combine(library, $"{other}.run"));
-        picker.Choose(0);
+        Check(picker.Visible && picker.Selected == 0 && ahead.IsTicked, "reenabling restores the previous partner and route setting");
+        picker.Choose(1);
         await game.ReturnToMainMenu();
+        // Bring the newer match back into the search so row zero is not the replay source.
+        File.Delete(Path.Combine(library, $"{source + LiveMapComparison.RecentHistoryLimit}.run"));
         var legacyOff = JsonNode.Parse(File.ReadAllText(preferenceFile))!.AsObject();
         legacyOff.Remove("Enabled");
         legacyOff["Partner"] = null;
@@ -123,6 +125,7 @@ public static partial class Probe
         CompareToggle(picker).ForceToggleTick();
         Check(picker.Visible && picker.AccessibilityName.StartsWith(RunFormat.FormatDate(saves.LoadRunHistory($"{source}.run").SaveData!),
             StringComparison.Ordinal), "enabling a legacy Off comparison selects the available replay source");
+        File.Move(Path.Combine(library, imported), Path.Combine(library, $"{other}.run"));
         await game.ReturnToMainMenu();
         var sourceFile = Path.Combine(library, $"{source}.run");
         File.Move(sourceFile, sourceFile + ".hidden");

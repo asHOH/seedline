@@ -15,6 +15,13 @@ internal readonly record struct HistoryFile(HistorySource Source, string Name, i
 {
     internal static HistoryFile Personal(string name) => new(HistorySource.Personal, name);
 
+    // Equal filenames keep the library order, active profile first and imports last.
+    internal static readonly IComparer<HistoryFile> NewestFirst = Comparer<HistoryFile>.Create((a, b) =>
+    {
+        var byName = string.CompareOrdinal(b.Name, a.Name);
+        return byName != 0 ? byName : (a.Source, a.Profile).CompareTo((b.Source, b.Profile));
+    });
+
     // Only personal files use zero to mean the profile that owns the reference.
     internal HistoryFile Rebase(int fromProfile, int toProfile)
     {
@@ -97,7 +104,7 @@ internal sealed class HistoryLibrary(HistoryLibrary.Reader personal, HistoryLibr
     internal IEnumerable<HistoryFile> Files(HistorySource? source = null, int personalLimit = int.MaxValue)
     {
         var files = source is { } kind ? From(kind) : From(HistorySource.Personal).Concat(From(HistorySource.Imported));
-        foreach (var file in files.OrderByDescending(file => file.Name, StringComparer.Ordinal))
+        foreach (var file in files.Order(HistoryFile.NewestFirst))
             if (file.Source == HistorySource.Imported || personalLimit-- > 0) yield return file;
     }
 

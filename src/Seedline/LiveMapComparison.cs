@@ -128,14 +128,6 @@ internal sealed partial class LiveMapComparison : Control
         if (!IsInstanceValid(view) || !view.IsInsideTree() || view.partners.Any(p => p.Run.HistoryId.File == file)) return;
         if (view.LoadPartner(file, view.CurrentSetup()) == null) return;
         if (view.partners.Count == 1) view.AddSettings();
-        else
-        {
-            var index = view.partners.FindIndex(p => string.CompareOrdinal(p.Run.HistoryId.File.Name, file.Name) < 0);
-            if (index < 0) return;
-            var added = view.partners[^1];
-            view.partners.RemoveAt(view.partners.Count - 1);
-            view.partners.Insert(index, added);
-        }
     }
 
     private void AddSettings()
@@ -203,7 +195,7 @@ internal sealed partial class LiveMapComparison : Control
         {
             comparisonEnabled = tickbox.IsTicked;
             if (comparisonEnabled && RunCheckpoints.Require(run).Comparison.Records["replay_source"] == null)
-                partner ??= partners[0].Run;
+                partner ??= partners.FirstOrDefault(p => p.Run.HistoryId == replaySource).Run ?? partners[0].Run;
             UpdateControls();
             Remember();
             if (map.IsOpen) Refresh();
@@ -310,7 +302,9 @@ internal sealed partial class LiveMapComparison : Control
         if (saved.History.Seed != setup.Seed || (string?)saved.Records?["run_id"] == live.RunId.ToString()) return null;
         if (RunComparisonData.Problems(setup, saved.Setup).Length != 0) return null;
         var (build, version) = CompatibilityWarnings(setup, live.Comparison.Records, saved);
-        partners.Add((saved, string.Join(" · ", new[] { build, version }.OfType<string>())));
+        // Discovery already runs newest first, except for restored partners and late imports.
+        var index = partners.FindLastIndex(p => HistoryFile.NewestFirst.Compare(p.Run.HistoryId.File, saved.HistoryId.File) <= 0);
+        partners.Insert(index + 1, (saved, string.Join(" · ", new[] { build, version }.OfType<string>())));
         return saved;
     }
 

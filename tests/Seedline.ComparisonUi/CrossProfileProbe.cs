@@ -407,9 +407,10 @@ public static partial class Probe
         await Screenshot("profiles-live-continued", 5);
         picker.EmitSignal(Button.SignalName.Pressed);
         var restored = picker.Rows.GetChildren().Cast<Button>().ToArray();
-        Check(restored.Select(Profile).SequenceEqual([2, 3, 3, 0]),
-            "one shared ten-run limit, with the restored partner listed once alongside the same-name local file");
-        restored[1].EmitSignal(Button.SignalName.Pressed);
+        Check(restored.Select(Profile).SequenceEqual([3, 3, 0, 2]) && picker.Selected == 3,
+            "the shared ten-run limit keeps the restored partner selected after the same-name local file");
+        await Screenshot("profiles-live-restored-picker");
+        restored[0].EmitSignal(Button.SignalName.Pressed);
         await Screenshot("profiles-live-year");
         var badge = (Control)picker.FindChild("ProfileBadge", true, false)!;
         var arrow = picker.GetNode<Control>("SelectorDisclosure");
