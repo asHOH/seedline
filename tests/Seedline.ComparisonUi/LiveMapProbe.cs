@@ -78,7 +78,9 @@ public static partial class Probe
 
     private static async Task CheckPartnerModes(bool manual)
     {
-        await HistoryReplay.Start(new(SaveManager.Instance.LoadRunHistory("1797362837.run").SaveData!));
+        var source = new SavedRun(SaveManager.Instance.LoadRunHistory("1797362837.run").SaveData!);
+        if (!manual) source.Records!["environments"]![0]!["seedline_version"] = ModEntry.Version;
+        await HistoryReplay.Start(source);
         var (picker, ahead) = await OpenRouteSettings();
         var dreadLabel = RunFormat.ModeLabel(GameMode.Dread)!;
         var compare = CompareToggle(picker);
@@ -161,6 +163,10 @@ public static partial class Probe
             !ShowsLabel(rows[0], dreadLabel) && ShowsLabel(rows[1], dreadLabel),
             "only the Dread candidate shows a compact mode label");
         Check(ShowsLabel(picker, NoticeText.Comparison("Defeat")), "closed Standard partner shows defeat");
+        var warning = NoticeText.Comparison("Seedline version mismatch ({0})", $"{ModEntry.Version}, 0.2.10");
+        TextureRect? PartnerWarning() => picker.FindChild("PartnerWarning", true, false) as TextureRect;
+        Check(ShowsLabel(rows[1], warning) && PartnerWarning() == null && !picker.AccessibilityName.Contains(warning),
+            "the older Dread candidate has a version warning while the selected Standard replay does not");
         rows[1].GrabFocus();
         await Pad(JoyButton.A);
         await Screenshot("selected-partner");
@@ -168,6 +174,9 @@ public static partial class Probe
         Check(!picker.Menu.Visible && badge != null && ShowsLabel(badge, "10") &&
             ShowsLabel(picker, dreadLabel) && ShowsLabel(picker, NoticeText.Comparison("Victory")),
             "closed Dread partner shows ascension, victory and compact mode");
+        Check(picker.AccessibilityName.Contains(warning) && PartnerWarning() is { } icon &&
+            icon.IsVisibleInTree() && icon.AccessibilityName == warning,
+            "the closed picker flags the selected partner and names its warning");
         compare.GrabFocus();
         await Pad(JoyButton.A);
         Check(!compare.IsTicked && !picker.Visible && !ahead.Visible, "unticking Compare leaves only its checkbox");
@@ -201,6 +210,9 @@ public static partial class Probe
             Mathf.IsEqualApprox(picker.GetGlobalRect().End.X, legend.End.X - 32) &&
             map.GetGlobalRect().Encloses(picker.GetGlobalRect()),
             "year-bearing date and Dread victory fit on two lines below the 4:3 map legend");
+        picker.Choose(0);
+        Check(PartnerWarning() == null && !picker.AccessibilityName.Contains(warning),
+            "switching back to the compatible partner clears the warning");
     }
 
     private static bool ShowsLabel(Control control, string text) =>

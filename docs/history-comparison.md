@@ -213,7 +213,7 @@ To keep the replay, choose the current profile, another profile or an empty slot
 
 On manually seeded runs and replays, **Compare** appears below the map legend when Seedline finds a partner. It checks all imports and the ten newest personal runs across profiles. For **Play again** and room replays from history, Seedline selects the original run if it qualifies, even outside the latest ten.
 
-Turn on **Compare** to choose a partner. For room replays, pick one yourself if you started from the live map or the original run is missing or ineligible.
+Turn on **Compare** to choose a partner. A warning triangle beside the result means the game build is unverified or Seedline versions may affect the comparison. Open the partner list for details. For room replays, pick one yourself if you started from the live map or the original run is missing or ineligible.
 
 The map shows earlier partner visits by default. **Full route** reveals the rest of the act. Hover a visited room or visible partner room for details. Green means both completed visits agree. Blue also covers unfinished visits and missing evidence. A matching decision alone doesn’t make the room green. See [live map agreement](comparison-rules.md#live-map-agreement).
 

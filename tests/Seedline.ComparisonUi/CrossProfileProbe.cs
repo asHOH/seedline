@@ -413,9 +413,11 @@ public static partial class Probe
         await Screenshot("profiles-live-year");
         var badge = (Control)picker.FindChild("ProfileBadge", true, false)!;
         var arrow = picker.GetNode<Control>("SelectorDisclosure");
-        Check(badge.GetGlobalRect().End.X <= arrow.GlobalPosition.X && ShowsLabel(picker, NoticeText.Comparison("Abandoned")) &&
+        var warning = (Control)picker.FindChild("PartnerWarning", true, false)!;
+        Check(badge.GetGlobalRect().End.X <= arrow.GlobalPosition.X && warning.GetGlobalRect().End.X <= arrow.GlobalPosition.X &&
+            ShowsLabel(picker, NoticeText.Comparison("Abandoned")) &&
             ShowsLabel(picker, RunFormat.ModeLabel(MegaCrit.Sts2.Core.Runs.GameMode.Dread)!),
-            $"profile fits beside an abandoned Dread run ({badge.GetGlobalRect()}, {arrow.GetGlobalRect()})");
+            $"profile and warning fit beside an abandoned Dread run ({badge.GetGlobalRect()}, {warning.GetGlobalRect()}, {arrow.GetGlobalRect()})");
         Check(saves.CurrentProfileId == 1 && saves.GetAllRunHistoryNames().Count == 3 &&
             files.All(pair => File.ReadAllText(pair.Key) == pair.Value), "no profile switch or history changes");
         var path = files.Keys.Single(f => f.Contains("profile2", StringComparison.Ordinal));

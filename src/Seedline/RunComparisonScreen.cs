@@ -354,23 +354,23 @@ internal sealed partial class RunComparisonScreen
             foreach (var problem in problems) body.AddChild(Text(Comparison(problem), 26, Gold));
             return;
         }
-        work.Routes = BuildRoutes(a, b, setup, partner);
+        work.Routes = BuildRoutes(a, b, setup);
         work.Inventory = BuildInventory(a, b);
     }
 
-    private System.Collections.IEnumerator BuildRoutes(SavedRun a, SavedRun? b, RunComparisonData.Setup setup, RunComparisonData.Setup? partner)
+    private System.Collections.IEnumerator BuildRoutes(SavedRun a, SavedRun? b, RunComparisonData.Setup setup)
     {
         var character = SaveUtil.CharacterOrDeprecated(a.History.Players[0].Character);
         shared.AddChild(Icon(character.IconTexture, character.Title.GetFormattedText()));
         var seedLabel = Text(a.History.Seed, 21, Muted);
         RunHistoryLabels.SetCopyableSeed(seedLabel, a.History.Seed);
         shared.AddChild(seedLabel);
-        var unverifiedBuild = partner != null && !(setup.Build.Complete && partner.Build.Complete);
-        if (!unverifiedBuild) shared.AddChild(Text(setup.Build.Complete ? setup.Build.Observed!.Split('/')[0] : Comparison("Unknown"), 21, Muted));
+        var (buildWarning, versionWarning) = CompatibilityWarnings(setup, a.Records, b);
+        if (buildWarning == null) shared.AddChild(Text(setup.Build.Complete ? setup.Build.Observed!.Split('/')[0] : Comparison("Unknown"), 21, Muted));
         if (b == null || a.History.Ascension == b.History.Ascension) shared.AddChild(AscensionBadge(a.History.Ascension.ToString()));
         if (b == null || a.History.GameMode == b.History.GameMode) shared.AddChild(Text(Comparison(a.History.GameMode.ToString()), 21, Muted));
-        if (b != null && RunComparisonData.MismatchedRecordVersions(a.Records, b.Records) is { } versions) shared.AddChild(Text(Comparison("Seedline version mismatch ({0})", versions), 21, Gold));
-        if (unverifiedBuild) shared.AddChild(Text(Comparison("Game build unverified"), 21, Gold));
+        if (versionWarning != null) shared.AddChild(Text(versionWarning, 21, Gold));
+        if (buildWarning != null) shared.AddChild(Text(buildWarning, 21, Gold));
         var settings = a.Settings;
         if (settings.Count > 0) shared.AddChild(Text(string.Join(", ", settings.Select(m => m.Id is { } id ? SaveUtil.ModifierOrDeprecated(id).Title.GetFormattedText() : Comparison("Unknown modifier"))), 21, Muted));
         yield return null;

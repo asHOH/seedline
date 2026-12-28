@@ -24,6 +24,8 @@ namespace Seedline;
 internal sealed partial class LiveMapComparison : Control
 {
     private const string ControlName = "LiveMapComparison";
+    private static readonly Texture2D WarningIcon = SvgIcon(
+        "<path stroke-width='3' d='M16 3L30 28H2Z M16 12V19 M16 23V24'/>");
     private readonly List<(SavedRun Run, string Warning)> partners = [];
     private bool showAhead;
     private bool comparisonEnabled;
@@ -162,7 +164,7 @@ internal sealed partial class LiveMapComparison : Control
         var dateRow = Row(4);
         dateRow.MouseFilter = MouseFilterEnum.Ignore;
         details.AddChild(dateRow);
-        var summary = Row(8);
+        var summary = Row(4);
         summary.MouseFilter = MouseFilterEnum.Ignore;
         details.AddChild(summary);
         UpdateControls();
@@ -259,7 +261,15 @@ internal sealed partial class LiveMapComparison : Control
             picker.AccessibilityName = RunFormat.AccessibleName(date.Text, partner,
                 $"{Comparison("Ascension")} {history.Ascension} · {Result(history)}");
             if (ModeLabel(history.GameMode) is { } dread)
-                summary.AddChild(Text(dread, 22, accent));
+                summary.AddChild(Text(dread, 20, accent));
+            if (partners[picker.Selected].Warning is { Length: > 0 } warning)
+            {
+                var icon = Icon(WarningIcon, warning, 20);
+                icon.Name = "PartnerWarning";
+                icon.MouseFilter = MouseFilterEnum.Ignore;
+                summary.AddChild(icon);
+                picker.AccessibilityName += " · " + warning;
+            }
             picker.CustomMinimumSize = new(0, details.GetCombinedMinimumSize().Y + 8);
         }
     }
@@ -298,13 +308,9 @@ internal sealed partial class LiveMapComparison : Control
     {
         var live = RunCheckpoints.Require(run);
         if (saved.History.Seed != setup.Seed || (string?)saved.Records?["run_id"] == live.RunId.ToString()) return null;
-        var candidate = saved.Setup;
-        if (RunComparisonData.Problems(setup, candidate).Length != 0) return null;
-        var warnings = new List<string>();
-        if (!setup.Build.Complete || !candidate.Build.Complete) warnings.Add(Comparison("Game build unverified"));
-        var versions = RunComparisonData.MismatchedRecordVersions(live.Comparison.Records, saved.Records);
-        if (versions != null) warnings.Add(Comparison("Seedline version mismatch ({0})", versions));
-        partners.Add((saved, string.Join(" · ", warnings)));
+        if (RunComparisonData.Problems(setup, saved.Setup).Length != 0) return null;
+        var (build, version) = CompatibilityWarnings(setup, live.Comparison.Records, saved);
+        partners.Add((saved, string.Join(" · ", new[] { build, version }.OfType<string>())));
         return saved;
     }
 

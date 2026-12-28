@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Nodes;
 using MegaCrit.Sts2.Core.Runs;
 using static Seedline.NoticeText;
 
@@ -6,6 +7,14 @@ namespace Seedline;
 
 internal static class RunFormat
 {
+    internal static (string? Build, string? Version) CompatibilityWarnings(RunComparisonData.Setup setup, JsonObject? records, SavedRun? partner)
+    {
+        if (partner == null) return default;
+        var versions = RunComparisonData.MismatchedRecordVersions(records, partner.Records);
+        return (setup.Build.Complete && partner.Setup.Build.Complete ? null : Comparison("Game build unverified"),
+            versions == null ? null : Comparison("Seedline version mismatch ({0})", versions));
+    }
+
     internal static string Result(RunHistory h) => Comparison(h.Win ? "Victory" : h.WasAbandoned ? "Abandoned" : "Defeat");
     internal static DateTime LocalStart(RunHistory h) => DateTimeOffset.FromUnixTimeSeconds(h.StartTime).LocalDateTime;
     internal static bool NeedsYear(DateTime start, DateTime today) =>
