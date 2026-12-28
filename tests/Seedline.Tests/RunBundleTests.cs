@@ -11,10 +11,12 @@ public sealed class RunBundleTests
     [Fact]
     public void ExportNameKeepsRunDetailsInOnePortableFileName()
     {
-        Assert.Equal("Seedline-IRONCLAD-A10-DOCKS82200-2026-12-26.seedline",
-            RunBundle.ExportName("IRONCLAD", 10, "DOCKS82200", new(2026, 12, 26)));
-        Assert.Equal("Seedline-铁甲战士-A0-___test___-2026-01-02.seedline",
-            RunBundle.ExportName("铁甲战士", 0, "../test:?*", new(2026, 1, 2)));
+        Assert.Equal("2026-12-26 1435 - Ironclad - DOCKS82200.seedline",
+            RunBundle.ExportName(new(2026, 12, 26, 14, 35, 59), "Ironclad", "DOCKS82200"));
+        Assert.Equal("2026-01-02 0304 - 铁甲战士 - ___test___.seedline",
+            RunBundle.ExportName(new(2026, 1, 2, 3, 4, 0), "铁甲战士", "../test:?*"));
+        Assert.Equal("2026-01-02 0000 - L'Épe\u0301iste _ Mage - SEED.seedline",
+            RunBundle.ExportName(new(2026, 1, 2), "L'Épe\u0301iste / Mage", "SEED"));
     }
 
     [Fact]

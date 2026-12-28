@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.IO.Compression;
 using System.IO.Hashing;
 using System.Runtime.CompilerServices;
@@ -25,11 +26,12 @@ internal static class RunBundle
     private static readonly ConditionalWeakTable<RunHistory, ImportLimit> limits = new();
     internal static ImportLimit? Limit(RunHistory history) => limits.TryGetValue(history, out var limit) ? limit : null;
 
-    internal static string ExportName(string character, int ascension, string seed, DateTime date)
+    internal static string ExportName(DateTime start, string character, string seed)
     {
-        static string Part(string text) => new(text.Take(64)
-            .Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_').ToArray());
-        return FormattableString.Invariant($"Seedline-{Part(character)}-A{ascension}-{Part(seed)}-{date:yyyy-MM-dd}{Extension}");
+        static bool Allowed(char c) => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_' or '\'' or '’' ||
+            char.GetUnicodeCategory(c) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark;
+        static string Part(string text) => new(text.Take(64).Select(c => Allowed(c) ? c : '_').ToArray());
+        return FormattableString.Invariant($"{start:yyyy-MM-dd HHmm} - {Part(character)} - {Part(seed)}{Extension}");
     }
 
     internal static async Task<(string Path, int Included, int Total)> Export(SavedRun run, string path)

@@ -132,6 +132,11 @@ public static partial class Probe
         await SelectFile(export, chooseFolder, firstFolder);
         Check(Path.GetDirectoryName(path) == firstFolder && File.Exists(path) && Destination() == firstFolder &&
             folder.Visible && !RunBundle.Names().Any(), "first export reveals the file and remembers its folder without importing");
+        var exported = originalRun.History;
+        var character = SaveUtil.CharacterOrDeprecated(exported.Players[0].Character);
+        var expectedName = RunBundle.ExportName(RunFormat.LocalStart(exported), character.ShortTitle.GetFormattedText(), exported.Seed);
+        Check(Path.GetFileName(path) == expectedName,
+            "export uses the run's local start time, localized short character name and seed");
         Check(status.Text == success, "export describes the checkpoints in the file");
         await Screenshot("sharing-exported");
         Check(actions == ActionRects() && actions.Export.Encloses(folder.GetGlobalRect()) &&

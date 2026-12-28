@@ -6,8 +6,10 @@ using MegaCrit.Sts2.Core.ControllerInput;
 using MegaCrit.Sts2.Core.Debug;
 using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.HoverTips;
+using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Modding;
+using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.HoverTips;
@@ -345,8 +347,14 @@ internal sealed partial class RunComparisonScreen
             if (import.IsEnabled) Import(path);
         }
 
-        private static string FileName(RunHistory history) => RunBundle.ExportName(history.Players[0].Character.Entry,
-            history.Ascension, history.Seed, DateTimeOffset.FromUnixTimeSeconds(history.StartTime).LocalDateTime);
+        private static string FileName(RunHistory history)
+        {
+            static string? Localized(LocString? title) => title?.Exists() == true ? title.GetFormattedText() : null;
+            var id = history.Players[0].Character;
+            var character = ModelDb.GetByIdOrNull<CharacterModel>(id);
+            var name = Localized(character?.ShortTitle) ?? Localized(character?.Title) ?? id.Entry;
+            return RunBundle.ExportName(RunFormat.LocalStart(history), name, history.Seed);
+        }
 
         private async Task Transfer(SavedRun? run = null, string? directory = null)
         {
