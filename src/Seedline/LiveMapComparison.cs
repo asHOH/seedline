@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.ControllerInput;
@@ -338,15 +337,13 @@ internal sealed partial class LiveMapComparison : Control
         }
     }
 
-    private static RoomComparison LiveRooms(RunState run, JsonObject? records, int act)
+    private static RoomComparison LiveRooms(RoomRun run, int act)
     {
-        var prior = run.MapPointHistory.Take(act).ToArray();
-        var firstFloor = prior.Sum(a => a.Count) + 1;
-        var previous = prior.LastOrDefault(a => a.Count > 0)?.Last();
+        var previous = run.MapPointHistory.Take(act).LastOrDefault(a => a.Count > 0)?.Last();
         var actPoints = act >= 0 && act < run.MapPointHistory.Count ? run.MapPointHistory[act].ToList() : [];
         var points = JsonSerializer.SerializeToNode(actPoints, JsonSerializationUtility.GetTypeInfo<List<MapPointHistoryEntry>>())!.AsArray();
         var previousNode = previous == null ? null : JsonSerializer.SerializeToNode(previous, JsonSerializationUtility.GetTypeInfo<MapPointHistoryEntry>());
-        return new(act, run.AscensionLevel, firstFloor, previousNode, points, records);
+        return new(act, run.Ascension, run.Floor(act, 0), previousNode, points, run.Records);
     }
 
     private static bool LiveUsesSpoilsMap(RunState run, int act)
@@ -380,8 +377,7 @@ internal sealed partial class LiveMapComparison : Control
                 visits[node] = (coord.row, -1);
         }
         var current = RoomRun.FromLive(run, RunCheckpoints.Require(run).Comparison.Records);
-        var records = current.Records;
-        var pair = new RunComparisonPair(new(records, n => LiveRooms(run, records, n)), partner.ComparisonSide());
+        var pair = new RunComparisonPair(new(current.Records, n => LiveRooms(current, n)), partner.ComparisonSide());
         // Current-act visibility follows the mapped visits, including detached partner nodes.
         bool VisibleVisit(int side, int otherAct, int point) => otherAct < act || otherAct == act &&
             visits.Values.Any(v => (side == 0 ? v.Current : v.Partner) == point);
@@ -394,7 +390,7 @@ internal sealed partial class LiveMapComparison : Control
         var liveSpoils = run.Map is SpoilsActMap || run.Map is SavedActMap && LiveUsesSpoilsMap(run, act);
         var sameLayout = golden == liveGolden && (golden ||
             RunComparisonData.UsesSpoilsMap(partner.Json, act) == liveSpoils);
-        var firstFloor = partner.History.MapPointHistory.Take(act).Sum(a => a.Count) + 1;
+        var firstFloor = partner.Room.Floor(act, 0);
         var paths = map.GetNode<Control>("TheMap/Paths");
         ink = MapRouteInk.ForAct(run.Act);
         ink.Name = "PartnerRoute";

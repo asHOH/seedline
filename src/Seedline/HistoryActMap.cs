@@ -219,7 +219,7 @@ internal sealed partial class RunComparisonScreen
             if (ModelDb.GetByIdOrNull<ActModel>(id) is not { } model) return null;
             var sheet = new Sheet(model);
             var map = Rebuild(run, act, model);
-            int prior = run.History.MapPointHistory.Take(act).Sum(e => e.Count);
+            var firstFloor = run.Room.Floor(act, 0);
             MapCoord? previous = null;
             for (var i = 0; i < entries.Count; i++)
             {
@@ -238,7 +238,7 @@ internal sealed partial class RunComparisonScreen
                 if (entry.PlayerStats.Any(s => s.IsAffectedByFurCoat)) sheet.CoatFights.Add(coord);
                 if (entry.PlayerStats.Any(s => s.CompletedQuests.Contains(new("CARD", "SPOILS_MAP")))) sheet.SpoilsChests.Add(coord);
                 if (previous is { } from && from != coord && (from.col == Unlocated) == (coord.col == Unlocated))
-                    sheet.Steps[(from, coord)] = RunComparisonData.UsedBootsOnFloor(run.Records, prior + i + 1);
+                    sheet.Steps[(from, coord)] = RunComparisonData.UsedBootsOnFloor(run.Records, firstFloor + i);
                 previous = coord;
             }
             if (sheet.Visits.Count == 0) return null;

@@ -128,7 +128,7 @@ internal sealed partial class RunComparisonScreen
         export.Pressed += () =>
         {
             int? PinnedFloor(int side) => pins[side]?.Visit is { } visit
-                ? visit.Run.History.MapPointHistory.Take(visit.Act).Sum(points => points.Count) + visit.Point + 1 : null;
+                ? visit.Run.Room.Floor(visit.Act, visit.Point) : null;
             if (right.Selected != SingleRun)
                 MegaCrit.Sts2.Core.Helpers.TaskHelper.RunSafely(DiagnosticExport.ExportComparison(export,
                     runs[left.Selected], runs[right.Selected], selectedRoom?.FloorA, selectedRoom?.FloorB, PinnedFloor(0), PinnedFloor(1)));
@@ -825,7 +825,7 @@ internal sealed partial class RunComparisonScreen
                     };
                     if (line.GetParent() == null) edges.AddChild(line);
                     var run = side == 0 ? a : b!;
-                    var floor = run.History.MapPointHistory.Take(act).Sum(p => p.Count) + (side == 0 ? columns[i].A : columns[i].B)!.Value + 1;
+                    var floor = Floor(run, (side == 0 ? columns[i].A : columns[i].B)!.Value);
                     AddBootsMarker(line, run.Records, floor, side, new Vector2((start.X + end.X) / 2, i == previous + 1 ? (start.Y + end.Y) / 2 : start.Y), common && columns[previous].Shared && columns[i].Shared);
                 }
             }
