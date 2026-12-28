@@ -63,9 +63,11 @@ try {
         catch { continue }
         throw 'Accepted an empty or missing completion.'
     }
-    $missingShop = $passed.Replace('cross-profile','decisions-shop') | ConvertFrom-Json
-    try { Assert-ComparisonResult $missingShop $dir decisions-shop eng; throw 'Accepted incomplete shop evidence.' }
-    catch { if ($_.Exception.Message -notlike 'Missing shop-* screenshot*') { throw } }
+    foreach ($scenario in 'decisions-shop','decisions-agreement','decisions-cards','decisions-potions','decisions-rooms') {
+        $setupOnly = $passed.Replace('cross-profile', $scenario) | ConvertFrom-Json
+        try { Assert-ComparisonResult $setupOnly $dir $scenario eng; throw "Accepted setup alone for $scenario." }
+        catch { if ($_.Exception.Message -notlike "Missing * screenshot for $scenario.") { throw } }
+    }
 
     $later = Join-Path $temp ([guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $later | Out-Null

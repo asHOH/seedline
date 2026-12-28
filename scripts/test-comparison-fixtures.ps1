@@ -91,12 +91,13 @@ $hostScenarios = 'inspection','replay-entry','replay-profiles','extended-profile
     'live-partner-resume','live-route-colors','live-partner-modes','live-map','live-grant','live-landmarks','live-shop','live-map-act2'
 $layoutScenarios = 'act-map','act-map-fur-coat','act-map-shared-coat','act-map-extra-boss','act-map-overlap',
     'act-map-underdocks','act-map-modifiers'
-$historyScenarios = 'observations','build-warning','compass-ordinals','hp-trend','double-boss','defeat-floor','room-spacing',
+$decisionPages = 'decisions-agreement','decisions-cards','decisions-potions','decisions-rooms'
+$historyScenarios = $decisionPages + @('observations','build-warning','compass-ordinals','hp-trend','double-boss','defeat-floor','room-spacing',
     'decisions','decisions-branch','decisions-long','decisions-bridge','decisions-wing','decisions-shop','decisions-unclaimed',
     'reward-inspection','reward-ordinals','permanent-ordinals','transform-ordinals','dish-ordinals','potion-grants',
     'potion-cards','potion-discard','inventory-filter','entry-inventory','timing-entry','entry-offset','counter-pair','boots-branch','wide-hp','boots-compass',
     'history-picker-modes','ancient-cards','solo-only','solo-unmatched','solo-switch','discovery-sparse',
-    'back-layout','candy-gem','localized','millisecond-replay','natural-drift'
+    'back-layout','candy-gem','localized','millisecond-replay','natural-drift')
 foreach ($scenario in $hostScenarios + $layoutScenarios + $historyScenarios + $roomProbes + $standardHistoryProbes) {
     if ($scenario -ne 'inspection' -and !$sources.ContainsKey($scenario)) { throw "Missing scenario index entry for $scenario." }
 }
@@ -251,7 +252,7 @@ if (($seeds | Where-Object Count -ne 2) -or (Compare-Object $expected $seeds.Nam
 }
 $pair = (Get-ComparisonFixture decisions -GameBuild $gameBuild).Files
 if ($pair.Count -ne 2) { throw 'Expected two routes for decision checks.' }
-foreach ($scenario in 'entry-inventory','timing-entry') {
+foreach ($scenario in $decisionPages + @('entry-inventory','timing-entry')) {
     if (Compare-Object $pair.FullName (Get-ComparisonFixture $scenario).Files.FullName) {
         throw "$scenario must use the decision routes."
     }
