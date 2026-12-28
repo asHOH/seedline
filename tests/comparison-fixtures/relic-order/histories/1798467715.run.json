@@ -1,0 +1,36 @@
+{
+  "sha256": "f8e6402d97760367910915f4cf11f208baf72ae1ddf1cce72fba855a9b61cd79",
+  "purpose": "target",
+  "seedlineSha256": "FBF3C5F1DB90D07017BA87BA43AC0FFB81A10F15C0ECC228EE0F6EED846BC144",
+  "advisorSha256": "9C451231A4FA5702D4823EAEF277FD8F2A89F566F7024C3C2595FD574FC34F46",
+  "model": "DEFECT-s48d12-h15-v104813-ema.pt",
+  "modelSha256": "7CCD0B179B1835032D69410C169A5781E6501CC06481E1CB747172B28CF1225F",
+  "selection": "A10 Defect on reported seed. Take the sword, route through three Act 1 elites, and take Touch of Orobas.",
+  "applied": 559,
+  "choices": [
+    {
+      "suggested": "5/event/SUNKEN_STATUE.pages.INITIAL.options.GRAB_SWORD.title",
+      "selected": "5/event/SUNKEN_STATUE.pages.INITIAL.options.GRAB_SWORD.title"
+    },
+    {
+      "suggested": "7/map/6,6",
+      "selected": "7/map/5,6"
+    },
+    {
+      "suggested": "11/map/6,10",
+      "selected": "11/map/4,10"
+    },
+    {
+      "suggested": "12/map/3,11",
+      "selected": "12/map/3,11"
+    },
+    {
+      "suggested": "13/map/2,12",
+      "selected": "13/map/2,12"
+    },
+    {
+      "suggested": "18/event/TOUCH_OF_OROBAS.title",
+      "selected": "18/event/TOUCH_OF_OROBAS.title"
+    }
+  ]
+}

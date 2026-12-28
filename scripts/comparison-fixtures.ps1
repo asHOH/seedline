@@ -116,7 +116,7 @@ function Get-ComparisonFixture([string]$Scenario, [string]$FixtureDir, [string]$
         { $_ -in $roomProbes } { 'Current', $replays; break }
         { $_ -in 'candy-gem','reward-ordinals' } { 'Current', 'candy-gem/histories'; break }
         'ancient-cards' { 'Current', "$replays/1797362837.run", 'candy-gem/histories/1797358573.run'; break }
-        { $_ -in 'potion-grants','potion-cards' } { 'Current', "$_/histories"; break }
+        { $_ -in 'potion-grants','potion-cards','relic-order' } { 'Current', "$_/histories"; break }
         { $_ -in 'permanent-ordinals','potion-discard' } { 'Current', 'ordinals/histories'; break }
         'transform-ordinals' { 'Current', 'leaf-draw/histories'; break }
         'decisions-unclaimed' { 'Current', 'unclaimed/histories/1797861429.run', 'unclaimed/histories/1797861603.run'; break }

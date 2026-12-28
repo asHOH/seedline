@@ -328,6 +328,7 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
         var entryCards = beforeFloor == int.MaxValue ? null : Enumerable.Range(0, cards.Count)
             .ToLookup(i => ((int?)cards[i].Value["floor_added_to_deck"], Id(cards[i])));
         var relicFloors = new Dictionary<string, int>();
+        var pickupOrder = new Dictionary<(int Floor, string Id), Queue<int>>();
         var initialLevels = new Dictionary<string, int>();
         var returns = new Dictionary<(string Address, int Floor), int?>();
         var upgrades = new List<(string Id, int Floor)>();
@@ -336,8 +337,15 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
         {
             if (++floor >= beforeFloor) break;
             var stats = point?["player_stats"]?[0];
+            var position = 0;
             foreach (var choice in stats?["relic_choices"] as JsonArray ?? empty)
-                if ((bool?)choice?["was_picked"] == true) relicFloors[(string)choice["choice"]!] = floor;
+            {
+                if ((bool?)choice?["was_picked"] != true) continue;
+                var id = (string)choice["choice"]!;
+                relicFloors[id] = floor;
+                if (!pickupOrder.TryGetValue((floor, id), out var picks)) pickupOrder[(floor, id)] = picks = new();
+                picks.Enqueue(position++);
+            }
             foreach (var loss in stats?["relics_removed"] as JsonArray ?? empty)
             {
                 var id = (string)loss!;
@@ -345,8 +353,7 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
                 if (relicFloors.Remove(id, out int acquired)) value["floor_added_to_deck"] = acquired;
                 if (relicFloors.ContainsKey("RELIC.TOY_BOX") && TradedRelic(point!, floor, id)?["props"] is { } props)
                     value["props"] = props.DeepClone();
-                var index = relics.FindIndex(c => (int?)c.Value["floor_added_to_deck"] > acquired);
-                relics.Insert(index < 0 ? relics.Count : index, new(value, floor));
+                relics.Add(new(value, floor));
             }
             var gained = stats?["cards_gained"] as JsonArray ?? empty;
             var removed = stats?["cards_removed"] as JsonArray ?? empty;
@@ -395,7 +402,15 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
             var upgraded = ((int?)card["current_upgrade_level"] ?? 0) > initialLevel;
             return new CardHistory(acquired, upgraded ? byId[(string)card["id"]!].Where(f => f >= (acquired ?? 0) && f <= (copy.Lost ?? int.MaxValue)).ToArray() : []);
         }).ToArray();
-        return new(relics.ToArray(), cards.ToArray(), traces, true);
+        // Replacements inherit inventory slots, not pickup times. Starters have no recorded
+        // pick and precede Neow's gifts on floor one. Preserve saved order for unresolved ties.
+        (int Floor, int Position) Pickup(Copy relic)
+        {
+            var acquired = (int?)relic.Value["floor_added_to_deck"] ?? 0;
+            var picks = pickupOrder.GetValueOrDefault((acquired, Id(relic)));
+            return (acquired, picks != null && picks.TryDequeue(out var position) ? position : -1);
+        }
+        return new(relics.OrderBy(Pickup).ToArray(), cards.ToArray(), traces, true);
     }
 
     private static bool HasHopper(JsonNode? point) => (point?["rooms"] as JsonArray ?? empty).Any(room =>

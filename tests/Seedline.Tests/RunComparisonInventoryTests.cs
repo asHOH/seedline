@@ -128,6 +128,50 @@ public class RunComparisonInventoryTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void ReplacementsJoinThePickupSequenceWithoutMovingEarlierRelics()
+    {
+        var run = History("relic", Relic("RELIC.INFUSED_CORE", 4), Relic("RELIC.ARCANE_SCROLL", 1),
+            Relic("RELIC.SWORD_OF_JADE", 5), Relic("RELIC.SHURIKEN", 3), Relic("RELIC.TOUCH_OF_OROBAS", 4),
+            Relic("RELIC.JOSS_PAPER", 5));
+        void Floor(string? loss, params string[] gains)
+        {
+            var stats = new JsonObject
+            {
+                ["relic_choices"] = new JsonArray(gains.Select(id => (JsonNode)new JsonObject
+                    { ["choice"] = "RELIC." + id, ["was_picked"] = true }).ToArray())
+            };
+            if (loss != null) stats["relics_removed"] = new JsonArray("RELIC." + loss);
+            run["map_point_history"]![0]!.AsArray().Add(new JsonObject { ["player_stats"] = new JsonArray(stats) });
+        }
+        Floor(null, "ARCANE_SCROLL");
+        Floor(null, "SWORD_OF_STONE");
+        Floor(null, "SHURIKEN");
+        Floor("CRACKED_CORE", "TOUCH_OF_OROBAS", "INFUSED_CORE");
+        Floor("SWORD_OF_STONE", "SWORD_OF_JADE", "JOSS_PAPER");
+
+        var held = run["players"]![0]!["relics"]!.AsArray().OfType<JsonObject>().ToArray();
+        var before = new CheckpointInventory(4, "entry", [],
+            [Relic("RELIC.CRACKED_CORE", 1), held[1], Relic("RELIC.SWORD_OF_STONE", 2), held[3]]);
+        var after = new CheckpointInventory(6, "entry", [], held);
+        var inventory = new RunComparisonInventory(run);
+        var entries = inventory.AtEntry(before, inventory, after);
+        var final = inventory.Final(null).Left;
+        string[] order = ["CRACKED_CORE", "ARCANE_SCROLL", "SWORD_OF_STONE", "SHURIKEN",
+            "TOUCH_OF_OROBAS", "INFUSED_CORE", "SWORD_OF_JADE", "JOSS_PAPER"];
+        static string[] Ids(RunComparisonInventory.Side side) =>
+            side.Relics.Select(c => ((string)c.Value["id"]!)[6..]).ToArray();
+        Assert.Equal(order[..4], Ids(entries.Left));
+        Assert.Equal(4, entries.Left.RelicCount);
+        foreach (var side in new[] { entries.Right!, final })
+        {
+            Assert.Equal(order, Ids(side));
+            Assert.Equal(new int?[] { 4, null, 5, null, null, null, null, null }, side.Relics.Select(c => c.Lost));
+            Assert.Equal(6, side.RelicCount);
+        }
+        Assert.Equal(new int?[] { null, 1, null, 3, 4, 0, 2, 5 }, final.Relics.Select(c => c.FinalIndex));
+    }
+
+    [Fact]
     public void TradedWaxRelicKeepsItsPickupFloorAndPreTradeState()
     {
         var run = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "ordinals", "1797426572.run")))!.AsObject();
@@ -138,6 +182,9 @@ public class RunComparisonInventoryTests(ITestOutputHelper output)
         foreach (var side in new[] { inventory.Final(null).Left, inventory.AtEntry(inventory.Entry(44), null, null).Left })
         {
             var lost = Assert.Single(side.Relics, r => r.Lost == 43);
+            var index = Array.IndexOf(side.Relics, lost);
+            Assert.Equal("RELIC.VAJRA", (string?)side.Relics[index - 1].Value["id"]);
+            Assert.Equal("RELIC.CENTENNIAL_PUZZLE", (string?)side.Relics[index + 1].Value["id"]);
             Assert.Equal(18, (int?)lost.Value["floor_added_to_deck"]);
             Assert.True(JsonNode.DeepEquals(mask["props"], lost.Value["props"]));
         }

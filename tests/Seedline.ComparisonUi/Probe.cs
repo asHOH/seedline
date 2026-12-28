@@ -1642,7 +1642,7 @@ public static partial class Probe
                 await Screenshot("doll-rewards");
                 await Finish(history, "boots-branch"); return;
             }
-            if (scenario is "entry-inventory" or "entry-offset" or "counter-pair")
+            if (scenario is "entry-inventory" or "entry-offset" or "counter-pair" or "relic-order")
             {
                 var histories = files.Order(StringComparer.Ordinal).Select(f => JsonNode.Parse(before[f])!.AsObject()).ToArray();
                 void ClickControl(Control control)
@@ -1680,6 +1680,39 @@ public static partial class Probe
                         Descendants(body).OfType<GridContainer>().Where(g => g.Name.ToString().Contains("Slots"))
                             .All(g => g.GetChildren().All(frame => frame.GetChildren().Any(n => n is ComparisonInventorySlot))),
                         $"{name} leaves no placeholders or comparison marks in either entry inventory");
+                }
+                if (scenario == "relic-order")
+                {
+                    var entries = histories.Select(h => CheckpointInventories.Entries(h["seedline_comparison"]!.AsObject())).ToArray();
+                    for (int side = 0; side < 2; side++)
+                        CheckRelicOrder(Named($"RelicSlots{side}"), histories[side]);
+                    foreach (int floor in new[] { 18, 19, 31 })
+                    {
+                        await SelectFloor(VisitTargetName(histories[0], histories[1], 0, 1, floor - 18));
+                        await DismissRoom($"entry {floor}");
+                        for (int side = 0; side < 2; side++)
+                        {
+                            var entry = entries[side][floor];
+                            CheckRelicOrder(Named($"RelicSlots{side}"), histories[side], entry);
+                            Check(((Label)Named($"RelicsCount{side}")).Text == entry.Relics.Length.ToString(),
+                                $"run {side} excludes replaced relics from the count at entry {floor}");
+                        }
+                        await Screenshot($"relic-entry-{floor}");
+                    }
+                    ClickControl(Named("DecisionFilter"));
+                    Move(new(20, 20)); await WaitForComparison(screen);
+                    var filtered = Descendants(Named("RelicSlots1")).OfType<ComparisonRelicSlot>();
+                    Check(filtered.Select(r => r.RelicId.Entry).SequenceEqual(["SWORD_OF_STONE", "ORNAMENTAL_FAN", "SWORD_OF_JADE", "ART_OF_WAR"]),
+                        "filtering entry 31 keeps the lost sword in place before the later pickups");
+                    await Screenshot("relic-filtered");
+                    ClickControl(Named("SwapRuns"));
+                    Move(new(20, 20)); await WaitForComparison(screen);
+                    await Screenshot("relic-filtered-swapped");
+                    ClickControl(Named("DecisionFilter"));
+                    Move(new(20, 20)); await WaitForComparison(screen);
+                    for (int side = 0; side < 2; side++)
+                        CheckRelicOrder(Named($"RelicSlots{side}"), histories[1 - side]);
+                    await Finish(history, scenario); return;
                 }
                 if (scenario == "entry-offset")
                 {
@@ -1722,9 +1755,8 @@ public static partial class Probe
                         var expected = saved.Deck.GroupBy(c => ((string)c["id"]!, (int?)c["current_upgrade_level"] ?? 0));
                         Check(deck.Select(c => ((c.CardId.ToString(), c.Upgrade), c.Amount))
                             .SequenceEqual(expected.Select(g => (g.Key, g.Count()))), $"floor {floor} run {side} folds equal cards in saved order");
-                        var relics = Descendants(Named($"RelicSlots{side}")).OfType<ComparisonRelicSlot>().ToArray();
-                        Check(relics.Select(r => r.RelicId.ToString()).SequenceEqual(saved.Relics.Select(r => (string)r["id"]!)) &&
-                            ((Label)Named($"DeckCount{side}")).Text == saved.Deck.Length.ToString() && ((Label)Named($"RelicsCount{side}")).Text == relics.Length.ToString(),
+                        CheckRelicOrder(Named($"RelicSlots{side}"), histories[side], saved);
+                        Check(((Label)Named($"DeckCount{side}")).Text == saved.Deck.Length.ToString() && ((Label)Named($"RelicsCount{side}")).Text == saved.Relics.Length.ToString(),
                             $"floor {floor} run {side} shows entry relics and counts");
                         if (saved.Relics.FirstOrDefault(r => (string)r["id"]! == "RELIC.WINGED_BOOTS") is { } boots)
                         {
@@ -4391,6 +4423,22 @@ public static partial class Probe
             row.Title.GetChildren().OfType<Control>().All(Centered);
     }
 
+    private static void CheckRelicOrder(Control grid, JsonObject history, CheckpointInventory? entry = null)
+    {
+        var character = ModelId.Deserialize((string)history["players"]![0]!["character"]!);
+        var starters = SaveUtil.CharacterOrDeprecated(character).StartingRelics.Select(r => r.Id.ToString());
+        var pickups = history["map_point_history"]!.AsArray().SelectMany(act => act!.AsArray()).Take((entry?.Floor ?? int.MaxValue) - 1)
+            .SelectMany(p => p!["player_stats"]![0]!["relic_choices"] as JsonArray ?? [])
+            .Where(c => (bool?)c!["was_picked"] == true).Select(c => (string)c!["choice"]!);
+        var slots = Descendants(grid).OfType<ComparisonRelicSlot>().ToArray();
+        Check(slots.Select(r => r.RelicId.ToString()).SequenceEqual(starters.Concat(pickups)),
+            $"{grid.Name} shows all relics, including losses, in pickup order");
+        var held = entry?.Relics ?? history["players"]![0]!["relics"]!.AsArray().OfType<JsonObject>().ToArray();
+        Check(slots.Where(r => r.Modulate.A == 1).Select(r => r.RelicId.ToString()).Order()
+            .SequenceEqual(held.Select(r => (string)r["id"]!).Order()),
+            $"{grid.Name} shows only the held relics undimmed");
+    }
+
     private static void CheckInventorySlots(Control screen, System.Text.Json.Nodes.JsonObject[] records)
     {
         var all = Descendants(screen).OfType<Control>().ToArray();
@@ -4432,8 +4480,9 @@ public static partial class Probe
                         !Mathf.IsEqualApprox(mark.RotationDegrees, slot.AccessibilityName.StartsWith('×') ? 45 : 0)))
                         throw new Exception($"Incorrect unique marker on run {side} {id}");
                 }
-                Check(type == "relic" ? displayed.SequenceEqual(held[side]) : displayed.Order().SequenceEqual(held[side].Order()),
-                    $"run {side} shows all {type} copies without gaps, preserving relic order and marking only exclusive IDs");
+                if (type == "relic") CheckRelicOrder(grids[side], records[side]);
+                else Check(displayed.Order().SequenceEqual(held[side].Order()),
+                    $"run {side} shows all held {type} copies without gaps and marks only exclusive IDs");
             }
             Check(grids.All(g => g.GetGlobalRect().End.X <= screen.GetViewportRect().End.X), $"{type} grids fit inside viewport");
         }

@@ -152,9 +152,11 @@ A replacement requires a confirmed discard of a carried copy. At shops group exc
 
 ## Inventory and room evidence
 
-[Entry inventories](history-comparison.md#route-and-inventory) use saved order. A trailing abandonment checkpoint can supply items and a belt without a visit. Missing checkpoints stay unknown. Fall back to the native final inventory for an unreadable timeline.
+[Entry inventories](history-comparison.md#route-and-inventory) keep cards in saved order. A trailing abandonment checkpoint can supply items and a belt without a visit. Missing checkpoints stay unknown. Fall back to the native final inventory for an unreadable timeline.
 
-Fill each inventory without gaps and keep relics in pickup order. In a two-run Final, group stacks of the same card at their first position in the comparison order. Show the original first, then upgraded, then enchanted, then upgraded and enchanted. Preserve comparison order within each category.
+Fill each inventory without gaps. In Final and at room entry, keep lost relics in their original pickup positions and place replacements at their own pickup times. Start with the character’s relics, then follow pickup floor and recorded order within each floor. Preserve saved order for unresolved ties.
+
+In a two-run Final, group stacks of the same card at their first position in the comparison order. Show the original first, then upgraded, then enchanted, then upgraded and enchanted. Preserve comparison order within each category.
 
 Show comparison marks in paired Final inventories and when filtering two recorded entries. Use **+** or **×** on a surviving item only if the other run holds no copy of its ID. Use the run’s **×** for different picks from the same Ancient in the same act, a corresponding event choice or a paired card picker. Compare choices independently of pickup order. One surviving copy from such a choice marks the stack. Use **+** otherwise. A shared chest number, shop slot or automatic draw alone does not establish a choice.
 
