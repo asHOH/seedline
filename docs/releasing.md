@@ -33,12 +33,20 @@ Sync any Chinese note edits to English and rerun `generate-workshop-notes.ps1`. 
 
 ### GitHub
 
+After committing, use the same game installation to check the package before tagging. `-CheckOnly` compares the current inputs, ZIP and checksum with the local build record without rebuilding. Notes-only changes are fine.
+
 ```powershell
 $v = (Get-Content -Raw src/Seedline/Seedline.json | ConvertFrom-Json).version
-git tag -a "v$v" -m "Seedline $v"
-git push origin HEAD "v$v"
-gh release create "v$v" "artifacts/Seedline-$v.zip" "artifacts/Seedline-$v.zip.sha256" --verify-tag --draft --title "Seedline $v" --notes-file "docs/releases/$v.md"
-gh release edit "v$v" --draft=false --latest  # after verifying assets and notes
+./scripts/package-release.ps1 -GameDir 'D:/Games/Slay the Spire 2' -CheckOnly &&
+    git tag -a "v$v" -m "Seedline $v" &&
+    git push origin HEAD "v$v" &&
+    gh release create "v$v" "artifacts/Seedline-$v.zip" "artifacts/Seedline-$v.zip.sha256" --verify-tag --draft --title "Seedline $v" --notes-file "docs/releases/$v.md"
+```
+
+Verify the draft assets and notes before publishing.
+
+```powershell
+gh release edit "v$v" --draft=false --latest
 ```
 
 ### Steam Workshop

@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory = $true)][string]$GameDir,
     [string]$Dotnet = 'dotnet',
-    [string]$RitsuLibDir
+    [string]$RitsuLibDir,
+    [switch]$CheckOnly
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -12,17 +13,15 @@ if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$' -or $project.Project.
     throw 'Seedline.json and Seedline.csproj must declare the same release version.'
 }
 
-# Preparation runs before the version bump is committed. Record the working inputs as well as HEAD.
-$revision = if (Test-Path -LiteralPath "$repo/.git") {
-    git -C $repo rev-parse HEAD
-    if ($LASTEXITCODE) { throw 'Could not identify the release revision.' }
-}
+$archiveName = "Seedline-$version.zip"
+$archivePath = Join-Path $repo "artifacts/$archiveName"
 $inputs = [ordered]@{}
 foreach ($file in Get-ChildItem -LiteralPath "$repo/src/Seedline" -Recurse -File) {
     $relative = [IO.Path]::GetRelativePath($repo, $file.FullName).Replace('\', '/')
     if ($relative -notmatch '/(bin|obj)/') { $inputs[$relative] = (Get-FileHash -LiteralPath $file.FullName).Hash }
 }
-foreach ($name in 'Directory.Build.props', 'global.json', 'LICENSE') {
+$rootInputs = 'Directory.Build.props', 'global.json', 'LICENSE'
+foreach ($name in $rootInputs) {
     if (Test-Path -LiteralPath "$repo/$name") { $inputs[$name] = (Get-FileHash -LiteralPath "$repo/$name").Hash }
 }
 # verify.ps1 resolves relative game paths after switching to the repository root.
@@ -32,10 +31,35 @@ foreach ($name in 'sts2.dll', '0Harmony.dll', 'GodotSharp.dll', 'System.IO.Hashi
     if (Test-Path -LiteralPath $path) { $inputs["game/$name"] = (Get-FileHash -LiteralPath $path).Hash }
 }
 
+# Preparation precedes the release commit. Compare the inputs, not the recorded HEAD.
+if ($CheckOnly) {
+    $record = Get-Content -Raw -LiteralPath "$archivePath.build.json" | ConvertFrom-Json -AsHashtable
+    if ($record.version -cne $version -or $record.inputSha256 -isnot [Collections.IDictionary]) {
+        throw "Invalid build record for $archiveName. Repackage before tagging."
+    }
+    $changes = Compare-Object @($record.inputSha256.GetEnumerator()) @($inputs.GetEnumerator()) -Property Key,Value -CaseSensitive
+    if ($changes) { throw "Release input changed: $($changes[0].Key). Repackage before tagging." }
+    $hash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($hash -cne $record.archiveSha256 -or (Get-Content -Raw -LiteralPath "$archivePath.sha256").Trim() -cne "$hash  $archiveName") {
+        throw "Release archive or checksum differs from the build record. Repackage before tagging."
+    }
+    if (Test-Path -LiteralPath "$repo/.git") {
+        $pending = git -C $repo status --porcelain --untracked-files=all -- src/Seedline $rootInputs
+        if ($LASTEXITCODE) { throw 'Could not check release inputs against HEAD.' }
+        if ($pending) { throw "Commit the release inputs before tagging: $pending" }
+    }
+    Write-Output "Release inputs and assets match the build record for $archiveName."
+    return
+}
+
+$revision = if (Test-Path -LiteralPath "$repo/.git") {
+    git -C $repo rev-parse HEAD
+    if ($LASTEXITCODE) { throw 'Could not identify the release revision.' }
+}
+$null = $PSBoundParameters.Remove('CheckOnly')
 & (Join-Path $PSScriptRoot 'verify.ps1') @PSBoundParameters | Tee-Object -Variable verification
 
 $package = Join-Path $repo 'artifacts/Seedline'
-$archivePath = Join-Path $repo "artifacts/Seedline-$version.zip"
 # Explicit entries prevent game assemblies, test mods or stale files entering a release.
 $entries = [ordered]@{
     'Seedline/Seedline.dll' = Join-Path $package 'Seedline.dll'
@@ -55,7 +79,7 @@ finally {
     $stream.Dispose()
 }
 $hash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
-"$hash  $([IO.Path]::GetFileName($archivePath))" | Set-Content -LiteralPath "$archivePath.sha256" -Encoding utf8NoBOM
+"$hash  $archiveName" | Set-Content -LiteralPath "$archivePath.sha256" -Encoding utf8NoBOM
 # Local evidence only. The public ZIP and checksum stay unchanged.
 [ordered]@{
     version = $version
