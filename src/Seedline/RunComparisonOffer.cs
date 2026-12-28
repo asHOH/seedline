@@ -5,10 +5,10 @@ namespace Seedline;
 // Interpret original records so room panels and cross-run lookups share offer identity.
 internal static class RunComparisonOffer
 {
-    internal static JsonObject? RerollParent(JsonObject? offer, int? index = null)
+    internal static JsonObject? RerollParent(JsonObject? offer)
     {
         if (offer?["parent"] == null || offer.Parent is not JsonArray offers ||
-            RerollParent(offers, index ?? offers.IndexOf(offer)) is not int previous ||
+            RerollParent(offers, offers.IndexOf(offer)) is not int previous ||
             !JsonNode.DeepEquals(offers[previous]!["at"], offer["at"])) return null;
         return offers[previous]!.AsObject();
     }
