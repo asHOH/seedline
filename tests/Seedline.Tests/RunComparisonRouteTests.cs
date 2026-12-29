@@ -224,6 +224,7 @@ public class RunComparisonRouteTests
         var a = ActTwo(); var b = ActTwo(golden: true);
         var cols = RunComparisonData.RouteColumns(a, b, 1);
         Assert.Equal(18, cols.Length);
+        Assert.True(cols[2].Shared); // Equal ordinary coordinates can still match after the live overlay splits.
         Assert.All(cols.Skip(14).Take(2), c => { Assert.Null(c.A); Assert.NotNull(c.B); });
         Assert.Equal(14, cols[16].A); Assert.Equal(16, cols[16].B); Assert.True(cols[16].Shared);
         Assert.Equal(15, cols[17].A); Assert.Equal(17, cols[17].B); Assert.True(cols[17].Shared);
@@ -256,6 +257,8 @@ public class RunComparisonRouteTests
         b["map_point_history"]![0]![0]!["player_stats"]![0]!["cards_removed"] = JsonNode.Parse("""[{"id":"CARD.SPOILS_MAP"}]""");
         Assert.False(RunComparisonData.UsesSpoilsMap(b, 1));
         var both = ActTwo(golden: true, spoils: true);
+        Assert.Equal(ActLayout.GoldenCompass, RunComparisonData.RecordedLayout(both, 1));
+        Assert.False(RunComparisonData.RouteColumns(ActTwo(spoils: true), both, 1)[2].Shared);
         Assert.All(RunComparisonData.RouteColumns(ActTwo(golden: true), both, 1), c => Assert.True(c.Shared));
     }
 

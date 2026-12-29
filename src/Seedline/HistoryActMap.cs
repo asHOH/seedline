@@ -280,8 +280,9 @@ internal sealed partial class RunComparisonScreen
             if (string.IsNullOrEmpty(h.Seed) ||
                 h.BuildId != ModEntry.GameBuild.Split('/')[0] || !h.Modifiers.All(RunModifiers.SupportsHistory) ||
                 RunComparisonData.BuildFromRecords(run.Records).ConflictsWith(new(ModEntry.GameBuild, true, false))) return null;
-            if (RunComparisonData.GoldenCompassAct(run.Json) == act) return new GoldenPathActMap(NullRunState.Instance);
-            var spoils = RunComparisonData.UsesSpoilsMap(run.Json, act);
+            var layout = RunComparisonData.RecordedLayout(run.Json, act);
+            if (layout == ActLayout.GoldenCompass) return new GoldenPathActMap(NullRunState.Instance);
+            var spoils = layout == ActLayout.Spoils;
             if (spoils && !RunComparisonData.SupportsSpoilsHistoryLayout(run.Records)) return null;
             var hunterId = new ModelId("MODIFIER", "BIG_GAME_HUNTER");
             var hunter = h.Modifiers.Any(m => m.Id == hunterId);

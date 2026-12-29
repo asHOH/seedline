@@ -3,6 +3,8 @@ using MegaCrit.Sts2.Core.Entities.Ascension;
 
 namespace Seedline;
 
+internal enum ActLayout { Standard, Spoils, GoldenCompass }
+
 // Saved runs project native fields separately. Raw history files already contain both parts.
 internal readonly record struct HistoryView(JsonObject History, JsonObject? Records)
 {
@@ -97,12 +99,12 @@ internal static class RunComparisonData
         var right = (b["map_point_history"] as JsonArray)?.ElementAtOrDefault(act) as JsonArray ?? [];
         string? Type(JsonArray points, int? i) => i is { } index ? (points.ElementAtOrDefault(index)?["rooms"] as JsonArray)?
             .FirstOrDefault()?["room_type"]?.GetValue<string>() : null;
-        var goldenA = GoldenCompassAct(a) == act;
-        var goldenB = GoldenCompassAct(b) == act;
-        var padA = act == 1 && goldenB && !goldenA;
-        var padB = act == 1 && goldenA && !goldenB;
-        // Relic map hooks run after deck-card hooks, so Golden Compass replaces Spoils Map's layout.
-        var differentMaps = (UsesSpoilsMap(a, act) && !goldenA) != (UsesSpoilsMap(b, act) && !goldenB);
+        var layoutA = RecordedLayout(a, act);
+        var layoutB = RecordedLayout(b, act);
+        var padA = act == 1 && layoutB == ActLayout.GoldenCompass && layoutA != layoutB;
+        var padB = act == 1 && layoutA == ActLayout.GoldenCompass && layoutA != layoutB;
+        // Only a one-sided Spoils Map rules out ordinary coordinate matches.
+        var split = (layoutA == ActLayout.Spoils) != (layoutB == ActLayout.Spoils);
         // Hive has 14 ordinary rows; GoldenPathActMap has 16. Insert gaps before the final campfire.
         Dictionary<int, int> Slots(JsonArray points, bool pad) => Enumerable.Range(0, points.Count)
             .Where(i => Type(points, i) != null).ToDictionary(i => i + (pad && i >= 14 ? 2 : 0));
@@ -124,12 +126,19 @@ internal static class RunComparisonData
             var coordinate = RecordedCoordinate(first.Records, act, ai ?? -1);
             var other = RecordedCoordinate(partner.Records, act, bi ?? -1);
             var samePosition = coordinate != null && coordinate == other;
-            var differentResolution = !differentMaps && samePosition && typeA != null && typeB != null && typeA != typeB &&
+            var differentResolution = !split && samePosition && typeA != null && typeB != null && typeA != typeB &&
                 mapA == "unknown" && mapB == "unknown";
-            return new RouteColumn(i, ai, bi, anchor || sameTypes && samePosition && !differentMaps, differentResolution,
+            return new RouteColumn(i, ai, bi, anchor || sameTypes && samePosition && !split, differentResolution,
                 anchor || coordinate != null && other != null);
         }).ToArray();
     }
+
+    // Relic map hooks run after deck-card hooks, so Golden Compass replaces Spoils Map's layout.
+    internal static ActLayout EffectiveLayout(bool goldenCompass, bool spoilsMap) =>
+        goldenCompass ? ActLayout.GoldenCompass : spoilsMap ? ActLayout.Spoils : ActLayout.Standard;
+
+    internal static ActLayout RecordedLayout(JsonObject history, int act) =>
+        EffectiveLayout(GoldenCompassAct(history) == act, UsesSpoilsMap(history, act));
 
     internal static int? GoldenCompassAct(JsonObject history) =>
         ((history["players"]?[0]?["relics"] as JsonArray)?

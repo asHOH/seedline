@@ -346,6 +346,14 @@ internal sealed partial class LiveMapComparison : Control
         return new(act, run.Ascension, run.Floor(act, 0), previousNode, points, run.Records);
     }
 
+    private static ActLayout LiveLayout(RunState run, int act)
+    {
+        var golden = run.Map is GoldenPathActMap || run.Map is SavedActMap &&
+            run.Players[0].Relics.Any(r => r.Id.Entry == "GOLDEN_COMPASS" && GameModels.Property<int>(r, "GoldenPathAct") == act);
+        var spoils = run.Map is SpoilsActMap || run.Map is SavedActMap && LiveUsesSpoilsMap(run, act);
+        return RunComparisonData.EffectiveLayout(golden, spoils);
+    }
+
     private static bool LiveUsesSpoilsMap(RunState run, int act)
     {
         if (act != 1) return false;
@@ -384,12 +392,11 @@ internal sealed partial class LiveMapComparison : Control
         rewardFloors = new(pair, current, partner.Room, VisibleVisit);
         if (partner.History.Acts.ElementAtOrDefault(act) != run.Act.Id || act >= partner.History.MapPointHistory.Count) return;
         var partnerPoints = partner.History.MapPointHistory[act];
-        var golden = RunComparisonData.GoldenCompassAct(partner.Json) == act;
-        var liveGolden = run.Map is GoldenPathActMap || run.Map is SavedActMap &&
-            run.Players[0].Relics.Any(r => r.Id.Entry == "GOLDEN_COMPASS" && GameModels.Property<int>(r, "GoldenPathAct") == act);
-        var liveSpoils = run.Map is SpoilsActMap || run.Map is SavedActMap && LiveUsesSpoilsMap(run, act);
-        var sameLayout = golden == liveGolden && (golden ||
-            RunComparisonData.UsesSpoilsMap(partner.Json, act) == liveSpoils);
+        var layout = RunComparisonData.RecordedLayout(partner.Json, act);
+        var liveLayout = LiveLayout(run, act);
+        var sameLayout = layout == liveLayout;
+        var golden = layout == ActLayout.GoldenCompass;
+        var liveGolden = liveLayout == ActLayout.GoldenCompass;
         var firstFloor = partner.Room.Floor(act, 0);
         var paths = map.GetNode<Control>("TheMap/Paths");
         ink = MapRouteInk.ForAct(run.Act);
