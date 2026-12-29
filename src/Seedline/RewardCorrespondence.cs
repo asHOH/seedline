@@ -20,6 +20,23 @@ internal sealed class RewardCorrespondence
     internal Match<Draw>? Item(JsonObject item) => draws.GetValueOrDefault(item);
     internal bool UniqueDraw(JsonObject item) => a.UniqueDraw(item) || b.UniqueDraw(item);
 
+    // A duplicate leaves its key in the index with no unique record. It cannot prove absence.
+    internal bool UnpairedCardOffer(JsonObject offer)
+    {
+        var key = (string)offer["address"]!;
+        if (!UniqueCardOffer(offer) || a.Offers.ContainsKey(key) == b.Offers.ContainsKey(key)) return false;
+        // Legacy relic pickers can record only the selected draw, even a later slot.
+        return !offer["items"]!.AsArray().OfType<JsonObject>().Any(item =>
+            Item(item)?.Other.Offer.Record is { } other && (string?)other["kind"] == "grant" &&
+            RunComparisonOffer.Picker((string?)other["source"]) == CardPickerKind.ImplicitSkip);
+    }
+
+    internal bool UnpairedDraw(JsonObject item)
+    {
+        var key = ((string)item["type"]!, (string)item["entry"]!);
+        return UniqueDraw(item) && a.Draws.ContainsKey(key) != b.Draws.ContainsKey(key);
+    }
+
     internal RewardCorrespondence(JsonObject? left, JsonObject? right)
     {
         a = Index(left);

@@ -225,6 +225,11 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
             }
             // An ambiguous match, absent coverage or interrupted choice cannot prove an extra opportunity.
             var unknown = first.Length > 1 || second.Length > 1 || !a.Complete || !b.Complete;
+            if (!unknown)
+            {
+                if (first is [var onlyLeft] && onlyLeft.Floor <= endB) tally.Unpaired(onlyLeft);
+                if (second is [var onlyRight] && onlyRight.Floor <= endA) tally.Unpaired(onlyRight);
+            }
             foreach (var (observation, onLeft) in first.Select(o => (o, true)).Concat(second.Select(o => (o, false))))
                 foreach (var side in observation.Standalone ?? [observation])
                 {
@@ -586,17 +591,18 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
     private static IEnumerable<string> BundleKeys(IEnumerable<JsonNode[]> groups, Func<JsonNode, string> key) =>
         groups.Select(group => string.Join("/", group.Select(key).Order(StringComparer.Ordinal))).Order(StringComparer.Ordinal);
 
+    private static IEnumerable<string> BaseCardOptions(Value[] menu) => BundleKeys(
+        menu.Select(v => v.Faces).OfType<JsonNode[]>(), card => ItemState(card, baseCard: true).ToJsonString());
+
     private static Difference CardOfferChoice(Value[] left, Value[] right, Value[] leftOnly, Value[] rightOnly, bool shared)
     {
-        static IEnumerable<string> Bundles(Value[] picks) =>
-            BundleKeys(picks.Select(p => p.Faces!), f => ItemState(f, baseCard: true).ToJsonString());
         static bool AllChanged(Value[] picks, Value[] changed) =>
             picks.All(p => p.Faces != null) && Changes(picks, changed).Left.Length == 0;
         static IEnumerable<string> Ids(Value[] picks) =>
             picks.SelectMany(p => p.Faces ?? []).Select(f => (string)f["id"]!);
 
         // Picking different versions that were available in both menus still only partly agrees.
-        if (AllChanged(left, leftOnly) && AllChanged(right, rightOnly) && Bundles(left).SequenceEqual(Bundles(right)))
+        if (AllChanged(left, leftOnly) && AllChanged(right, rightOnly) && BaseCardOptions(left).SequenceEqual(BaseCardOptions(right)))
             return Difference.Match;
         return shared || Ids(left).Intersect(Ids(right)).Any() ? Difference.Partial : Difference.Choice;
     }

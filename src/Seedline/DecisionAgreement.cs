@@ -13,9 +13,17 @@ internal sealed partial class DecisionComparison
     internal record struct RewardBreakdown(int UpgradesOnly = 0, int EnchantmentsOnly = 0,
         int DifferentCards = 0, int RelicState = 0, int GoldAmount = 0);
 
+    internal readonly record struct RewardDetails(Rate CardOffers, double? OptionOverlap,
+        int UnpairedCards = 0, int UnpairedDraws = 0, bool Incomplete = false);
+
     internal sealed record Agreement(RouteAgreement Route, Rate Rewards, Rate Decisions, int Unexplained,
-        RewardBreakdown Breakdown = default)
+        RewardBreakdown Breakdown = default, RewardDetails Details = default)
     {
+        internal Rate RewardCoverage => Details.Incomplete ? default :
+            new(Rewards.Total, Rewards.Total + Details.UnpairedCards + Details.UnpairedDraws);
+        internal Rate CardCoverage => Details.Incomplete ? default :
+            new(Details.CardOffers.Total, Details.CardOffers.Total + Details.UnpairedCards);
+        internal Rate ItemsAndGold => new(Rewards.Matches - Details.CardOffers.Matches, Rewards.Total - Details.CardOffers.Total);
         internal int Unchecked => Rewards.Total - Rewards.Matches - Unexplained;
         internal int Other => Unchecked - Breakdown.UpgradesOnly - Breakdown.EnchantmentsOnly -
             Breakdown.DifferentCards - Breakdown.RelicState - Breakdown.GoldAmount;
@@ -25,24 +33,46 @@ internal sealed partial class DecisionComparison
     // opportunity can have a known reward but no comparable decision, or vice versa.
     private sealed class AgreementTally(History left, History right, RewardCorrespondence links)
     {
-        private Rate rewards, decisions;
+        private Rate rewards, decisions, cardOffers;
+        private readonly List<double> overlaps = [];
+        private int unpairedCards, unpairedDraws;
         private int unexplained;
         private RewardBreakdown breakdown;
+        private readonly bool coverageKnown = HasCoverage(left) && HasCoverage(right);
         private readonly bool checkIdentities = left.Complete && right.Complete &&
             left.Records?["environments"] is JsonArray and [JsonObject a] &&
             right.Records?["environments"] is JsonArray and [JsonObject b] &&
             JsonNode.DeepEquals(a, b);
 
-        internal Agreement Summary(RouteAgreement route) => new(route, rewards, decisions, unexplained, breakdown);
+        // Sum in a stable order even if swapping runs changes the order of visits.
+        internal Agreement Summary(RouteAgreement route) => new(route, rewards, decisions, unexplained, breakdown,
+            new(cardOffers, overlaps.Count == 0 ? null : overlaps.Order().Average(),
+                unpairedCards, unpairedDraws, !coverageKnown));
+
+        // Older histories can be marked complete even though declining a relic picker left no offer or grant.
+        private static bool HasCoverage(History run) => run.Complete && !run.Visits.Any(visit =>
+            visit.Stats["relic_choices"] is JsonArray relics && relics.Any(choice =>
+                (bool?)choice!["was_picked"] == true && (string?)choice["choice"] is { } id &&
+                RunComparisonOffer.Picker(id) == CardPickerKind.ImplicitSkip &&
+                !visit.Offers.Any(o => (string?)o["source"] == id && (string?)o["kind"] == "reward")));
+
+        internal void Unpaired(Observation row)
+        {
+            if (!coverageKnown) return;
+            if (row.BaseGold != null) unpairedDraws++;
+            if (row.CardOffer is { } offer && links.UnpairedCardOffer(offer)) unpairedCards++;
+        }
 
         // A Toy Box pickup sequence or a trader menu is one decision but contains several draws.
         internal void CountDraws()
         {
-            var eligible = Candidates(right).ToHashSet();
-            foreach (var item in Candidates(left))
+            var first = Candidates(left).ToArray();
+            var second = Candidates(right).ToArray();
+            if (coverageKnown) unpairedDraws += Extras(first, right) + Extras(second, left);
+            var eligible = second.Select(o => o.Item).ToHashSet();
+            foreach (var (item, _) in first)
             {
-                if (links.Item(item) is not { Other: var other } || !eligible.Contains(other.Item) ||
-                    !IsRewardDraw(item, (string)item["entry"]!)) continue;
+                if (links.Item(item) is not { Other: var other } || !eligible.Contains(other.Item)) continue;
                 var a = item["value"]!;
                 var b = other.Item["value"]!;
                 var match = JsonNode.DeepEquals(ItemState(a), ItemState(b));
@@ -54,9 +84,16 @@ internal sealed partial class DecisionComparison
                 else if (sameId && (string?)item["type"] == "relic") breakdown.RelicState++;
             }
 
-            static IEnumerable<JsonObject> Candidates(History run)
+            int Extras((JsonObject Item, int Floor)[] draws, History other)
             {
-                foreach (var offer in run.Visits.SelectMany(v => v.Offers))
+                var end = other.Visits.LastOrDefault()?.Floor;
+                return draws.Count(o => o.Floor <= end && links.UnpairedDraw(o.Item));
+            }
+
+            static IEnumerable<(JsonObject Item, int Floor)> Candidates(History run)
+            {
+                foreach (var visit in run.Visits)
+                foreach (var offer in visit.Offers)
                 {
                     var kind = (string?)offer["kind"];
                     if (kind is not ("reward" or "grant" or "transform" or "trade") ||
@@ -66,7 +103,7 @@ internal sealed partial class DecisionComparison
                         if (items[i] is not JsonObject item || item["entry"] == null ||
                             kind == "reward" && (string?)item["type"] == "card" ||
                             kind == "grant" && !RunComparisonOffer.ForItem(offer, i).Taken) continue;
-                        yield return item;
+                        if (IsRewardDraw(item, (string)item["entry"]!)) yield return (item, visit.Floor);
                     }
                 }
             }
@@ -115,6 +152,14 @@ internal sealed partial class DecisionComparison
             else breakdown.EnchantmentsOnly++;
         }
 
+        private static double OptionOverlap(Value[] a, Value[] b)
+        {
+            var remaining = BaseCardOptions(a).ToList();
+            var other = BaseCardOptions(b).ToArray();
+            var size = Math.Max(remaining.Count, other.Length);
+            return (double)other.Count(remaining.Remove) / size;
+        }
+
         internal void Cards(Observation a, Observation b, bool changedOffer, bool sameChoice,
             Value[] leftOnly, Value[] rightOnly)
         {
@@ -122,6 +167,8 @@ internal sealed partial class DecisionComparison
             var second = b.CardOffer!;
             if (links.CardOffer(first)?.Other.Record != second) return;
             rewards = rewards.Count(!changedOffer);
+            cardOffers = cardOffers.Count(!changedOffer);
+            overlaps.Add(changedOffer ? OptionOverlap(a.Menu!, b.Menu!) : 1);
             if (changedOffer)
             {
                 // Check shared sequence entries, not event-generated slots or Rug

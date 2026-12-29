@@ -23,7 +23,32 @@ public partial class DecisionComparisonTests
         Assert.Equal(new Rate(22, 33), agreement.Route.Composition);
         Assert.Equal(new Rate(17, 22), agreement.Route.Order);
         Assert.Equal((7.25 + 52.0 / 7 + 4.5) / 33, agreement.Route.Score!.Value, 12);
-        Assert.Equal(new Agreement(agreement.Route, new(55, 57), new(19, 23), 0, new(UpgradesOnly: 2)), agreement);
+        Assert.Equal(new Agreement(agreement.Route, new(55, 57), new(19, 23), 0, new(UpgradesOnly: 2),
+            new(new(18, 20), 1, 6, 16)), agreement);
+        Assert.Equal(new Rate(57, 79), agreement.RewardCoverage);
+        Assert.Equal(new Rate(20, 26), agreement.CardCoverage);
+        Assert.Equal(new Rate(37, 37), agreement.ItemsAndGold);
+    }
+
+    [Fact]
+    public void PerfectMatchesNeedNotHaveHighCoverage()
+    {
+        var runs = Runs("candy-gem");
+        var agreement = Measure(runs[0], runs[1]);
+        Assert.Equal(new Rate(57, 57), agreement.Rewards);
+        Assert.Equal(new Rate(9, 9), agreement.Details.CardOffers);
+        Assert.Equal(new Rate(9, 40), agreement.CardCoverage);
+        Assert.Equal(1, agreement.Details.OptionOverlap);
+    }
+
+    [Fact]
+    public void EachOfferHasEqualWeightEvenWhenExtraPowersChangeMenuSize()
+    {
+        var runs = Runs("counter-pair");
+        var agreement = Measure(runs[0], runs[1]);
+        Assert.Equal(new Rate(8, 21), agreement.Details.CardOffers);
+        Assert.Equal(new Rate(21, 22), agreement.CardCoverage);
+        Assert.Equal((8 + 13 * .75) / 21, agreement.Details.OptionOverlap);
     }
 
     [Fact]
@@ -163,13 +188,13 @@ public partial class DecisionComparisonTests
         var first = items[0]!;
         items.RemoveAt(0);
         items.Add(first);
-        Assert.Equal(new Agreement(default, new(1, 1), new(0, 1), 0), Measure(a, b));
+        Assert.Equal(new Agreement(default, new(1, 1), new(0, 1), 0, Details: new(new(1, 1), 1)), Measure(a, b));
         card["actions"]![0]!["items"]![0] = 1;
         Assert.Equal(new Rate(1, 1), Measure(a, b).Decisions);
         card["actions"] = new JsonArray();
         Assert.Equal(new Rate(0, 1), Measure(a, b).Decisions); // Unopened counts as Skip.
         card["state"] = "unresolved";
-        Assert.Equal(new Agreement(default, new(1, 1), default, 0), Measure(a, b));
+        Assert.Equal(new Agreement(default, new(1, 1), default, 0, Details: new(new(1, 1), 1)), Measure(a, b));
         offers.Add(card.DeepClone());
         Assert.Equal(new Agreement(default, default, default, 0), Measure(a, b));
     }
@@ -182,16 +207,17 @@ public partial class DecisionComparisonTests
         var records = b["seedline_comparison"]!;
         var items = records["offers"]![0]!["items"]!;
         items[1]!["value"]!["current_upgrade_level"] = 1;
-        var changed = new Agreement(default, new(0, 1), default, 0, new(DifferentCards: 1));
-        Assert.Equal(changed with { Breakdown = new(UpgradesOnly: 1) }, Measure(a, b));
+        var changed = new Agreement(default, new(0, 1), default, 0, new(DifferentCards: 1), new(new(0, 1), .5));
+        Assert.Equal(changed with { Breakdown = new(UpgradesOnly: 1), Details = new(new(0, 1), 1) }, Measure(a, b));
         items[1]!["value"]!["id"] = "CARD.C";
         var conflict = changed with { Unexplained = 1, Breakdown = default };
         Assert.Equal(conflict, Measure(a, b));
         items[0]!["value"]!["id"] = "CARD.D";
-        Assert.Equal(conflict, Measure(a, b));
+        Assert.Equal(conflict with { Details = new(new(0, 1), 0) }, Measure(a, b));
         items[0]!["value"]!["id"] = "CARD.A";
         records["complete"] = false;
-        Assert.Equal(changed, Measure(a, b));
+        Assert.Equal(changed with { Details = new(new(0, 1), .5, Incomplete: true) }, Measure(a, b));
+        Assert.Equal(default, Measure(a, b).RewardCoverage);
         records["complete"] = true;
         records["environments"]![0]!["game_build"] = "another";
         Assert.Equal(changed, Measure(a, b));
@@ -202,6 +228,75 @@ public partial class DecisionComparisonTests
         a["seedline_comparison"]!["offers"]![0]!["items"]![1]!["entry"] = rug;
         items[1]!["entry"] = rug;
         Assert.Equal(changed, Measure(a, b));
+    }
+
+    [Fact]
+    public void CoverageCountsKnownMenusBeforeFilteringButExcludesTailsAndAmbiguousDraws()
+    {
+        var a = CardRun();
+        var b = Fire(0, "", length: 2);
+        var menu = a["seedline_comparison"]!["offers"]![0]!;
+        menu["actions"] = new JsonArray();
+        menu["state"] = "unresolved";
+        Assert.Equal(new Rate(0, 1), Measure(a, b).CardCoverage);
+        menu["at"]![1] = 7;
+        Assert.Equal(default, Measure(a, b).CardCoverage);
+        var offers = b["seedline_comparison"]!["offers"]!.AsArray();
+        offers.Add(menu.DeepClone());
+        offers[0]!["at"]![1] = 0;
+        Assert.Equal(new Rate(1, 1), Measure(a, b).CardCoverage);
+        AddRelicDraw(a, 0, 1, "RELIC.TEST", "RELIC.A", 0);
+        Assert.Equal(new Rate(1, 2), Measure(a, b).RewardCoverage);
+        AddRelicDraw(b, 0, 1, "RELIC.TEST", "RELIC.A", 0);
+        offers.Add(offers[1]!.DeepClone());
+        Assert.Equal(new Rate(1, 1), Measure(a, b).RewardCoverage);
+    }
+
+    [Fact]
+    public void LegacyPickerGrantDoesNotProveAnExtraMenu()
+    {
+        var a = CardRun();
+        var offer = a["seedline_comparison"]!["offers"]![0]!;
+        offer["source"] = "RELIC.HEFTY_TABLET";
+        offer["address"] = """["card triple","IRONCLAD","Rare",0]""";
+        offer["items"]![1]!["entry"] = """["card triple","IRONCLAD","Rare",0,1]""";
+        var b = a.DeepClone().AsObject();
+        var grant = b["seedline_comparison"]!["offers"]![0]!;
+        grant["kind"] = "grant";
+        grant["items"]!.AsArray().RemoveAt(0);
+        grant["address"] = grant["items"]![0]!["entry"]!.DeepClone();
+        Assert.Equal(default, Measure(a, b).CardCoverage);
+
+        // A skip could leave just the native receipt for the relic.
+        b["seedline_comparison"]!["offers"] = new JsonArray();
+        b["map_point_history"]![0]![0]!["player_stats"]![0]!["relic_choices"] =
+            JsonNode.Parse("""[{"choice":"RELIC.HEFTY_TABLET","was_picked":true}]""");
+        Assert.True(Measure(a, b).Details.Incomplete);
+        Assert.Equal(default, Measure(a, b).CardCoverage);
+    }
+
+    [Fact]
+    public void OverlapPreservesBundlesAndCopiesButIgnoresActionsAndCardVariants()
+    {
+        var a = CardRun();
+        var b = CardRun();
+        var first = a["seedline_comparison"]!["offers"]![0]!;
+        var second = b["seedline_comparison"]!["offers"]![0]!;
+        second["alternatives"] = new JsonArray("REROLL");
+        second["items"]![0]!["value"]!["current_upgrade_level"] = 1;
+        second["items"]![0]!["value"]!["enchantment"] = JsonNode.Parse("""{"id":"ENCHANTMENT.GLAM"}""");
+        Assert.Equal(1, Measure(a, b).Details.OptionOverlap);
+        first["bundles"] = JsonNode.Parse("[[0,1]]");
+        Assert.Equal(0, Measure(a, b).Details.OptionOverlap);
+        second["bundles"] = JsonNode.Parse("[[1,0]]");
+        Assert.Equal(1, Measure(a, b).Details.OptionOverlap);
+        first.AsObject().Remove("bundles");
+        second.AsObject().Remove("bundles");
+        first["items"]![1]!["value"]!["id"] = "CARD.A";
+        Assert.Equal(.5, Measure(a, b).Details.OptionOverlap);
+        foreach (var offer in new[] { first, second })
+            offer["items"]!.AsArray().Add(JsonNode.Parse("""{"type":"card","value":{"id":"CARD.A"}}"""));
+        Assert.Equal(2.0 / 3, Measure(a, b).Details.OptionOverlap);
     }
 
     [Fact]
@@ -275,9 +370,9 @@ public partial class DecisionComparisonTests
         var b = a.DeepClone().AsObject();
         var second = b["seedline_comparison"]!["offers"]![0]!;
         second["actions"]![0]!["items"] = new JsonArray(0, 1);
-        Assert.Equal(new Agreement(default, new(1, 1), new(0, 1), 0), Measure(a, b));
+        Assert.Equal(new Agreement(default, new(1, 1), new(0, 1), 0, Details: new(new(1, 1), 1)), Measure(a, b));
         first["source"] = "RELIC.HEFTY_TABLET";
-        Assert.Equal(new Agreement(default, new(1, 1), default, 0), Measure(a, b));
+        Assert.Equal(new Agreement(default, new(1, 1), default, 0, Details: new(new(1, 1), 1)), Measure(a, b));
     }
 
     [Fact]
@@ -302,9 +397,9 @@ public partial class DecisionComparisonTests
         var runs = Runs("natural-drift");
         var a = Sample(runs[0], 1);
         var b = Sample(runs[1], 1, 5);
-        Assert.Equal(new Agreement(default, new(2, 2), new(1, 2), 0), Measure(a, b));
+        Assert.Equal(new Agreement(default, new(2, 2), new(1, 2), 0, Details: new(new(2, 2), 1)), Measure(a, b));
         a["seedline_comparison"]!["offers"]![1]!["actions"] = new JsonArray();
-        Assert.Equal(new Agreement(default, new(2, 2), new(0, 1), 0), Measure(a, b));
+        Assert.Equal(new Agreement(default, new(2, 2), new(0, 1), 0, Details: new(new(2, 2), 1)), Measure(a, b));
     }
 
     [Fact]
@@ -320,6 +415,9 @@ public partial class DecisionComparisonTests
             """));
         var b = a.DeepClone().AsObject();
         var other = b["seedline_comparison"]!["offers"]!;
+        other.AsArray().RemoveAt(2);
+        Assert.Equal(new Rate(2, 3), Measure(a, b).RewardCoverage);
+        other.AsArray().Add(offers[2]!.DeepClone());
         other[0]!["kind"] = "grant";
         other[0]!["actions"] = other[1]!["actions"]!.DeepClone();
         other[1]!["kind"] = "reward";

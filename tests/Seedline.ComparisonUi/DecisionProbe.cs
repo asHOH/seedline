@@ -137,6 +137,9 @@ public static partial class Probe
 
         private async Task CheckBreakdown(string original)
         {
+            Check(original.Contains("57/79") && original.Contains("20/26") && original.Contains("18/20") &&
+                original.Contains(NoticeText.Comparison("Base card overlap") + "  100%") && original.Contains("37/37"),
+                "reward coverage, exact offers and option overlap distinguish extra offers from upgrades");
             string[] labels = ["Upgrades only", "Enchantments only", "Cards or quantities", "Relic state", "Gold amount", "Other"];
             Check(original.Contains(NoticeText.Comparison(labels[0]) + "  2") &&
                 labels.Skip(1).All(key => !original.Contains(NoticeText.Comparison(key))),
@@ -144,7 +147,8 @@ public static partial class Probe
 
             // Exercise the tallest tip without editing the recordings.
             var text = await ReadAgreement("agreement-breakdown",
-                new(new(new(22, 33), new(17, 22), .581), new(12, 94), new(19, 23), 1, new(11, 12, 13, 14, 15)));
+                new(new(new(22, 33), new(17, 22), .581), new(12, 94), new(19, 23), 1, new(11, 12, 13, 14, 15),
+                    new(new(10, 48), .845, 10, 12)));
             Check(text.Contains(NoticeText.Comparison("Unchecked differences") + "  81") &&
                 labels.Select((key, i) => NoticeText.Comparison(key) + "  " + (i + 11)).All(text.Contains),
                 "every unchecked subtotal is shown with its own count");
@@ -162,12 +166,13 @@ public static partial class Probe
             var panel = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
             var text = panel.GetNode<RichTextLabel>("%Description").GetParsedText();
             Check(agreement.AccessibilityName == NoticeText.Comparison("Run agreement") && agreement.TooltipText == "" &&
-                new[] { "Route", "Node mix", "In order", "Rewards", "Decisions" }.All(key => text.Contains(NoticeText.Comparison(key))) &&
+                new[] { "Route", "Node mix", "In order", "Rewards", "Coverage", "Card coverage", "Exact offers",
+                    "Base card overlap", "Items and gold", "Decisions" }.All(key => text.Contains(NoticeText.Comparison(key))) &&
                 (fixture != "decisions" || text.StartsWith($"{NoticeText.Comparison("Route")}  {58.1:0.#}%") &&
                     text.Contains("22/33") && text.Contains("17/22")) &&
                 (LongPair || text.Contains(NoticeText.Comparison("Unexplained differences")) && text.Contains(NoticeText.Comparison("Unchecked differences"))) &&
-                text.Count(c => c == '%') == 5 && screen.GetGlobalRect().Encloses(panel.GetGlobalRect()) &&
-                !panel.GetGlobalRect().Intersects(agreement.GetGlobalRect()), "the native agreement tip shows the route score and all four rates beside its trigger");
+                text.Count(c => c == '%') == 10 && screen.GetGlobalRect().Encloses(panel.GetGlobalRect()) &&
+                !panel.GetGlobalRect().Intersects(agreement.GetGlobalRect()), "the native agreement tip shows all scores beside its trigger");
             if (sample == null)
             {
                 Check(panel.GetGlobalRect().Position.Y >= At("FrozenRoutes").GetGlobalRect().End.Y,

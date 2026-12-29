@@ -202,13 +202,17 @@ internal sealed partial class RunComparisonScreen
             Detail("Gold amount", changes.GoldAmount) +
             Detail("Other", totals.Other);
         var route = totals.Route;
-        var score = route.Score is double value ? $"{100 * value:0.#}%" : "—";
-        return $"[gold]{Comparison("Route")}[/gold]  {score}" +
+        static string Percent(double? score) => score is double value ? $"{100 * value:0.#}%" : "—";
+        return $"[gold]{Comparison("Route")}[/gold]  {Percent(route.Score)}" +
             $"\n{Comparison("Node mix")}  {Rate(route.Composition, "0.#")}" +
             $"\n{Comparison("In order")}  {Rate(route.Order, "0.#")}" +
-            $"\n\n[gold]{Comparison("Rewards")}[/gold]  {Rate(totals.Rewards)}\n" +
-            Comparison("Paired card offers, item draws and base gold.") + differences +
-            $"\n\n[gold]{Comparison("Decisions")}[/gold]  {Rate(totals.Decisions)}\n" +
+            $"\n[gold]{Comparison("Rewards")}[/gold]  {Rate(totals.Rewards)}" +
+            $"\n{Comparison("Coverage")}  {Rate(totals.RewardCoverage)}" +
+            $"\n{Comparison("Card coverage")}  {Rate(totals.CardCoverage)}" +
+            $"\n{Comparison("Exact offers")}  {Rate(totals.Details.CardOffers)}" +
+            $"\n{Comparison("Base card overlap")}  {Percent(totals.Details.OptionOverlap)}" +
+            $"\n{Comparison("Items and gold")}  {Rate(totals.ItemsAndGold)}" + differences +
+            $"\n[gold]{Comparison("Decisions")}[/gold]  {Rate(totals.Decisions)}\n" +
             Comparison("Card picks, events and Ancients with equivalent options. Excludes deck targets and unknowns.");
     }
 

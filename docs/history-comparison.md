@@ -42,13 +42,16 @@ In Inventory, press **←** or **→** to move one route column at a time across
 
 With two runs selected, the funnel toggles **Differences only** across Inventory and all three decision tabs. A split gold and blue underline shows it’s on. Changing the filter returns each list to the top. Otherwise each tab remembers its scroll position. Swapping runs keeps the tab and filter.
 
-Hover **%** beside Inventory for an experimental summary of both runs. Each fraction shows matches out of comparable visits or opportunities, even with the filter on. Unknowns and unmatched opportunities don’t count. **—** means there’s nothing to compare.
+Hover **%** beside Inventory for an experimental summary of both runs. Filtering doesn’t change the scores. Agreement counts only comparable visits or opportunities. **—** means there isn’t enough evidence to calculate a measure.
 
 **Route** starts with **Node mix** and lowers the score when matching visits change order. Only matched visits count toward distance. Moving a shop past four shared fights costs more than moving it past one. Each act is scored separately and weighted by the number of comparable visits, so an unfinished act counts only for the visits both runs reached. A question mark counts as **?** even if it led to different rooms.
 
 - **Node mix** counts how many visits match by map symbol within each act, in any order. It leaves out matching [landmarks](comparison-rules.md#agreement-prototype) such as opening fights and bosses, even on different paths.
 - **In order** shows how many of those matches can keep their relative order, allowing gaps. Only acts with at least two shared symbol types count. For example, Shop → Fight → Elite and ? → Shop → Fight match 2/3 by type and 2/2 in order.
-- **Rewards** compares whole card offers, individual item draws and base gold, regardless of what you took. A reward can pair across floors. A high percentage can still mean few rewards paired.
+- **Rewards** counts exact matches among paired rewards, regardless of what you took. Rewards can pair across floors.
+  - **Coverage** shows how many reward opportunities paired out of all known opportunities. **Card coverage** counts only card offers. Four shared offers and one extra in each run give 4/6. Unpaired rewards beyond the shorter run don’t count. Incomplete histories leave coverage unknown.
+  - **Exact offers** compares whole card offers, including upgrades and enchantments. **Items and gold** compares individual item draws and base gold.
+  - **Base card overlap** ignores upgrades and enchantments. Three shared choices out of three in one offer and four in the other give 75%. A bundle counts as one choice. Each paired offer has equal weight, even when the menus differ in size.
 - **Decisions** compares card picks, events and Ancient choices only when the options were equivalent. Prompts that let you choose a card from your deck don’t count because the history doesn’t show every eligible card. Partial matches count as different. Rerolling and choosing from the replacement are separate decisions.
 
 Each changed reward counts once, even if several cards in the offer changed. **Unexplained differences** counts rewards where the same draw produced different items in otherwise comparable records. This alone doesn’t prove a bug.
