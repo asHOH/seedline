@@ -17,15 +17,14 @@ public partial class DecisionComparisonTests
     public void RoutePairCountsEachWholeOfferAndOnlyComparableDecisions()
     {
         var runs = Runs("routes");
-        // Seven shared coordinates plus three pre-boss fires. Of 20 card offers,
-        // two differ by an upgrade. The other 18 add to five comparable prompts.
+        // Two of 20 card offers differ by an upgrade. The other 18 add to five comparable prompts.
         // Excluding matching landmarks leaves 12, 11 and 10 visits in the three acts.
-        var route = new RouteAgreement(new(10, 49), 10, new(22, 33), new(17, 22));
+        var route = new RouteAgreement(new(22, 33), new(17, 22));
         Assert.Equal(new Agreement(route, new(55, 57), new(19, 23), 0), Measure(runs[0], runs[1]));
     }
 
     [Fact]
-    public void RouteCountsCommonPositionsNotRoomOutcomesOrLongerTails()
+    public void RouteUsesSymbolsRegardlessOfCoordinatesOrQuestionMarkOutcomesAndOmitsLongerTails()
     {
         var a = Fire(4, "HEAL", boss: true);
         var b = a.DeepClone().AsObject();
@@ -45,7 +44,7 @@ public partial class DecisionComparisonTests
         b["seedline_comparison"]!["map_coords"]![0]![2] = null;
         while (right.Count > 5) right.RemoveAt(5);
         // A shared ?, a branch, a missing coordinate, then the pre-boss fire and boss.
-        var route = new RouteAgreement(new(3, 4), 2, new(3, 3), new(3, 3));
+        var route = new RouteAgreement(new(3, 3), new(3, 3));
         Assert.Equal(new Agreement(route, default, default, 0), Measure(a, b));
     }
 
@@ -88,7 +87,7 @@ public partial class DecisionComparisonTests
         var b = a.DeepClone().AsObject();
         points[0]!.AsObject().Remove("map_point_type");
         points[1]!["map_point_type"] = "unassigned";
-        Assert.Equal(new RouteAgreement(default, 0, new(1, 1), default), Measure(a, b).Route);
+        Assert.Equal(new RouteAgreement(new(1, 1), default), Measure(a, b).Route);
     }
 
     private static JsonObject CardRun()

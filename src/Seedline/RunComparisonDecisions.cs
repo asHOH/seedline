@@ -190,11 +190,9 @@ internal sealed partial class RunComparisonScreen
             $"\n{Comparison("Unexplained differences")}  {totals.Unexplained}" +
             $"\n{Comparison("Unchecked differences")}  {totals.Unchecked}";
         var route = totals.Route;
-        var landmarks = route.Locations.Matches == 0 ? "" : "\n" + Comparison("{0} at landmarks", route.Landmarks);
-        return $"[gold]{Comparison("Shared stops")}[/gold]  {Rate(route.Locations)}" + landmarks +
-            $"\n[gold]{Comparison("Node mix")}[/gold]  {Rate(route.Composition)}" +
+        return $"[gold]{Comparison("Node mix")}[/gold]  {Rate(route.Composition)}" +
             $"\n[gold]{Comparison("In order")}[/gold]  {Rate(route.Order)}\n" +
-            Comparison("By act, excluding common landmarks. Gaps allowed.") +
+            Comparison("Match map symbols by act, excluding common landmarks. Order allows gaps.") +
             $"\n\n[gold]{Comparison("Rewards")}[/gold]  {Rate(totals.Rewards)}\n" +
             Comparison("Paired card offers, item draws and base gold.") + differences +
             $"\n\n[gold]{Comparison("Decisions")}[/gold]  {Rate(totals.Decisions)}\n" +

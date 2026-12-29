@@ -293,9 +293,9 @@ public class RunComparisonRouteTests
             DecisionComparison.RouteAgreement.Measure(x, y, [[], RunComparisonData.RouteColumns(x, y, 1)]);
 
         var result = Measure(a, b);
-        Assert.Equal(new DecisionComparison.RouteAgreement(new(13, 16), 3, new(10, 11), new(10, 10)), result);
+        Assert.Equal(new DecisionComparison.RouteAgreement(new(10, 11), new(10, 10)), result);
         Assert.Equal(result, Measure(b, a));
-        Assert.Equal(new DecisionComparison.RouteAgreement(new(18, 18), 6, new(12, 12), new(12, 12)), Measure(b, b));
+        Assert.Equal(new DecisionComparison.RouteAgreement(new(12, 12), new(12, 12)), Measure(b, b));
     }
 
     [Fact]
@@ -309,7 +309,7 @@ public class RunComparisonRouteTests
             other["map_point_history"]![1]!.AsArray().RemoveAt(15);
             Assert.True(RunComparisonData.RouteColumns(other, History(), 1)[^1].PreBossFire);
             var fire = RunComparisonData.RouteColumns(other, compass, 1)[^1];
-            Assert.True(fire is { A: 14, B: 16, Shared: true, BothLocated: true, PreBossFire: true });
+            Assert.True(fire is { A: 14, B: 16, Shared: true, PreBossFire: true });
         }
     }
 

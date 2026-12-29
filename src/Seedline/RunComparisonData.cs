@@ -14,7 +14,7 @@ internal readonly record struct HistoryView(JsonObject History, JsonObject? Reco
 // Eligibility reads recorded facts, never the currently installed game or mods.
 internal static class RunComparisonData
 {
-    internal sealed record RouteColumn(int Index, int? A, int? B, bool Shared, bool DifferentResolution, bool BothLocated)
+    internal sealed record RouteColumn(int Index, int? A, int? B, bool Shared, bool DifferentResolution)
     {
         internal bool HasA => A.HasValue;
         internal bool HasB => B.HasValue;
@@ -95,7 +95,7 @@ internal static class RunComparisonData
         var a = first.History;
         var left = (a["map_point_history"] as JsonArray)?.ElementAtOrDefault(act) as JsonArray ?? [];
         if (second is not { } partner)
-            return left.Select((point, i) => new RouteColumn(i, point?["rooms"] is JsonArray { Count: > 0 } ? i : null, null, false, false, false)).ToArray();
+            return left.Select((point, i) => new RouteColumn(i, point?["rooms"] is JsonArray { Count: > 0 } ? i : null, null, false, false)).ToArray();
         var b = partner.History;
         var right = (b["map_point_history"] as JsonArray)?.ElementAtOrDefault(act) as JsonArray ?? [];
         string? Type(JsonArray points, int? i) => i is { } index ? (points.ElementAtOrDefault(index)?["rooms"] as JsonArray)?
@@ -138,12 +138,11 @@ internal static class RunComparisonData
                 typeB == "rest_site" && PreBoss(b, right, layoutB, bi!.Value);
             var anchor = sameTypes && (preBossRest || mapA is "ancient" or "boss");
             var coordinate = RecordedCoordinate(first.Records, act, ai ?? -1);
-            var other = RecordedCoordinate(partner.Records, act, bi ?? -1);
-            var samePosition = coordinate != null && coordinate == other;
+            var samePosition = coordinate != null && coordinate == RecordedCoordinate(partner.Records, act, bi ?? -1);
             var differentResolution = !split && samePosition && typeA != null && typeB != null && typeA != typeB &&
                 mapA == "unknown" && mapB == "unknown";
-            return new RouteColumn(i, ai, bi, anchor || sameTypes && samePosition && !split, differentResolution,
-                anchor || coordinate != null && other != null) { PreBossFire = preBossRest };
+            return new RouteColumn(i, ai, bi, anchor || sameTypes && samePosition && !split, differentResolution)
+            { PreBossFire = preBossRest };
         }).ToArray();
     }
 
