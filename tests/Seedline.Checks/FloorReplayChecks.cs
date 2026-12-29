@@ -39,7 +39,7 @@ public static partial class Checks
         File.WriteAllBytes(SwitchCheckpoint, RunCheckpoints.Encode(original));
         File.Copy(SwitchCheckpoint, Path.Combine(root, "before-disposable.save"));
         File.Copy(ReplayProgressPath, Path.Combine(root, "before-progress.save"));
-        var trial = await HistoryReplay.StartFloor(combat.Source, 1, null);
+        var trial = await HistoryReplay.StartFloor(new(combat.Source, 1), null);
         Assert(RunCheckpoints.Require(trial).Attempt!.Reload == 0 && RunManager.Instance.ToSave(null).NumReloads == 0,
             "a disposable replay of the first room starts with zero reloads");
         await RunManager.Instance.EnterMapCoord(combat.Destination);
@@ -266,13 +266,21 @@ public static partial class Checks
         var pack = $"floor/{reference.Run:N}/pack";
         var originalPack = storage.ReadBytes(pack)!;
         CheckFloorCredit(source);
-        Task<RunState> Launch() => HistoryReplay.StartFloor(source, 2, new(origin, origin));
+        var visit = ReplayVisit.FromHistory(source, 2);
+        Task<RunState> Launch() => HistoryReplay.StartFloor(visit.Replay, new(origin, origin));
         ReplayProfiles.Choice OtherSlot() => new(origin, new ReplayProfiles().Slots.Single(s => s.Number == 3));
         SerializableRun? Cached() => (AccessTools.Field(typeof(NMainMenu), "_readRunSaveResult")
             .GetValue(game.MainMenu!) as ReadSaveResult<SerializableRun>)?.SaveData;
         Task Continue() => (Task)AccessTools.Method(typeof(NMainMenu), "OnContinueButtonPressedAsync").Invoke(game.MainMenu, null)!;
 
         Assert(manager.ActionQueueSet == null && origin.CanStart, "floor replay starts cold with no run services or Continue");
+        Assert(visit.Hp(ReplayPoint.Entry) != null, "the selected entry has a readable preview");
+        File.Move(historyPath, historyPath + ".hidden");
+        try { await Launch(); throw new Exception("Expected a missing history after preview."); }
+        catch (InvalidDataException) { }
+        finally { File.Move(historyPath + ".hidden", historyPath); }
+        Assert(!manager.IsInProgress && !saves.HasRunSave && saves.CurrentProfileId == origin.Number && !HistoryReplay.Launching,
+            "launch rechecks the previewed entry before starting a replay");
         var backup = SwitchCheckpoint + ".backup";
         var original = FloorArchive.Open(reference.Run).Read(reference.Id)!;
         File.WriteAllBytes(backup, original);
@@ -288,7 +296,7 @@ public static partial class Checks
             if (profile == 3) throw new InvalidOperationException("switch failure");
         }
         saves.ProfileIdChanged += InterruptSwitch;
-        try { await HistoryReplay.StartFloor(source, 2, destination); throw new Exception("Expected interrupted activation."); }
+        try { await HistoryReplay.StartFloor(new(source, 2), destination); throw new Exception("Expected interrupted activation."); }
         catch (InvalidOperationException ex) when (ex.Message == "switch failure") { }
         finally { saves.ProfileIdChanged -= InterruptSwitch; }
         Assert(saves.CurrentProfileId == origin.Number && saves.Progress == originalProgress,
@@ -298,7 +306,7 @@ public static partial class Checks
         var field = AccessTools.Field(typeof(RunSaveManager), "_saveStore");
         var store = field.GetValue(disk);
         field.SetValue(disk, new MockGodotFileIo("failed") { ShouldFailWrites = true });
-        try { await HistoryReplay.StartFloor(source, 2, OtherSlot()); throw new Exception("Expected a failed first write."); }
+        try { await HistoryReplay.StartFloor(new(source, 2), OtherSlot()); throw new Exception("Expected a failed first write."); }
         catch (InvalidOperationException ex) when (ex.Message == "Simulated write failure") { }
         finally { field.SetValue(disk, store); }
         Assert(saves.CurrentProfileId == origin.Number && saves.Progress == originalProgress &&
@@ -359,14 +367,14 @@ public static partial class Checks
             var bytes = File.ReadAllBytes(path);
             var map = MegaCrit.Sts2.Core.Nodes.Screens.Map.NMapScreen.Instance!;
             map.IsTraveling = true;
-            await ExpectFailure(() => HistoryReplay.StartFloor(active, 2, null));
+            await ExpectFailure(() => HistoryReplay.StartFloor(new(active, 2), null));
             map.IsTraveling = false;
             using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None))
                 Assert(!FloorReplay.CanLeave(active), "unreadable Continue cannot authorize leaving play");
             File.WriteAllBytes(path, original);
-            await ExpectFailure(() => HistoryReplay.StartFloor(active, 2, null));
+            await ExpectFailure(() => HistoryReplay.StartFloor(new(active, 2), null));
             File.WriteAllBytes(path, bytes);
-            await ExpectFailure(() => HistoryReplay.StartFloor(active, 2, new(origin, origin)));
+            await ExpectFailure(() => HistoryReplay.StartFloor(new(active, 2), new(origin, origin)));
             var records = RunCheckpoints.Require(active).Comparison.Records;
             var opening = FloorReference.Find(source.Records, 1)!.Value;
             var earlier = FloorReplay.LiveCheckpoints(active)[(1, ReplayPoint.Entry)];
@@ -379,7 +387,7 @@ public static partial class Checks
             var link = records["replay_source"]!;
             var revision = (string)link["history_revision"]!;
             link["history_revision"] = Guid.NewGuid().ToString();
-            try { await HistoryReplay.StartFloor(active, 1, null); throw new Exception("Expected missing inherited entry."); }
+            try { await HistoryReplay.StartFloor(new(active, 1), null); throw new Exception("Expected missing inherited entry."); }
             catch (InvalidDataException) { }
             Assert(manager.DebugOnlyGetState() == active && !HistoryReplay.Launching && FloorReplay.CanLeave(active),
                 "stale Continue, same profile and a replaced source fail before leaving the run");
@@ -387,8 +395,8 @@ public static partial class Checks
             records["replay_prefix"] = prefix;
 
             await FloorArchive.Pending;
-            await CheckRewindConflict(() => HistoryReplay.StartFloor(active, 2, null));
-            var interrupted = HistoryReplay.StartFloor(active, 2, null);
+            await CheckRewindConflict(() => HistoryReplay.StartFloor(new(active, 2), null));
+            var interrupted = HistoryReplay.StartFloor(new(active, 2), null);
             Assert(game.Transition.InTransition, "live replay starts its wipe before leaving play");
             map.IsTraveling = true;
             try { await ExpectFailure(() => interrupted); }
@@ -398,7 +406,7 @@ public static partial class Checks
                 "travel during the wipe reveals the original run and releases input");
 
             saves.ProfileIdChanged += InterruptSwitch;
-            try { await HistoryReplay.StartFloor(active, 2, OtherSlot()); throw new Exception("Expected interrupted activation."); }
+            try { await HistoryReplay.StartFloor(new(active, 2), OtherSlot()); throw new Exception("Expected interrupted activation."); }
             catch (InvalidOperationException ex) when (ex.Message == "switch failure") { }
             finally { saves.ProfileIdChanged -= InterruptSwitch; }
             Assert(game.MainMenu != null && !manager.IsInProgress && saves.CurrentProfileId == origin.Number &&
@@ -406,7 +414,7 @@ public static partial class Checks
             await Continue();
             active = manager.DebugOnlyGetState()!;
             bytes = File.ReadAllBytes(path);
-            var replay = await HistoryReplay.StartFloor(active, 2, OtherSlot());
+            var replay = await HistoryReplay.StartFloor(new(active, 2), OtherSlot());
             link = RunCheckpoints.Require(replay).Comparison.Records["replay_source"]!;
             Assert(saves.CurrentProfileId == 3 && saves.HasRunSave && replay.TotalFloor == 2 &&
                 LiveMapComparison.ActivePartner == null && link["history"] == null && link["history_revision"] == null &&
@@ -451,12 +459,12 @@ public static partial class Checks
             var originalFloors = saves.Progress.FloorsClimbed;
             var originalTime = saves.Progress.TotalPlaytime;
             var choice = OtherSlot();
-            await ExpectFailure(() => HistoryReplay.StartFloor(source, 2, choice with
+            await ExpectFailure(() => HistoryReplay.StartFloor(new(source, 2), choice with
             {
                 Destination = choice.Destination with { Id = "replaced" }
             }));
             disk.Saved += FailSavedCallback;
-            try { await HistoryReplay.StartFloor(source, 2, choice); throw new Exception("Expected a failed Saved callback."); }
+            try { await HistoryReplay.StartFloor(new(source, 2), choice); throw new Exception("Expected a failed Saved callback."); }
             catch (InvalidOperationException ex) when (ex.Message == "callback failure") { }
             finally { disk.Saved -= FailSavedCallback; }
             Assert(saves.CurrentProfileId == 3 && Cached() is { IsCustomGame: true } && !manager.IsInProgress,
@@ -470,12 +478,12 @@ public static partial class Checks
             File.WriteAllBytes(otherBackup, originBytes);
             try
             {
-                await ExpectFailure(() => HistoryReplay.StartFloor(source, 2, choice));
+                await ExpectFailure(() => HistoryReplay.StartFloor(new(source, 2), choice));
                 Assert(saves.CurrentProfileId == origin.Number && originBytes.SequenceEqual(File.ReadAllBytes(otherBackup)),
                     "a newly occupied backup-only destination blocks the confirmed choice");
             }
             finally { File.Delete(otherBackup); }
-            var other = await HistoryReplay.StartFloor(source, 2, choice);
+            var other = await HistoryReplay.StartFloor(new(source, 2), choice);
             var crossLink = RunCheckpoints.Require(other).Comparison.Records["replay_source"]!;
             var locator = crossLink["history"]!.Deserialize<HistoryId>()!;
             var viewed = FloorReplay.Parent(crossLink, 3)!;
@@ -551,7 +559,7 @@ public static partial class Checks
             static byte[]? Read(string path) => File.Exists(path) ? File.ReadAllBytes(path) : null;
             var before = paths.Select(Read).ToArray();
             var histories = saves.GetAllRunHistoryNames().Order().ToArray();
-            Task<RunState> Start() => HistoryReplay.StartFloor(source, 2, null);
+            Task<RunState> Start() => HistoryReplay.StartFloor(new(source, 2), null);
             void Unchanged(string exit)
             {
                 Assert(!DisposableReplay.Active && saves.Progress == progress &&
@@ -622,7 +630,7 @@ public static partial class Checks
         var intact = File.ReadAllBytes(SwitchCheckpoint);
         Assert(RunCheckpoints.Require(FloorReplay.Resolve(resumed, 1)).RunId == reference.Run,
             "Continue resolves earlier rooms independently of the manually selected partner");
-        var scratch = await HistoryReplay.StartFloor(resumed, 2, null);
+        var scratch = await HistoryReplay.StartFloor(new(resumed, 2), null);
         Assert(DisposableReplay.Active && !manager.ShouldSave && scratch.TotalFloor == 2 &&
             LiveMapComparison.ActivePartner == null && intact.SequenceEqual(File.ReadAllBytes(SwitchCheckpoint)),
             "a live disposable replay leaves the active save intact even with all profiles occupied");
@@ -662,7 +670,7 @@ public static partial class Checks
 
         await game.ReturnToMainMenu();
         await WaitForFloor(() => !game.Transition.InTransition, "menu before victory replay");
-        var victoryRun = await HistoryReplay.StartFloor(source, 2, new(origin, origin), ReplayPoint.Victory);
+        var victoryRun = await HistoryReplay.StartFloor(new(source, 2), new(origin, origin), ReplayPoint.Victory);
         await WaitForFloor(() => NOverlayStack.Instance?.Peek() is NRewardsScreen, "victory rewards");
         var victorySave = saves.LoadRunSave().SaveData!;
         Assert(victorySave.NumReloads == 1 &&
@@ -754,7 +762,7 @@ public static partial class Checks
             Assert(DisposableReplay.Active && LiveMapComparison.ActivePartner?.HistoryId == imported.HistoryId,
                 "Play again follows the imported route rather than the identical personal run");
             await game.ReturnToMainMenu();
-            var trial = await HistoryReplay.StartFloor(imported, 2, new(origin, origin));
+            var trial = await HistoryReplay.StartFloor(new(imported, 2), new(origin, origin));
             var parent = RunCheckpoints.Require(trial).Comparison.Records["replay_source"]!;
             Assert(FloorReplay.Parent(parent, 3)?.HistoryId == imported.HistoryId &&
                 LiveMapComparison.ActivePartner?.HistoryId == imported.HistoryId,
@@ -775,7 +783,7 @@ public static partial class Checks
             Assert(File.ReadAllBytes(path).SequenceEqual(storage.ReadBytes(stored)!) && storage.Delete(stored),
                 "playing the import leaves the bundle byte-exact");
             File.Delete(path);
-            try { await HistoryReplay.StartFloor(active, 1, null); throw new Exception("Expected a missing imported checkpoint."); }
+            try { await HistoryReplay.StartFloor(new(active, 1), null); throw new Exception("Expected a missing imported checkpoint."); }
             catch (InvalidDataException) { }
             Assert(manager.DebugOnlyGetState() == active && FloorReplay.Parent(parent, 0) == null &&
                 FloorReplay.Resolve(source, 1).Revision == reference.Revision && originalPack.SequenceEqual(storage.ReadBytes(pack)!),
@@ -785,7 +793,7 @@ public static partial class Checks
         }
 
         // Archive the state after a hit in an event fight, before card rewards are generated.
-        var eventRun = await HistoryReplay.StartFloor(source, 1, new(origin, origin));
+        var eventRun = await HistoryReplay.StartFloor(new(source, 1), new(origin, origin));
         var point = eventRun.Map.GetPointsInRow(1).First();
         point.PointType = MapPointType.Unknown;
         eventRun.AddVisitedMapCoord(point.coord);
@@ -810,7 +818,7 @@ public static partial class Checks
         await game.ReturnToMainMenu();
         game.MainMenu!.AbandonRun();
         var eventHistory = new SavedRun(saves.LoadRunHistory($"{eventStart}.run").SaveData!);
-        var replay = await HistoryReplay.StartFloor(eventHistory, 2, new(origin, origin), ReplayPoint.Victory);
+        var replay = await HistoryReplay.StartFloor(new(eventHistory, 2), new(origin, origin), ReplayPoint.Victory);
         await WaitForFloor(() => NOverlayStack.Instance?.Peek() is NRewardsScreen, "event combat rewards");
         var restored = replay.Players[0];
         Assert(replay.BaseRoom is EventRoom && replay.CurrentRoom is CombatRoom { IsPreFinished: true } &&

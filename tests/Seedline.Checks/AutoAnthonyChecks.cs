@@ -185,7 +185,7 @@ public static partial class Checks
         SaveManager.Instance.DeleteCurrentRun();
         await NGame.Instance!.ReturnToMainMenu();
         var origin = new ReplayProfiles().Origin;
-        var fork = await HistoryReplay.StartFloor(combat.Source, 2, new(origin, origin));
+        var fork = await HistoryReplay.StartFloor(new(combat.Source, 2), new(origin, origin));
         // Entering combat updates SurpriseKnowledge alongside the saved pool.
         static string Pool(SerializableRun saved) => saved.Modifiers.SelectMany(m => m.Props?.strings ?? [])
             .Single(p => p.name == "PoolSnapshot").value;

@@ -57,9 +57,8 @@ internal sealed record ReplaySource(string Caption, int? Ascension = null, strin
     }
 }
 
-internal sealed record ReplayVisit(int Floor, MapPointHistoryEntry Point, ReplaySource Side, Color Accent,
-    bool Entry, bool Victory, string? Problem, Func<ReplayPoint, SerializableRun> Resolve,
-    Func<ReplayProfiles.Choice?, ReplayPoint, Task> Start)
+internal sealed record ReplayVisit(FloorReplay Replay, MapPointHistoryEntry Point, ReplaySource Side, Color Accent,
+    bool Entry, bool Victory, string? Problem)
 {
     // Room totals can include rewards taken after victory. Preview the checkpoint itself,
     // caching only the numbers for this dialog. Launch always checks the archive again.
@@ -70,18 +69,18 @@ internal sealed record ReplayVisit(int Floor, MapPointHistoryEntry Point, Replay
         if (health.TryGetValue(start, out var hp)) return hp;
         try
         {
-            var player = Resolve(start).Players[0];
+            var player = Replay.Resolve(start).Save.Players[0];
             hp = (player.CurrentHp, player.MaxHp);
         }
         catch (Exception error)
         {
             // A synced history can outlive the local archive. Keep the existing launch error.
-            MegaCrit.Sts2.Core.Logging.Log.Warn($"Seedline: could not preview floor {Floor} HP: {error.Message}");
+            MegaCrit.Sts2.Core.Logging.Log.Warn($"Seedline: could not preview floor {Replay.Floor} HP: {error.Message}");
         }
         return health[start] = hp;
     }
 
-    internal string Title => Comparison("Replay from floor {0}", Floor);
+    internal string Title => Comparison("Replay from floor {0}", Replay.Floor);
     internal bool CanChoose => Problem == null && Entry && Victory;
     internal ReplayPoint Default => !Entry && Victory ? ReplayPoint.Victory : ReplayPoint.Entry;
 
@@ -97,9 +96,7 @@ internal sealed record ReplayVisit(int Floor, MapPointHistoryEntry Point, Replay
             ? Comparison("No checkpoint was recorded for this visit.")
             : !HistoryReplay.CanReplay(run.History) ? Comparison("This run is incompatible with the current game.") : null;
         side ??= new(FormatDate(run.History), run.History.Ascension, Imported: run.HistoryId.Source == HistorySource.Imported);
-        return new(floor, point, side, accent ?? Neutral, entry, victory, problem,
-            start => FloorReplay.Resolve(run, floor, start).Save,
-            (choice, start) => HistoryReplay.StartFloor(run, floor, choice, start));
+        return new(new(run, floor), point, side, accent ?? Neutral, entry, victory, problem);
     }
 
     // Older archives can include a victory after the run ended. History lacks the save's WinTime.
@@ -114,7 +111,7 @@ internal sealed record ReplayVisit(int Floor, MapPointHistoryEntry Point, Replay
 
 internal static class FloorReplayMenu
 {
-    internal static void Choose(Control owner, ReplayVisit[] visits, bool live = false, Action? cancel = null)
+    internal static void Choose(Control owner, ReplayVisit[] visits, Action? cancel = null)
     {
         if (HistoryReplay.Launching || NModalContainer.Instance?.OpenModal != null) return;
         NHoverTipSet.Clear();
@@ -123,12 +120,12 @@ internal static class FloorReplayMenu
             Notice(visits[0].Title, reason);
             return;
         }
-        ReplayProfilePicker.ChooseForFloor(visits, live, cancel, Start);
+        ReplayProfilePicker.ChooseForFloor(visits, cancel, Start);
 
         async Task Start(ReplayVisit visit, ReplayProfiles.Choice? choice, ReplayPoint start)
         {
             if (!GodotObject.IsInstanceValid(owner) || !owner.IsInsideTree()) return;
-            try { await visit.Start(choice, start); }
+            try { await HistoryReplay.StartFloor(visit.Replay, choice, start); }
             catch (Exception error)
             {
                 MegaCrit.Sts2.Core.Logging.Log.Warn($"Seedline: floor replay failed: {error}");

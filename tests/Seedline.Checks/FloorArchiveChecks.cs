@@ -49,7 +49,7 @@ public static partial class Checks
             field.SetValue(disk, new MockGodotFileIo("failed") { ShouldFailWrites = true });
             try { await saves.SaveRun(room, saveProgress: false); }
             finally { field.SetValue(disk, store); }
-            await ExpectFailure(() => HistoryReplay.StartFloor(run, 2, null));
+            await ExpectFailure(() => HistoryReplay.StartFloor(new(run, 2), null));
             Assert(original.SequenceEqual(File.ReadAllBytes(SwitchCheckpoint)) && manager.DebugOnlyGetState() == run &&
                 !FloorReplay.CanLeave(run), "a failed same-floor victory save invalidates the old entry");
         }

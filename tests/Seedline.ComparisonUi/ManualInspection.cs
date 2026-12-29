@@ -231,7 +231,7 @@ public static partial class Probe
 
         await NGame.Instance!.ReturnToMainMenu();
         var origin = new ReplayProfiles().Origin;
-        var saved = await HistoryReplay.StartFloor(source, 8, new(origin, origin));
+        var saved = await HistoryReplay.StartFloor(new(source, 8), new(origin, origin));
         var original = RunCheckpoints.CurrentCheckpoint(saved)!;
         var (picker, _) = await OpenRouteSettings();
         await Screenshot("inspection-replay-map", 1);

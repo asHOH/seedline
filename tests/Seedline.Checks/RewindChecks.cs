@@ -123,7 +123,7 @@ public static partial class Checks
                 Files().Length == checkpoints.Count &&
                 checkpoints.All(p => File.Exists(p.Key) && p.Value.SequenceEqual(File.ReadAllBytes(p.Key)));
 
-            var trial = await HistoryReplay.StartFloor(original, 1, null);
+            var trial = await HistoryReplay.StartFloor(new(original, 1), null);
             _ = Room(1); // A lazy history read also used to clear the checkpoint directory.
             Assert(Preserved(), "disposable setup and history reads preserve Rewind checkpoints and run counters");
             foreach (var coord in new[] { second.coord, third.coord })

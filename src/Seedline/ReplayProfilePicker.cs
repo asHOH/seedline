@@ -49,10 +49,10 @@ internal static class ReplayProfilePicker
     internal static void ChooseProfile(ReplayProfiles profiles, bool once, Action<ReplayProfiles.Choice?> launch) =>
         ShowProfiles(profiles, once, (choice, _, _) => launch(choice));
 
-    internal static void ChooseForFloor(ReplayVisit[] visits, bool live, Action? cancel,
+    internal static void ChooseForFloor(ReplayVisit[] visits, Action? cancel,
         Func<ReplayVisit, ReplayProfiles.Choice?, ReplayPoint, Task> launch) =>
         ShowProfiles(new ReplayProfiles(), false, (choice, visit, start) => TaskHelper.RunSafely(launch(visit!, choice, start)),
-            visits, live, cancel);
+            visits, cancel);
 
     private const int SourceGap = 8;
 
@@ -108,12 +108,13 @@ internal static class ReplayProfilePicker
     }
 
     private static void ShowProfiles(ReplayProfiles profiles, bool once, Action<ReplayProfiles.Choice?, ReplayVisit?, ReplayPoint> launch,
-        ReplayVisit[]? visits = null, bool live = false, Action? cancel = null)
+        ReplayVisit[]? visits = null, Action? cancel = null)
     {
         var popup = NGenericPopup.Create()!;
         NModalContainer.Instance!.Add(popup);
         var panel = popup.GetNode<NVerticalPopup>("VerticalPopup");
         var visit = visits?.FirstOrDefault(v => v.Problem == null) ?? visits?.FirstOrDefault();
+        var live = visit?.Replay.Live != null;
         var start = visit?.Default ?? ReplayPoint.Entry;
         var available = profiles.Slots.Any(s => s.CanStart);
         var disposable = Compatibility.RewindBridge.AllowsDisposableReplay;

@@ -97,10 +97,9 @@ internal static class LiveFloorReplay
                         FloorReplayMenu.Notice(title, Comparison("The current room has no matching Continue."));
                         return;
                     }
-                    var visit = new ReplayVisit(number, point, new(Comparison("Current"), run.AscensionLevel), Neutral,
-                        entry, victory, null, start => FloorReplay.Resolve(run, number, start),
-                        (choice, start) => HistoryReplay.StartFloor(run, number, choice, start));
-                    FloorReplayMenu.Choose(map, [visit], live: true, cancel: () => TaskHelper.RunSafely(ShowRooms(map, run)));
+                    var visit = new ReplayVisit(new(run, number), point, new(Comparison("Current"), run.AscensionLevel),
+                        Neutral, entry, victory, null);
+                    FloorReplayMenu.Choose(map, [visit], cancel: () => TaskHelper.RunSafely(ShowRooms(map, run)));
                 };
             }
         }
