@@ -8,8 +8,9 @@ if (!$InChildProcess) {
     return
 }
 
-$repo = Split-Path -Parent $PSScriptRoot
-$fixture = Join-Path $repo ('.cache/workshop-description-tests/' + [guid]::NewGuid().ToString())
+. "$PSScriptRoot/script-fixtures.ps1"
+$fixture = New-ScriptFixture 'workshop-description'
+trap { if ($fixture) { Write-Warning "Retained test fixture $fixture" }; break }
 New-Item -ItemType Directory -Path "$fixture/scripts", "$fixture/workshop/descriptions", "$fixture/game" -Force | Out-Null
 Copy-Item -LiteralPath "$PSScriptRoot/wait-steam-call.ps1" -Destination "$fixture/scripts"
 $script = Get-Content -Raw -LiteralPath "$PSScriptRoot/update-workshop-descriptions.ps1"
@@ -173,4 +174,5 @@ Invoke-Updater $titles 'Workshop schinese submission unconfirmed*I/O failure*' -
 Invoke-Updater $titles 'Accept the Workshop agreement*english*'
 if ([Steamworks.SteamAPI]::Calls.Contains('submit:schinese')) { throw 'Continued after an agreement error.' }
 
+Remove-ScriptFixture $fixture
 Write-Output 'Workshop localized-page checks passed (no Steam calls).'

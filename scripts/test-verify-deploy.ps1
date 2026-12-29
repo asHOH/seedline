@@ -1,6 +1,7 @@
 $ErrorActionPreference = 'Stop'
-$repo = Split-Path -Parent $PSScriptRoot
-$fixture = Join-Path $repo ('.cache/verify-deploy-tests/' + [guid]::NewGuid().ToString())
+. "$PSScriptRoot/script-fixtures.ps1"
+$fixture = New-ScriptFixture 'verify-deploy'
+trap { if ($fixture) { Write-Warning "Retained test fixture $fixture" }; break }
 New-Item -ItemType Directory -Path "$fixture/scripts", "$fixture/game path", "$fixture/artifacts/Seedline",
     "$fixture/src/Seedline/bin/Release/net9.0" -Force | Out-Null
 Copy-Item -LiteralPath "$PSScriptRoot/verify.ps1" -Destination "$fixture/scripts/verify.ps1"
@@ -185,4 +186,5 @@ Write-Output 'All 18 cases passed.'
 $pwsh = (Get-Process -Id $PID).Path
 $output = & $pwsh -NoProfile -File "$fixture/run-cases.ps1" -Fixture $fixture 2>&1 | Out-String
 if ($LASTEXITCODE -or $output.Trim() -ne 'All 18 cases passed.') { throw "Verify/deploy checks failed: $output" }
+Remove-ScriptFixture $fixture
 Write-Output 'Verify/deploy checks passed (no game installation changed).'

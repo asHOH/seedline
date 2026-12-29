@@ -1,6 +1,7 @@
 $ErrorActionPreference = 'Stop'
-$repo = Split-Path -Parent $PSScriptRoot
-$fixture = Join-Path $repo ('.cache/copy-game-files-tests/' + [guid]::NewGuid().ToString())
+. "$PSScriptRoot/script-fixtures.ps1"
+$fixture = New-ScriptFixture 'copy-game-files'
+trap { if ($fixture) { Write-Warning "Retained test fixture $fixture" }; break }
 $gameDir = Join-Path $fixture 'game path'
 $hostDir = Join-Path $fixture 'host path'
 $managedName = 'data_sts2_windows_x86_64'
@@ -141,4 +142,5 @@ if ([IO.File]::ReadAllText("$release/game.pck") -ne 'new data' -or
     [IO.File]::ReadAllText("$next/game.pck") -ne 'new pack') {
     throw 'Reused an asset across different releases.'
 }
+Remove-ScriptFixture $fixture
 Write-Output 'Game-file copy checks passed.'

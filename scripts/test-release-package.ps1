@@ -1,6 +1,7 @@
 $ErrorActionPreference = 'Stop'
-$repo = Split-Path -Parent $PSScriptRoot
-$fixture = Join-Path $repo ('.cache/release-package-tests/' + [guid]::NewGuid().ToString())
+. "$PSScriptRoot/script-fixtures.ps1"
+$fixture = New-ScriptFixture 'release-package'
+trap { if ($fixture) { Write-Warning "Retained test fixture $fixture" }; break }
 New-Item -ItemType Directory -Path "$fixture/scripts", "$fixture/src/Seedline" -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'package-release.ps1') -Destination "$fixture/scripts/package-release.ps1"
 '{"version":"0.1.0"}' | Set-Content -LiteralPath "$fixture/src/Seedline/Seedline.json"
@@ -110,4 +111,5 @@ catch {
 if (!$rejected -or (Test-Path -LiteralPath "$fixture/artifacts/Seedline-0.2.0.zip") -or (Test-Path -LiteralPath "$fixture/artifacts/Seedline-0.2.0.zip.build.json")) {
     throw 'A failed verification produced a release archive.'
 }
+Remove-ScriptFixture $fixture
 Write-Output 'Release packaging checks passed.'

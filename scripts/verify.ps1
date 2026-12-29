@@ -45,6 +45,7 @@ $workshopJob = Start-ThreadJob -ArgumentList $PSScriptRoot -ScriptBlock {
     & (Join-Path $scripts 'test-workshop-item.ps1') 2>&1
 }
 try {
+    & (Join-Path $PSScriptRoot 'test-script-fixtures.ps1')
     & (Join-Path $PSScriptRoot 'test-release-package.ps1')
     & (Join-Path $PSScriptRoot 'test-workshop-package.ps1')
     & (Join-Path $PSScriptRoot 'test-workshop-descriptions.ps1')
