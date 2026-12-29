@@ -385,7 +385,7 @@ internal sealed partial class LiveMapComparison : Control
                 visits[node] = (coord.row, -1);
         }
         var current = RoomRun.FromLive(run, RunCheckpoints.Require(run).Comparison.Records);
-        var pair = new RunComparisonPair(new(current.Records, n => LiveRooms(current, n)), partner.ComparisonSide());
+        var pair = new RunComparisonPair(current.Records, partner.Room.Records);
         // Current-act visibility follows the mapped visits, including detached partner nodes.
         bool VisibleVisit(int side, int otherAct, int point) => otherAct < act || otherAct == act &&
             visits.Values.Any(v => (side == 0 ? v.Current : v.Partner) == point);
@@ -413,6 +413,7 @@ internal sealed partial class LiveMapComparison : Control
         var columnX = ink.ToLocal(paper.GetGlobalTransform() * new Vector2(paper.Size.X / 2 + paper.Size.Y * .49f, 0)).X;
         bool detached = false;
         NMapPoint? previous = null;
+        RoomComparison? currentRooms = null, partnerRooms = null;
         for (int i = 0; i < partnerPoints.Count; i++)
         {
             var entry = partnerPoints[i];
@@ -496,7 +497,13 @@ internal sealed partial class LiveMapComparison : Control
             visits[target] = (liveIndex, i);
             var connect = ink.Marks.LastOrDefault()?.Index == i - 1 &&
                 (detached || jump || node != null && previous?.Point.Children.Contains(node.Point) == true);
-            var match = liveIndex >= 0 && pair.CompareVisit(act, liveIndex, i) == VisitAgreement.Match;
+            var match = false;
+            if (liveIndex >= 0)
+            {
+                currentRooms ??= LiveRooms(current, act);
+                partnerRooms ??= RoomComparison.FromHistory(partner.Json, pair.RightRecords, act);
+                match = currentRooms.Compare(liveIndex, partnerRooms, i) == VisitAgreement.Match;
+            }
             ink.Marks.Add(new(i, target, art, radius, jump, connect, match));
             previous = node;
         }

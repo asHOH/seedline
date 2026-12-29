@@ -13,11 +13,11 @@ public partial class DecisionComparisonTests
 
     private static Report Read(JsonObject a, JsonObject b, Func<string, string>? name = null)
     {
-        static RunComparisonPair.Side Side(JsonObject run) =>
-            RunComparisonPair.Side.History(run, RunComparisonOffer.WithEventPickup(run, run["seedline_comparison"] as JsonObject));
+        static JsonObject? Records(JsonObject run) =>
+            RunComparisonOffer.WithEventPickup(run, run["seedline_comparison"] as JsonObject);
         var columns = Enumerable.Range(0, Math.Max(a["map_point_history"]!.AsArray().Count, b["map_point_history"]!.AsArray().Count))
             .Select(act => RunComparisonData.RouteColumns(a, b, act)).ToArray();
-        return new DecisionComparison(name ?? (key => key)).Compare(a, b, new(Side(a), Side(b)), columns);
+        return new DecisionComparison(name ?? (key => key)).Compare(a, b, new(Records(a), Records(b)), columns);
     }
 
     private static MenuOption Picked(Detail detail) => Assert.Single(Assert.Single(detail.Menus!), o => o.Picked);

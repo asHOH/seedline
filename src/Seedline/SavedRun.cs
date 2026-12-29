@@ -32,7 +32,6 @@ internal sealed class SavedRun(RunHistory history, HistoryFile? file = null)
     internal RunComparisonInventory Inventory => inventory ??= new(View, HistoryId.File.Name);
     internal HistoryPreviews Previews => previews ??= new(this);
     internal CheckpointInventory? Entry(int? floor) => floor == null ? null : Inventory.Entry(floor.Value);
-    internal RunComparisonPair.Side ComparisonSide() => RunComparisonPair.Side.History(Json, Room.Records);
 
     internal bool IsSharedCopyOf(SavedRun other)
     {

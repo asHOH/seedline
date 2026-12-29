@@ -3354,7 +3354,7 @@ public static partial class Probe
             .Where(o => (string?)o["kind"] == "reward" && (string?)o["items"]?[0]?["type"] == "card")
             .SkipWhile(o => (string?)o["state"] != "rerolled").Take(8).ToArray();
         var rare = RunComparisonOffer.AtPoint(drift.Records, 2, 6).Single(o => (string?)o["items"]?[0]?["type"] == "card");
-        RunComparisonPair.Side Side(bool left)
+        JsonObject Records(bool left)
         {
             var offers = new JsonArray();
             void Visit(int act, int point, int menu, JsonObject? replacement, int? pick)
@@ -3393,18 +3393,17 @@ public static partial class Probe
                 Visit(1, 13, 4, source[5], 2);
                 Visit(2, 1, 6, rare, 2);
             }
-            var records = new JsonObject
+            return new JsonObject
             {
                 ["schema_version"] = drift.Records!["schema_version"]!.DeepClone(),
                 ["complete"] = true,
                 ["offers"] = offers
             };
-            return RunComparisonPair.Side.History(drift.Json, records);
         }
 
         var columns = Enumerable.Range(0, drift.History.MapPointHistory.Count)
             .Select(act => RunComparisonData.RouteColumns(drift.View, drift.View, act)).ToArray();
-        var lines = new DecisionComparison(RunComparisonScreen.DecisionName).Compare(drift.Json, drift.Json, new(Side(true), Side(false)), columns).Lines
+        var lines = new DecisionComparison(RunComparisonScreen.DecisionName).Compare(drift.Json, drift.Json, new(Records(true), Records(false)), columns).Lines
             .Where(l => l.Section == DecisionComparison.Section.Cards).ToArray();
         var floors = drift.Room.MapPointHistory.SelectMany(act => act).ToArray();
         VBoxContainer Sample(float x)

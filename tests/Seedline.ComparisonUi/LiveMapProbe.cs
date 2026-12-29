@@ -747,11 +747,17 @@ public static partial class Probe
         Move(new(25, 75)); await Delay(.2);
         (picker, ahead) = await OpenRouteSettings();
         Check(picker.AccessibilityName.StartsWith(RunFormat.FormatDate(boots), StringComparison.Ordinal), "map retains the chosen partner");
+        if (shifted)
+        {
+            var belts = RunCheckpoints.Require(run).Comparison.Records["potion_belts"]!.AsArray();
+            belts.Remove(belts.Single(row => (int)row![0]! == 2 && (string)row[1]! == "entry"));
+        }
         ahead.ForceToggleTick(); await Delay(.2);
         Check(Ink().Marks.Any(m => m.Index > 8), "look-ahead reveals remaining recorded route");
         Check(!Ink().Marks.Any(m => m.Index >= 8 && m.Match), "current and future discs stay blue");
         if (shifted)
         {
+            Check(!Ink().Marks.Single(m => m.Index == 1).Match, "refresh drops the floor 2 match after its entry belt goes missing");
             map.Set("_targetDragPos", new Vector2(0, map.Call("GetRowScrollPos", 6).AsSingle() - 80));
             await Delay(.8);
             await Inspect(2, 7, 2, "live-revealed-room");

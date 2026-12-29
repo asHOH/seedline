@@ -25,7 +25,7 @@ internal sealed class HistorySelection
             return;
         }
 
-        var pair = new RunComparisonPair(left.ComparisonSide(), right.ComparisonSide());
+        var pair = new RunComparisonPair(left.Room.Records, right.Room.Records);
         RewardFloors = new(pair, left.Room, right.Room);
         matches = [RunComparisonData.HoverMatches(left.Json, pair.LeftRecords, pair.Rewards),
             RunComparisonData.HoverMatches(right.Json, pair.RightRecords, pair.Rewards)];
