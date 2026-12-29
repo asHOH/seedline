@@ -97,6 +97,8 @@ If a run ends during a relic’s pickup effect, show the acquisition and only th
 
 Keep independent follow-up menus separate. Compare each repeated prompt before filtering. Only adjacent simple matches or extras with a common verdict can share a row. Keep each step of Slippery Bridge, Endless Conveyor and Abyssal Baths separate, including extra steps after one run leaves.
 
+For decision agreement at Slippery Bridge, require the same known card state on each prompt, even after Hold On. Use a confirmed removal only for the Overcome that removed it. Otherwise use the entry deck if every copy of the offered card has the same state. An ID alone doesn’t establish equivalence.
+
 For Endless Conveyor, match Jelly Liver targets, Fried Eel and Seapunk Salad grants, and Spicy Snappy upgrades in order, separately by operation. Require one result per corresponding purchase before assigning repeated effects. Observe the Chef upgrades once if possible.
 
 Compare both sides of exchanges, including Relic Trader, The Future of Potions and Wongos. A shared side can give partial agreement. A blind purchase can agree despite different results. Separate Fake Merchant purchases from combat loot and combat rewards from the event fork.

@@ -198,7 +198,20 @@ internal sealed partial class DecisionComparison
             // Exclude the whole prompt, independent of which option either player took.
             static bool Resolved(Observation row) => !row.Unknown && !row.Forced && row.Menu is { Length: > 1 } &&
                 !row.Menu.Any(v => PromptCardChange(v.Id).Chosen || v.Id == RanwidOptions + "RELIC" && v.PaymentState == null);
-            if (Resolved(a) && Resolved(b)) decisions = decisions.Count(sameChoice);
+            if (!Resolved(a) || !Resolved(b)) return;
+            if (a.RepeatingEvent == "EVENT.SLIPPERY_BRIDGE" &&
+                (BridgeCard(left, a) is not { } card || !JsonNode.DeepEquals(card, BridgeCard(right, b)))) return;
+            decisions = decisions.Count(sameChoice);
+        }
+
+        private static JsonObject? BridgeCard(History run, Observation row)
+        {
+            if (row.BridgeCardId is not { } id) return null;
+            // Only the terminal Overcome owns the removal. Earlier prompts can show another copy.
+            if (row.Results?.Where(v => v.Removed).ToArray() is [{ Faces: [var removed] }]) return ItemState(removed);
+            if (!run.Entries.TryGetValue(row.Floor, out var entry)) return null;
+            var copies = entry.Deck.Where(c => (string?)c["id"] == id).Select(c => ItemState(c)).ToArray();
+            return copies.Length > 0 && copies.Skip(1).All(c => JsonNode.DeepEquals(copies[0], c)) ? copies[0] : null;
         }
     }
 }

@@ -1066,6 +1066,47 @@ public partial class DecisionComparisonTests
         var slots = MenuSlots(split.LeftDetail.Menus![0], split.RightDetail.Menus![0]);
         Assert.False(slots[0].Shared);
         Assert.True(slots[1].Shared);
+        Assert.Equal(default, Measure(run, plain).Decisions);
+        Assert.Equal(new Rate(1, 1), Measure(run, run.DeepClone().AsObject()).Decisions);
+    }
+
+    [Fact]
+    public void BridgeComparesTheOfferedCardEvenWhenHoldingOn()
+    {
+        static JsonObject Bridge(bool overcome, params int[] levels)
+        {
+            var run = Fire(0, "");
+            var point = run["map_point_history"]![0]![0]!;
+            point["rooms"]![0] = JsonNode.Parse("""{"room_type":"event","model_id":"EVENT.SLIPPERY_BRIDGE"}""");
+            var records = run["seedline_comparison"]!.AsObject();
+            records["event_menus"] = JsonNode.Parse("""
+                [{"at":[0,0,0],"options":[["SLIPPERY_BRIDGE.pages.INITIAL.options.OVERCOME","CARD.ANGER"],
+                 "SLIPPERY_BRIDGE.pages.INITIAL.options.HOLD_ON_0"],"chosen":1}]
+                """);
+            if (overcome)
+            {
+                records["event_menus"]![0]!["chosen"] = 0;
+                point["player_stats"]![0]!["cards_removed"] = JsonNode.Parse("""[{"id":"CARD.ANGER","current_upgrade_level":1}]""");
+            }
+            if (levels.Length > 0)
+                new CheckpointInventories(records).Record(1, "entry", levels.Select((level, i) =>
+                    new JsonObject { ["id"] = "CARD.ANGER", ["current_upgrade_level"] = level, ["floor_added_to_deck"] = i }), [], new());
+            return run;
+        }
+
+        var hold = Bridge(false, 1, 1);
+        Assert.Equal(new Rate(1, 1), Measure(hold, Bridge(false, 1)).Decisions);
+        Assert.Equal(new Rate(0, 1), Measure(hold, Bridge(true, 0, 1)).Decisions);
+        Assert.Equal(default, Measure(hold, Bridge(false, 0)).Decisions);
+        Assert.Equal(default, Measure(hold, Bridge(false, 0, 1)).Decisions);
+        Assert.Equal(default, Measure(Bridge(false), Bridge(false)).Decisions);
+
+        // The later removal doesn't identify the copy offered before Hold On.
+        var repeated = Bridge(true, 0, 1);
+        var prompts = repeated["seedline_comparison"]!["event_menus"]!.AsArray();
+        prompts[0]!["options"]![1] = "SLIPPERY_BRIDGE.pages.HOLD_ON_0.options.HOLD_ON_1";
+        prompts.Insert(0, hold["seedline_comparison"]!["event_menus"]![0]!.DeepClone());
+        Assert.Equal(new Rate(1, 1), Measure(repeated, repeated.DeepClone().AsObject()).Decisions);
     }
 
     [Fact]

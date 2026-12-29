@@ -120,6 +120,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         internal string? ClaimStatus { get; init; }
         internal string? RelicSource { get; init; }
         internal string? OptionArgument { get; init; }
+        internal string? BridgeCardId { get; init; }
         internal Value[]? RelicPayout { get; init; }
         internal TicketPayout? Ticket { get; init; }
         internal string? RepeatingEvent { get; init; }
