@@ -39,6 +39,8 @@ Compute [the summary](history-comparison.md#route-and-inventory) once per histor
 
 Split reward differences by opportunity, not by item. Flag a difference as **unexplained** only for different item identities at the same unique draw within that pair, with complete records and one identical recorded environment per run. Within card menus, check only shared card triples and individual identity draws, excluding event-specific slots and Dingy Rug replacements. Leave the rest **unchecked**. A shifted offer in the same room is not a matched draw.
 
+Count each unchecked reward once before grouping rows. For card offers and permanent card draws, count different card identities or copy counts first. Otherwise compare again ignoring only upgrades, then ignoring only enchantments. Use the matching category only if exactly one comparison succeeds. Preserve bundle boundaries and the [card menu rules](#cards). Count changed states of the same relic and different base gold amounts separately. **Other** covers everything left, including ambiguous matches between duplicate cards. Show only nonzero subtotals.
+
 ## Decisions and evidence
 
 One decision resolves one independent opportunity, including required targets. Taking gold, taking a relic and picking a card on one screen are separate. A bundle or multi-pick from one menu is one decision. Rest followed by a Dream Catcher offer is two. Dig produces one decision and one result. Backing out, reopening a menu and failed attempts add no decisions.

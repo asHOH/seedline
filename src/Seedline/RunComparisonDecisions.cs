@@ -170,9 +170,7 @@ internal sealed partial class RunComparisonScreen
         comparisonBar.AddChild(button);
         void ShowTip()
         {
-            if (decisionLines == null) return;
-            var tip = new HoverTip(TipTitle([button.AccessibilityName]), AgreementText(decisionLines.Value.Agreement));
-            NHoverTipSet.CreateAndShow(button, tip, HoverTipAlignment.Left)?.SetFollowOwner();
+            if (decisionLines != null) ShowAgreementTip(button, decisionLines.Value.Agreement);
         }
         void HideTip() => NHoverTipSet.Remove(button);
         button.MouseEntered += ShowTip;
@@ -182,13 +180,27 @@ internal sealed partial class RunComparisonScreen
         button.Hidden += HideTip;
     }
 
+    internal static void ShowAgreementTip(Godot.Button button, DecisionComparison.Agreement totals)
+    {
+        var tip = new HoverTip(TipTitle([button.AccessibilityName]), AgreementText(totals));
+        NHoverTipSet.CreateAndShow(button, tip, HoverTipAlignment.Left)?.SetFollowOwner();
+    }
+
     private static string AgreementText(DecisionComparison.Agreement totals)
     {
         static string Rate(DecisionComparison.Rate rate) => rate.Total == 0 ? "—" :
             $"{rate.Matches}/{rate.Total}  ({100.0 * rate.Matches / rate.Total:0}%)";
+        static string Detail(string label, int count) => count == 0 ? "" : $"\n    · {Comparison(label)}  {count}";
+        var changes = totals.Breakdown;
         var differences = totals.Rewards.Total == totals.Rewards.Matches ? "" :
             $"\n{Comparison("Unexplained differences")}  {totals.Unexplained}" +
-            $"\n{Comparison("Unchecked differences")}  {totals.Unchecked}";
+            $"\n{Comparison("Unchecked differences")}  {totals.Unchecked}" +
+            Detail("Upgrades only", changes.UpgradesOnly) +
+            Detail("Enchantments only", changes.EnchantmentsOnly) +
+            Detail("Cards or quantities", changes.DifferentCards) +
+            Detail("Relic state", changes.RelicState) +
+            Detail("Gold amount", changes.GoldAmount) +
+            Detail("Other", totals.Other);
         return $"[gold]{Comparison("Route overlap")}[/gold]  {Rate(totals.Route)}\n" +
             Comparison("Same spot in columns both runs reached.") +
             $"\n\n[gold]{Comparison("Rewards")}[/gold]  {Rate(totals.Rewards)}\n" +

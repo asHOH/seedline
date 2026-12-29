@@ -19,7 +19,7 @@ public partial class DecisionComparisonTests
         var runs = Runs("routes");
         // Seven shared coordinates plus three pre-boss fires. Of 20 card offers,
         // two differ by an upgrade. The other 18 add to five comparable prompts.
-        Assert.Equal(new Agreement(new(10, 49), new(55, 57), new(19, 23), 0), Measure(runs[0], runs[1]));
+        Assert.Equal(new Agreement(new(10, 49), new(55, 57), new(19, 23), 0, new(UpgradesOnly: 2)), Measure(runs[0], runs[1]));
     }
 
     [Fact]
@@ -89,12 +89,13 @@ public partial class DecisionComparisonTests
         var records = b["seedline_comparison"]!;
         var items = records["offers"]![0]!["items"]!;
         items[1]!["value"]!["current_upgrade_level"] = 1;
-        var changed = new Agreement(default, new(0, 1), default, 0);
-        Assert.Equal(changed, Measure(a, b));
+        var changed = new Agreement(default, new(0, 1), default, 0, new(DifferentCards: 1));
+        Assert.Equal(changed with { Breakdown = new(UpgradesOnly: 1) }, Measure(a, b));
         items[1]!["value"]!["id"] = "CARD.C";
-        Assert.Equal(changed with { Unexplained = 1 }, Measure(a, b));
+        var conflict = changed with { Unexplained = 1, Breakdown = default };
+        Assert.Equal(conflict, Measure(a, b));
         items[0]!["value"]!["id"] = "CARD.D";
-        Assert.Equal(changed with { Unexplained = 1 }, Measure(a, b));
+        Assert.Equal(conflict, Measure(a, b));
         items[0]!["value"]!["id"] = "CARD.A";
         records["complete"] = false;
         Assert.Equal(changed, Measure(a, b));
@@ -108,6 +109,67 @@ public partial class DecisionComparisonTests
         a["seedline_comparison"]!["offers"]![0]!["items"]![1]!["entry"] = rug;
         items[1]!["entry"] = rug;
         Assert.Equal(changed, Measure(a, b));
+    }
+
+    [Fact]
+    public void UpgradeAndEnchantmentCountsRequireOneUnambiguousDifferencePerOffer()
+    {
+        var a = CardRun();
+        var b = CardRun();
+        var first = a["seedline_comparison"]!["offers"]![0]!["items"]!;
+        var second = b["seedline_comparison"]!["offers"]![0]!["items"]!;
+        var enchantment = JsonNode.Parse("""{"id":"ENCHANTMENT.NIMBLE","amount":1}""")!;
+        second[0]!["value"]!["enchantment"] = enchantment;
+        second[1]!["value"]!["enchantment"] = enchantment.DeepClone();
+        Assert.Equal(new RewardBreakdown(EnchantmentsOnly: 1), Measure(a, b).Breakdown);
+        second[0]!["value"]!["current_upgrade_level"] = 1;
+        Assert.Equal(1, Measure(a, b).Other);
+
+        // [A+, enchanted A] versus [enchanted A+, A] matches after either omission.
+        foreach (var items in new[] { first, second }) items[1]!["value"]!["id"] = "CARD.A";
+        first[0]!["value"]!["current_upgrade_level"] = 1;
+        first[1]!["value"]!["enchantment"] = enchantment.DeepClone();
+        second[1]!["value"]!.AsObject().Remove("enchantment");
+        Assert.Equal(1, Measure(a, b).Other);
+    }
+
+    [Fact]
+    public void ChangedMenusKeepBundleBoundariesDuplicateCountsAndSkip()
+    {
+        var a = CardRun();
+        var b = CardRun();
+        var first = a["seedline_comparison"]!["offers"]![0]!;
+        var second = b["seedline_comparison"]!["offers"]![0]!;
+        first["bundles"] = JsonNode.Parse("[[0,1]]");
+        second["bundles"] = JsonNode.Parse("[[1,0]]");
+        second["items"]![0]!["value"]!["current_upgrade_level"] = 1;
+        second["alternatives"] = new JsonArray("Skip", "REROLL", "SACRIFICE");
+        Assert.Equal(new RewardBreakdown(UpgradesOnly: 1), Measure(a, b).Breakdown);
+        second["alternatives"] = new JsonArray("REROLL");
+        Assert.Equal(1, Measure(a, b).Other);
+        second["alternatives"] = new JsonArray("Skip");
+        second["bundles"] = JsonNode.Parse("[[0],[1]]");
+        Assert.Equal(1, Measure(a, b).Other);
+        second["bundles"] = JsonNode.Parse("[[0,1,2]]");
+        second["items"]!.AsArray().Add(JsonNode.Parse("""{"type":"card","value":{"id":"CARD.A"}}"""));
+        Assert.Equal(new RewardBreakdown(DifferentCards: 1), Measure(a, b).Breakdown);
+    }
+
+    [Fact]
+    public void IndividualPermanentCardDrawsUseTheSameStateChecks()
+    {
+        var a = CardRun();
+        var draw = ToothGrant("CARD.ANGER", """["permanent card identity","IRONCLAD_CARD_POOL",0]""", 0, "CardPileCmd.Add");
+        draw["at"] = new JsonArray(0, 1, 0);
+        a["seedline_comparison"]!["offers"] = new JsonArray(draw);
+        var b = a.DeepClone().AsObject();
+        var card = b["seedline_comparison"]!["offers"]![0]!["items"]![0]!["value"]!.AsObject();
+        card.Remove("current_upgrade_level");
+        Assert.Equal(new RewardBreakdown(UpgradesOnly: 1), Measure(a, b).Breakdown);
+        card["enchantment"] = JsonNode.Parse("""{"id":"ENCHANTMENT.NIMBLE"}""");
+        Assert.Equal(1, Measure(a, b).Other);
+        card["current_upgrade_level"] = 1;
+        Assert.Equal(new RewardBreakdown(EnchantmentsOnly: 1), Measure(a, b).Breakdown);
     }
 
     [Fact]
@@ -170,6 +232,9 @@ public partial class DecisionComparisonTests
         other[1]!["kind"] = "reward";
         other[1]!["actions"] = new JsonArray();
         Assert.Equal(new Agreement(default, new(3, 3), default, 0), Measure(a, b));
+        other[2]!["items"]![0]!["value"] = 15;
+        Assert.Equal(new RewardBreakdown(GoldAmount: 1), Measure(a, b).Breakdown);
+        other[2]!["items"]![0]!["value"] = 14;
         other[2]!["actions"] = new JsonArray();
         other[0]!["items"]![0]!["value"]!["id"] = "POTION.B";
         Assert.Equal(new Rate(2, 3), Measure(a, b).Rewards);
@@ -191,12 +256,22 @@ public partial class DecisionComparisonTests
         var changed = Score();
         Assert.Equal(new Rate(76, 77), changed.Rewards);
         Assert.Equal(1, changed.Unchecked);
+        Assert.Equal(new RewardBreakdown(RelicState: 1), changed.Breakdown);
+        var mask = offers[1]["items"]![0]!["value"]!;
+        var wax = mask["props"];
+        mask["props"] = null;
+        var two = Score();
+        Assert.Equal(new Rate(75, 77), two.Rewards);
+        Assert.Equal((2, 2, 0), (two.Unchecked, two.Breakdown.RelicState, two.Other));
+        mask["props"] = wax;
         ice["id"] = "RELIC.STRAWBERRY";
-        Assert.Equal(changed with { Unexplained = 1 }, Score());
+        var conflict = changed with { Unexplained = 1, Breakdown = default };
+        Assert.Equal(conflict, Score());
         foreach (var offer in offers) offer["source"] = "RelicReward.OnSelect";
-        Assert.Equal(changed with { Unexplained = 1 }, Score());
+        Assert.Equal(conflict, Score());
         runs[1]["seedline_comparison"]!["environments"]![0]!["game_build"] = "another";
-        Assert.Equal(changed, Score());
+        Assert.Equal(changed with { Breakdown = default }, Score());
+        Assert.Equal(1, Score().Other);
     }
 
     [Fact]

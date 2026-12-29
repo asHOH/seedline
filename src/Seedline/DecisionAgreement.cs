@@ -10,9 +10,15 @@ internal sealed partial class DecisionComparison
         internal Rate Count(bool match) => new(Matches + (match ? 1 : 0), Total + 1);
     }
 
-    internal sealed record Agreement(Rate Route, Rate Rewards, Rate Decisions, int Unexplained)
+    internal record struct RewardBreakdown(int UpgradesOnly = 0, int EnchantmentsOnly = 0,
+        int DifferentCards = 0, int RelicState = 0, int GoldAmount = 0);
+
+    internal sealed record Agreement(Rate Route, Rate Rewards, Rate Decisions, int Unexplained,
+        RewardBreakdown Breakdown = default)
     {
         internal int Unchecked => Rewards.Total - Rewards.Matches - Unexplained;
+        internal int Other => Unchecked - Breakdown.UpgradesOnly - Breakdown.EnchantmentsOnly -
+            Breakdown.DifferentCards - Breakdown.RelicState - Breakdown.GoldAmount;
     }
 
     // Count unique paired observations before suppressing or grouping rows. A single
@@ -21,6 +27,7 @@ internal sealed partial class DecisionComparison
     {
         private Rate rewards, decisions;
         private int unexplained;
+        private RewardBreakdown breakdown;
         private readonly bool checkIdentities = left.Complete && right.Complete &&
             left.Records?["environments"] is JsonArray and [JsonObject a] &&
             right.Records?["environments"] is JsonArray and [JsonObject b] &&
@@ -32,7 +39,7 @@ internal sealed partial class DecisionComparison
             foreach (var act in columns)
                 foreach (var column in act)
                     if (column.BothLocated) route = route.Count(column.Shared || column.DifferentResolution);
-            return new(route, rewards, decisions, unexplained);
+            return new(route, rewards, decisions, unexplained, breakdown);
         }
 
         // A Toy Box pickup sequence or a trader menu is one decision but contains several draws.
@@ -45,8 +52,13 @@ internal sealed partial class DecisionComparison
                     !IsRewardDraw(item, (string)item["entry"]!)) continue;
                 var a = item["value"]!;
                 var b = other.Item["value"]!;
-                rewards = rewards.Count(JsonNode.DeepEquals(ItemState(a), ItemState(b)));
-                if (checkIdentities && (string?)a["id"] != (string?)b["id"]) unexplained++;
+                var match = JsonNode.DeepEquals(ItemState(a), ItemState(b));
+                rewards = rewards.Count(match);
+                if (match) continue;
+                var sameId = (string?)a["id"] == (string?)b["id"];
+                if (checkIdentities && !sameId) unexplained++;
+                else if ((string?)item["type"] == "card") CardDifference([[a]], [[b]]);
+                else if (sameId && (string?)item["type"] == "relic") breakdown.RelicState++;
             }
 
             static IEnumerable<JsonObject> Candidates(History run)
@@ -74,9 +86,44 @@ internal sealed partial class DecisionComparison
                 options.ElementAtOrDefault(slot)?["value"] is JsonObject option && option["relic"] != null;
         }
 
-        internal void Gold(int a, int b) => rewards = rewards.Count(a == b);
+        internal void Gold(int a, int b)
+        {
+            rewards = rewards.Count(a == b);
+            if (a != b) breakdown.GoldAmount++;
+        }
 
-        internal void Cards(Observation a, Observation b, bool changedOffer, bool sameChoice)
+        private void CardDifference(JsonNode[][] a, JsonNode[][] b, bool changedAlternative = false)
+        {
+            static IEnumerable<string> Ids(JsonNode[][] menu) =>
+                menu.SelectMany(group => group).Select(card => (string)card["id"]!).Order(StringComparer.Ordinal);
+            if (!Ids(a).SequenceEqual(Ids(b)))
+            {
+                breakdown.DifferentCards++;
+                return;
+            }
+            if (changedAlternative) return;
+
+            bool EqualWithout(string field)
+            {
+                string Key(JsonNode card)
+                {
+                    var state = ItemState(card);
+                    state.Remove(field);
+                    return state.ToJsonString();
+                }
+                return BundleKeys(a, Key).SequenceEqual(BundleKeys(b, Key));
+            }
+
+            // With duplicates, either omission can hide a change in which copy is enchanted.
+            var upgrades = EqualWithout("current_upgrade_level");
+            var enchantments = EqualWithout("enchantment");
+            if (upgrades == enchantments) return;
+            if (upgrades) breakdown.UpgradesOnly++;
+            else breakdown.EnchantmentsOnly++;
+        }
+
+        internal void Cards(Observation a, Observation b, bool changedOffer, bool sameChoice,
+            Value[] leftOnly, Value[] rightOnly)
         {
             var first = a.CardOffer!;
             var second = b.CardOffer!;
@@ -90,6 +137,12 @@ internal sealed partial class DecisionComparison
                     links.Item(item) is { Other: var other } && other.Offer.Record == second &&
                     RewardCorrespondence.ReadCardDraw(item) is { Rug: false, Kind: "card triple" or "card identity" } &&
                     (string?)item["value"]!["id"] != (string?)other.Item["value"]!["id"])) unexplained++;
+                else
+                {
+                    static JsonNode[][] Groups(Value[] options) => options.Select(o => o.Faces).OfType<JsonNode[]>().ToArray();
+                    static bool Alternative(Value option) => option.Faces == null && !IsRelicAction(option.Id);
+                    CardDifference(Groups(leftOnly), Groups(rightOnly), leftOnly.Any(Alternative) || rightOnly.Any(Alternative));
+                }
                 return;
             }
             if (a.Unknown || b.Unknown || a.Choices.Length == 0 || b.Choices.Length == 0) return;

@@ -582,11 +582,14 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         return row.Subject == null || IsPotion(row.Section) ? text : $"{row.Subject} · {text}";
     }
 
+    // A bundle is one option. Ignore card and option order, not multiplicity or bundle boundaries.
+    private static IEnumerable<string> BundleKeys(IEnumerable<JsonNode[]> groups, Func<JsonNode, string> key) =>
+        groups.Select(group => string.Join("/", group.Select(key).Order(StringComparer.Ordinal))).Order(StringComparer.Ordinal);
+
     private static Difference CardOfferChoice(Value[] left, Value[] right, Value[] leftOnly, Value[] rightOnly, bool shared)
     {
-        // A bundle is one pick. Ignore the order of its cards, not their multiplicity.
-        static IEnumerable<string> Bundles(Value[] picks) => picks.Select(p => string.Join("/",
-            p.Faces!.Select(f => ItemState(f, baseCard: true).ToJsonString()).Order(StringComparer.Ordinal))).Order(StringComparer.Ordinal);
+        static IEnumerable<string> Bundles(Value[] picks) =>
+            BundleKeys(picks.Select(p => p.Faces!), f => ItemState(f, baseCard: true).ToJsonString());
         static bool AllChanged(Value[] picks, Value[] changed) =>
             picks.All(p => p.Faces != null) && Changes(picks, changed).Left.Length == 0;
         static IEnumerable<string> Ids(Value[] picks) =>
@@ -639,7 +642,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
             var changedOffer = m.Any(o => !IsRelicAction(o.Id)) || n.Any(o => !IsRelicAction(o.Id));
             var sameChoice = x.Length + y.Length == 0 || MatchesSkip(choicesA, choicesB, b.HasCardRelic) ||
                 MatchesSkip(choicesB, choicesA, a.HasCardRelic);
-            tally!.Cards(a, b, changedOffer, sameChoice);
+            tally!.Cards(a, b, changedOffer, sameChoice, m, n);
             // Other unclaimed menus establish only that no card was taken.
             static Difference AgainstUnclaimed(Value[] other) =>
                 other.Any(p => p.Faces != null) ? Difference.Result : Difference.Unknown;

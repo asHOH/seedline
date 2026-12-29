@@ -102,6 +102,7 @@ public static partial class Probe
         private async Task CheckAgreement()
         {
             var original = await ReadAgreement("agreement");
+            await CheckBreakdown(original);
             await SwitchTo("Cards");
             Hover("MapHover0_0_11");
             await Delay(.1);
@@ -134,13 +135,29 @@ public static partial class Probe
             Check(Inventory().Length > 0 && filter.ButtonPressed, "the swapped inventory builds on return with the filter active");
         }
 
+        private async Task CheckBreakdown(string original)
+        {
+            string[] labels = ["Upgrades only", "Enchantments only", "Cards or quantities", "Relic state", "Gold amount", "Other"];
+            Check(original.Contains(NoticeText.Comparison(labels[0]) + "  2") &&
+                labels.Skip(1).All(key => !original.Contains(NoticeText.Comparison(key))),
+                "the two changed offers show only the upgrade subtotal");
+
+            // Exercise the tallest tip without editing the recordings.
+            var text = await ReadAgreement("agreement-breakdown",
+                new(new(10, 49), new(12, 94), new(19, 23), 1, new(11, 12, 13, 14, 15)));
+            Check(text.Contains(NoticeText.Comparison("Unchecked differences") + "  81") &&
+                labels.Select((key, i) => NoticeText.Comparison(key) + "  " + (i + 11)).All(text.Contains),
+                "every unchecked subtotal is shown with its own count");
+        }
+
         private async Task CheckSwappedAgreement(string originalAgreement) =>
             Check(await ReadAgreement("agreement-swapped") == originalAgreement,
                 "swapping runs, filtering and changing tabs preserve the full-pair agreement");
 
-        private async Task<string> ReadAgreement(string shot)
+        private async Task<string> ReadAgreement(string shot, DecisionComparison.Agreement? sample = null)
         {
-            Hover("RunAgreement");
+            if (sample == null) Hover("RunAgreement");
+            else RunComparisonScreen.ShowAgreementTip(agreement, sample);
             await Screenshot(shot);
             var panel = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
             var text = panel.GetNode<RichTextLabel>("%Description").GetParsedText();
@@ -149,7 +166,8 @@ public static partial class Probe
                 (LongPair || text.Contains(NoticeText.Comparison("Unexplained differences")) && text.Contains(NoticeText.Comparison("Unchecked differences"))) &&
                 text.Count(c => c == '%') == 3 && screen.GetGlobalRect().Encloses(panel.GetGlobalRect()) &&
                 !panel.GetGlobalRect().Intersects(agreement.GetGlobalRect()), "the native agreement tip shows all three rates beside its trigger");
-            Move(new(20, 20));
+            if (sample == null) Move(new(20, 20));
+            else NHoverTipSet.Remove(agreement);
             await Delay(.2);
             Check(!Tips().Any(), "leaving agreement clears its tip");
             return text;

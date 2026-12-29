@@ -14,7 +14,7 @@ function Assert-ComparisonResult($Result, [string]$Directory, [string[]]$Expecte
         }
         $end = $case.end
         $required = switch ($case.scenario) {
-            'decisions-agreement' { 'agreement','agreement-swapped' }
+            'decisions-agreement' { 'agreement','agreement-breakdown','agreement-swapped' }
             'decisions-cards' { 'decisions-card-inspect','decisions-routes' }
             'decisions-potions' { 'decisions-linked-drops','decisions-replacement-discarded' }
             'decisions-rooms' { 'decisions-relic-inspect','decisions-symbol' }

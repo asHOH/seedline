@@ -48,7 +48,9 @@ Hover **%** beside Inventory for an experimental summary of both runs. Each frac
 - **Rewards** compares whole card offers, individual item draws and base gold, regardless of what you took. A reward can pair across floors. A high percentage can still mean few rewards paired.
 - **Decisions** compares card picks, events and Ancient choices only when the options were equivalent. Prompts that let you choose a card from your deck don’t count because the history doesn’t show every eligible card. Partial matches count as different. Rerolling and choosing from the replacement are separate decisions.
 
-Each changed reward counts once, even if several cards in the offer changed. **Unexplained differences** counts rewards where the same draw produced different items in otherwise comparable records. This alone doesn’t prove a bug. **Unchecked differences** covers the rest, including changes to upgrades or gold amounts alone.
+Each changed reward counts once, even if several cards in the offer changed. **Unexplained differences** counts rewards where the same draw produced different items in otherwise comparable records. This alone doesn’t prove a bug.
+
+**Unchecked differences** groups the remaining rewards by what changed, without guessing why. For example, if only Burning Pact became Burning Pact+, the whole offer counts once under **Upgrades only**. **Other** includes mixed or ambiguous changes. The indented counts add up to the unchecked total.
 
 In **Final** and filtered room entries, **×** means the runs chose different options at the same Ancient, event or card reward and only this run kept the item. Hover it to highlight the other pick. **+** marks other items unique to that run, including a removed card that never appeared in the other run’s deck.
 
