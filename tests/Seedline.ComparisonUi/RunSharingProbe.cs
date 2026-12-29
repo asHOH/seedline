@@ -231,11 +231,12 @@ public static partial class Probe
         Check(!RunBundle.Names().Any(), "a modal blocks drops");
         ReplayChooser().NoButton.ForceClick();
         await Delay(.5);
-        async Task Reject(string file, string expected, string shot)
+        async Task Reject(string file, string expected, string shot, params string[] imports)
         {
             Drop(file);
             await Screenshot(shot);
-            Check(Problem() == NoticeText.Comparison(expected) && !RunBundle.Names().Any(), shot + " explains the failed import");
+            Check(Problem() == NoticeText.Comparison(expected) && bar.Source == HistorySource.Personal &&
+                RunBundle.Names().SequenceEqual(imports), shot + " explains the failure without changing libraries or imports");
             ReplayChooser().NoButton.ForceClick();
             await Delay(.5);
         }
@@ -411,6 +412,21 @@ public static partial class Probe
         Check(bounds.Encloses(status.GetGlobalRect()) && status.GetGlobalRect().End.X < shared.GlobalPosition.X &&
             actions == ActionRects(), "feedback fits beside the switch without shifting the actions");
 
+        var key = $"imports/{source.Name}";
+        var damaged = original.ToArray();
+        damaged[^1] ^= 1;
+        Check(storage.WriteBytes(key, damaged), "damage the stored copy without changing its length");
+        try
+        {
+            await Reject(path, "The existing import differs from this file and was not replaced.", "sharing-duplicate-mismatch", source.Name);
+            Check(damaged.AsSpan().SequenceEqual(storage.ReadBytes(key)), "reimporting never repairs a damaged copy");
+        }
+        finally { Check(storage.WriteBytes(key, original), "restore the stored copy"); }
+
+        var storedPath = Directory.GetFiles(root, source.Name, SearchOption.AllDirectories).Single();
+        using (File.Open(storedPath, FileMode.Open, System.IO.FileAccess.Read, FileShare.None))
+            await Reject(path, "Could not read the existing import. Try again later.", "sharing-duplicate-unreadable", source.Name);
+        Check(original.AsSpan().SequenceEqual(storage.ReadBytes(key)), "a failed read leaves the existing import intact");
         await SelectFile(import, FileDialog.FileModeEnum.OpenFile, path);
         Check(bar.Source == HistorySource.Imported && ImportsView() && RunBundle.Names().Count() == 1,
             "Import file in personal history opens the existing copy and hides export");

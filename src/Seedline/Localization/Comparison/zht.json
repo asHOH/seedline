@@ -17,6 +17,8 @@
   "Export failed. Return to the previous run to retry.": "匯出失敗。請返回原對局重試。",
   "Choose Import file or drop a .seedline file here.": "選擇「匯入」，或將 .seedline 檔案拖到這裡。",
   "Could not open this run. Choose a valid .seedline file.": "無法開啟此對局。請選擇有效的 .seedline 檔案。",
+  "Could not read the existing import. Try again later.": "無法讀取已匯入的對局。請稍後重試。",
+  "The existing import differs from this file and was not replaced.": "此檔案與已匯入的對局不一致。原對局未被覆寫。",
   "Could not save the run. Check free space and write permissions.": "無法儲存對局。請檢查剩餘空間和寫入權限。",
   "Incompatible run. Ask the sender to export it with matching game and Seedline versions.": "此對局不相容。請讓對方使用與你相同的遊戲和不歪種神器版本重新匯出。",
   "Invalid or damaged .seedline file. Ask the sender for a new copy.": ".seedline 檔案無效或已損壞。請讓對方重新傳送。",

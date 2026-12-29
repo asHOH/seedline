@@ -257,7 +257,9 @@ internal static class RunBundle
             name.Substring(split + 1, 32).All(char.IsAsciiHexDigitUpper);
     }
 
-    internal sealed class StorageException() : IOException("Could not store the imported run.");
+    internal sealed class StoredImportReadException() : IOException("Could not read the existing import.");
+    internal sealed class StoredImportMismatchException() : IOException("The existing import differs from the selected file.");
+    internal sealed class ImportWriteException() : IOException("Could not store the imported run.");
 
     internal static (HistoryFile File, int Checkpoints, bool AlreadyImported) Import(string path)
     {
@@ -270,8 +272,12 @@ internal static class RunBundle
         var storage = ModStorage.For(ModEntry.Id);
         var key = $"{Folder}/{name}";
         var exists = storage.Exists(key);
-        if (exists ? !file.AsSpan().SequenceEqual(storage.ReadBytes(key)) : !storage.WriteBytes(key, file))
-            throw new StorageException();
+        if (exists)
+        {
+            var stored = storage.ReadBytes(key) ?? throw new StoredImportReadException();
+            if (!file.AsSpan().SequenceEqual(stored)) throw new StoredImportMismatchException();
+        }
+        else if (!storage.WriteBytes(key, file)) throw new ImportWriteException();
         return (new(HistorySource.Imported, name), entries?.Count ?? 0, exists);
     }
 

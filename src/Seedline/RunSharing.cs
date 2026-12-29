@@ -511,7 +511,9 @@ internal sealed partial class RunComparisonScreen
                 FloorReplayMenu.Notice(Comparison("Import file"), Comparison(error switch
                 {
                     _ when saved => "Run saved but could not be opened. Reopen Run History and try again.",
-                    RunBundle.StorageException => "Could not save the run. Check free space and write permissions.",
+                    RunBundle.StoredImportReadException => "Could not read the existing import. Try again later.",
+                    RunBundle.StoredImportMismatchException => "The existing import differs from this file and was not replaced.",
+                    RunBundle.ImportWriteException => "Could not save the run. Check free space and write permissions.",
                     NotSupportedException => "Incompatible run. Ask the sender to export it with matching game and Seedline versions.",
                     InvalidDataException or JsonException => "Invalid or damaged .seedline file. Ask the sender for a new copy.",
                     IOException or UnauthorizedAccessException => "Could not read the file. Check its location and permissions.",
