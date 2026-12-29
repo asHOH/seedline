@@ -53,6 +53,7 @@ internal sealed partial class RunComparisonScreen
     {
         internal readonly Section[][] Columns = columns;
         internal readonly List<DecisionEntry> Entries = [];
+        internal readonly HashSet<(int Side, int Floor)> Floors = [];
         internal readonly Godot.Button Tab = Button("", "DecisionTab" + id);
         internal readonly string Title = title;
         internal readonly string IconPath = $"res://images/atlases/stats_screen_atlas.sprites/stats_{icon}.tres";
@@ -64,8 +65,20 @@ internal sealed partial class RunComparisonScreen
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
             VerticalScrollMode = ScrollContainer.ScrollMode.Reserve
         };
+
+        internal void AddFloors(DecisionComparison.Line line)
+        {
+            if (line.LeftFloor is int left) Floors.Add((0, left));
+            if (line.RightFloor is int right) Floors.Add((1, right));
+            if (line.LeftDetail.Ticket is { } a) Floors.Add((0, a.Floor));
+            if (line.RightDetail.Ticket is { } b) Floors.Add((1, b.Floor));
+            if (line.Shift is { } shift)
+                foreach (var check in shift.Following) AddFloors(check);
+        }
     }
 
+    private sealed record DecisionSection(IEnumerable<DecisionComparison.Line> All, DecisionComparison.Line[] Measured);
+    private readonly Dictionary<Section, DecisionSection> decisionSections = [];
     private readonly DecisionPage[] decisionPages =
     [
         new("Cards", "Cards", "cards", [Section.Cards]),
@@ -243,14 +256,14 @@ internal sealed partial class RunComparisonScreen
     {
         if (activePage == null) return;
         foreach (var page in decisionPages)
-            foreach (var entry in page.Entries)
-            {
-                if (!visits.Any(m => entry.Targets.Contains(m.Side, m.Floor))) continue;
-                if (page != activePage) LightDecision(page.Tab);
-                else if (entry.Line.Shift == null) LightDecision(entry.Row);
-                else foreach (var band in entry.Targets.DropBands)
-                    if (visits.Any(m => m.Floor == (m.Side == 0 ? band.Left : band.Right))) LightDecision(band.Fill);
-            }
+            if (page != activePage && visits.Any(m => page.Floors.Contains((m.Side, m.Floor)))) LightDecision(page.Tab);
+        foreach (var entry in activePage.Entries)
+        {
+            if (!visits.Any(m => entry.Targets.Contains(m.Side, m.Floor))) continue;
+            if (entry.Line.Shift == null) LightDecision(entry.Row);
+            else foreach (var band in entry.Targets.DropBands)
+                if (visits.Any(m => m.Floor == (m.Side == 0 ? band.Left : band.Right))) LightDecision(band.Fill);
+        }
     }
 
     private void ClearDecisionHighlights()
@@ -270,10 +283,12 @@ internal sealed partial class RunComparisonScreen
     {
         ClearDecisionHighlights();
         ClearChildren(decisionNotices);
+        decisionSections.Clear();
         foreach (var page in decisionPages)
         {
             ClearChildren(page.Scroll);
             page.Entries.Clear();
+            page.Floors.Clear();
             page.Scroll.ScrollVertical = 0;
         }
     }
@@ -283,7 +298,11 @@ internal sealed partial class RunComparisonScreen
 
     private void ShowPage(DecisionPage? page)
     {
-        if (page != null && page.Scroll.GetChildCount() == 0) BuildDecisionRows();
+        if (page != null && page.Scroll.GetChildCount() == 0)
+        {
+            if (decisionSections.Count == 0) PrepareDecisionRows();
+            page.Scroll.AddChild(DecisionRows(page, runs[left.Selected], runs[right.Selected]));
+        }
         activePage = page;
         inventoryTab.SetPressedNoSignal(page == null);
         scroll.Visible = page == null;
@@ -367,7 +386,9 @@ internal sealed partial class RunComparisonScreen
         ShowPage(activePage);
     }
 
-    private void BuildDecisionRows()
+    private bool HiddenMatch(DecisionComparison.Line line) => differencesOnly && line.Difference == Difference.Match;
+
+    private void PrepareDecisionRows()
     {
         var sections = decisionLines!.Value.Lines.ToLookup(line => line.Section);
         foreach (var notice in sections[Section.Coverage])
@@ -375,8 +396,19 @@ internal sealed partial class RunComparisonScreen
             if (notice.Left.Length > 0) decisionNotices.AddChild(Text(notice.Left, 20, Gold));
             if (notice.Right.Length > 0) decisionNotices.AddChild(Text(notice.Right, 20, Blue));
         }
+        // Map hovers need the visible visits even on tabs that have no controls yet.
         foreach (var page in decisionPages)
-            page.Scroll.AddChild(DecisionRows(page, sections, runs[left.Selected], runs[right.Selected]));
+        foreach (var section in page.Columns.SelectMany(c => c))
+        {
+            var all = sections[section];
+            var lines = section == Section.Shops ? DecisionComparison.ShopRows(all) : all;
+            // Hidden potion actions and repeating event steps still set column widths.
+            var measured = lines.Where(line => !HiddenMatch(line) || DecisionComparison.IsPotion(section) || line.RepeatingEvent != null);
+            var rows = (section == Section.Events ? DecisionComparison.EventRows(measured) : measured).ToArray();
+            decisionSections.Add(section, new(all, rows));
+            foreach (var line in rows)
+                if (!HiddenMatch(line)) page.AddFloors(line);
+        }
     }
 
     internal sealed class DecisionTarget(Control owner, TextureRect icon, Func<AbstractModel> read)
@@ -556,7 +588,7 @@ internal sealed partial class RunComparisonScreen
         }
     }
 
-    private Control DecisionRows(DecisionPage page, ILookup<Section, DecisionComparison.Line> sections, SavedRun a, SavedRun b)
+    private Control DecisionRows(DecisionPage page, SavedRun a, SavedRun b)
     {
         var singleColumn = page.Columns.Length == 1;
         var content = Row(singleColumn ? DecisionColumnGap / 2 : DecisionColumnGap);
@@ -567,9 +599,10 @@ internal sealed partial class RunComparisonScreen
         var rightFloors = b.Room.MapPointHistory.SelectMany(act => act).ToArray();
         var endpoints = new Dictionary<DecisionComparison.PotionTrace, DecisionTarget>();
         var choiceSlots = new List<(string Event, Control Slot)>();
+        var cards = decisionSections[Section.Cards].All;
         var reserveRelicAction = page.Columns.Any(c => c.Contains(Section.Cards)) &&
-            sections[Section.Cards].Any(l => l.LeftDetail.RelicAction != null || l.RightDetail.RelicAction != null);
-        var reserveUnopened = singleColumn && sections[Section.Cards].Any(l => l.HasUnopened);
+            cards.Any(l => l.LeftDetail.RelicAction != null || l.RightDetail.RelicAction != null);
+        var reserveUnopened = singleColumn && cards.Any(l => l.HasUnopened);
         foreach (var column in page.Columns)
         {
             var lane = Column(0);
@@ -579,17 +612,14 @@ internal sealed partial class RunComparisonScreen
             foreach (var section in column)
             {
                 var first = true;
-                var sourceSlots = sections[section].Select(l =>
+                var (all, measured) = decisionSections[section];
+                var sourceSlots = all.Select(l =>
                 {
                     var (x, y) = RoomSources(l, leftFloors, rightFloors);
                     return x == null && y == null ? 0 : x == null || y == null || x == y ? 1 : 2;
                 }).DefaultIfEmpty().Max();
-                var subjectWidth = section == Section.Events ? EventNameWidth(sections[section]) : 0;
-                var lines = section == Section.Shops ? DecisionComparison.ShopRows(sections[section]) : sections[section];
-                // Hidden potion actions and repeating event steps still set column widths.
-                var measured = lines.Where(line => !differencesOnly || line.Difference != Difference.Match ||
-                    potions != null || line.RepeatingEvent != null);
-                foreach (var line in section == Section.Events ? DecisionComparison.EventRows(measured) : measured)
+                var subjectWidth = section == Section.Events ? EventNameWidth(all) : 0;
+                foreach (var line in measured)
                 {
                     var target = new DecisionTargets(a, b, line)
                     {
@@ -601,7 +631,7 @@ internal sealed partial class RunComparisonScreen
                     var row = DecisionRow(line, page.Entries.Count, leftFloors, rightFloors, target, potions);
                     if (line.RepeatingEvent is { } key && target.FirstChoiceSlot is { } slot)
                         choiceSlots.Add((key, slot));
-                    if (differencesOnly && line.Difference == Difference.Match)
+                    if (HiddenMatch(line))
                     {
                         row.Name = "HiddenStep";
                         row.Visible = false;
@@ -650,7 +680,7 @@ internal sealed partial class RunComparisonScreen
                 LinkReroll(page.Entries[link.From], page.Entries[link.To], link);
         if (page.Entries.Count == 0)
         {
-            var filtered = page.Columns.SelectMany(c => c).Any(sections.Contains);
+            var filtered = page.Columns.SelectMany(c => c).Any(s => decisionSections[s].All.Any());
             var firstLane = content.GetChildren().OfType<VBoxContainer>().First();
             firstLane.AddChild(Text(Comparison(filtered ? "No recorded differences" : "Nothing to compare"), 24, Muted));
             return content;

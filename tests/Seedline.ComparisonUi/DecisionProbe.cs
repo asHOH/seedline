@@ -103,15 +103,33 @@ public static partial class Probe
         {
             var original = await ReadAgreement("agreement");
             await SwitchTo("Cards");
+            Hover("MapHover0_0_11");
+            await Delay(.1);
+            Check(new[] { "Potions", "Rooms" }.All(id => Tab(id).SelfModulate != Colors.White && Page(id).GetChildCount() == 0),
+                "the floor 12 elite highlights both unopened tabs without building them");
+            await DismissRoom("filter");
             await Select("DecisionFilter");
             Check(At("InventoryBody").GetChildCount() == 0, "filtering Cards defers the hidden inventory");
+            Hover("MapHover0_1_12");
+            await Delay(.1);
+            Check(Tab("Potions").SelfModulate != Colors.White && Page("Potions").GetChildCount() == 0,
+                "floor 30 in a shifted drop group still lights unopened Potions after filtering");
+            await DismissRoom("Potions");
             await SwitchTo("Potions");
             var first = ((RunPicker)At("LeftRun")).Selected;
             await Select("SwapRuns");
             Check(At("InventoryBody").GetChildCount() == 0, "swapping on Potions defers the hidden inventory");
             Check(((RunPicker)At("RightRun")).Selected == first && filter.ButtonPressed && Tab("Potions").ButtonPressed &&
-                PageRows("Potions").Length > 0 && !Rows().Any(r => Is(r, "Match")), "swapping the filtered pair keeps Potions selected and matches hidden");
+                PageRows("Potions").Length > 0 && Page("Cards").GetChildCount() == 0 && Page("Rooms").GetChildCount() == 0,
+                "swapping the filtered pair builds only the selected Potions tab");
             await CheckSwappedAgreement(original);
+            Hover("MapHover0_0_4");
+            await Delay(.1);
+            Check(Tab("Cards").SelfModulate != Colors.White && Page("Cards").GetChildCount() == 0,
+                "the swapped floor 5 pick lights unopened Cards");
+            await DismissRoom("Cards");
+            await VisitOtherTabs();
+            Check(!Rows().Any(r => Is(r, "Match")), "swapping the filtered pair keeps matches hidden on every tab");
             await Select("InventoryTab");
             Check(Inventory().Length > 0 && filter.ButtonPressed, "the swapped inventory builds on return with the filter active");
         }
@@ -152,6 +170,14 @@ public static partial class Probe
             Check(feedback.IsVisibleInTree() && pages.All(p => Tab(p).ButtonPressed == (p == id) && Page(p).Visible == (p == id)) &&
                 !Tips().Any() && !NGame.Instance!.HoverTipsContainer!.HasNode("RoomDetails"),
                 $"selecting {id} leaves just its page active with no stale preview");
+        }
+
+        private async Task VisitOtherTabs()
+        {
+            var current = pages.Single(id => Page(id) == list);
+            foreach (var id in pages)
+                if (id != current) await SwitchTo(id);
+            await SwitchTo(current);
         }
 
         private async Task HoverTab(Button tab, string label)
@@ -452,13 +478,15 @@ public static partial class Probe
             Check(target != null && hovered == target,
                 $"the hovered row follows scrolling under a stationary pointer ({wheel}, {target?.Name}, {hovered?.Name})");
             var offset = list.ScrollVertical;
+            var cardsContent = list.GetChild(0);
             await SwitchTo("Rooms");
             await CheckRewardSections(screen, fixture, filtered: false);
             list.ScrollVertical = 90;
             await Delay(.2);
             var roomsOffset = list.ScrollVertical;
             await SwitchTo("Cards");
-            Check(list.ScrollVertical == offset && roomsOffset > 0, "scrolling Rooms leaves Cards at its previous position");
+            Check(list.GetChild(0) == cardsContent && list.ScrollVertical == offset && roomsOffset > 0,
+                "scrolling Rooms preserves the Cards controls and scroll position");
             ToggleCards();
             Move(new(20, 20));
             await Screenshot("decisions-off");
@@ -620,9 +648,7 @@ public static partial class Probe
                 new[] { "pressed", "hover_pressed" }.All(s => button.GetThemeStylebox(s) is StyleBoxFlat active && active.BgColor == hover.BgColor)),
                 "each tab and the funnel keep the hover highlight while active");
             CheckTabArc(Tab("Cards"), false);
-            await SwitchTo("Potions");
-            await SwitchTo("Rooms");
-            await SwitchTo("Cards");
+            await VisitOtherTabs();
             Check(screen.GetNode("PinnedRooms/RoomPanel0") == pin, "changing tabs retains the pinned room");
         }
 
@@ -792,13 +818,16 @@ public static partial class Probe
             CheckTabArc(state, true);
             ToggleCards();
             await Delay(.2);
-            if (fixture == "decisions")
-                Check(!Descendants(Page("Rooms")).OfType<Label>().Any(l => l.Text == NoticeText.Comparison("Ancients")),
-                    "filtering hides the empty Ancients section");
-            Check(On() && filter.ButtonPressed && pages.All(id => Page(id).ScrollVertical == 0) &&
-                Snapshot(filtering: true).SequenceEqual(expected) && unfiltered.Length > expected.Length &&
-                At("FrozenRoutes").GetGlobalRect() == route,
-                "Differences only keeps each difference in its tab, column and order and leaves the route fixed");
+            Check(On() && filter.ButtonPressed && At("FrozenRoutes").GetGlobalRect() == route,
+                "returning to Cards keeps Differences only active and the route fixed");
+            if (!LongPair)
+            {
+                Hover("MapHover1_0_4");
+                await Delay(.1);
+                Check(CardRow().SelfModulate != Colors.White && Tab("Potions").SelfModulate == Colors.White &&
+                    Page("Potions").GetChildCount() == 0, "filtering excludes the matching floor 5 pickup before opening Potions");
+                await DismissRoom("Potions tab");
+            }
             if (LongPair)
                 Check(Values(PageRows("Cards")[0]) is ["19", "19", ..] &&
                     !PageRows("Cards").Any(r => Values(r)[0] == "29") &&
@@ -809,6 +838,11 @@ public static partial class Probe
                 Check(cardsScroll && !list.GetVScrollBar().Visible, "filtering the branching pair removes the Cards scrollbar");
             await SwitchTo("Potions");
             await SwitchTo("Rooms");
+            if (fixture == "decisions")
+                Check(!Descendants(Page("Rooms")).OfType<Label>().Any(l => l.Text == NoticeText.Comparison("Ancients")),
+                    "filtering hides the empty Ancients section");
+            Check(pages.All(id => Page(id).ScrollVertical == 0) && Snapshot(filtering: true).SequenceEqual(expected) &&
+                unfiltered.Length > expected.Length, "Differences only keeps each difference in its tab, column and order");
             Check(pages.All(id => LaneBounds(id).SequenceEqual(originalLanes[id])),
                 "filtering keeps each tab's column positions and widths even when the scrollbar disappears");
             Check(VerbWidths().All(w => w == verbWidth), "filtering keeps potion icons aligned after the action labels");
@@ -834,6 +868,7 @@ public static partial class Probe
             Filter();
             await Screenshot("decisions-filter-cleared");
             CheckTabArc(Tab("Cards"), false);
+            await VisitOtherTabs();
             Check(!filter.ButtonPressed && Snapshot().SequenceEqual(unfiltered),
                 "turning off the filter restores all rows in their original tabs, columns and order");
         }
@@ -875,9 +910,11 @@ public static partial class Probe
             await CheckSwappedAgreement(originalAgreement);
             CheckPotionTables();
             CheckTabArc(Tab("Potions"), true);
+            if (fixture == "decisions") await CheckSwappedPotionLinks(screen, Page("Potions"));
+            Check(On() && Tab("Potions").ButtonPressed && filter.ButtonPressed, "swapping keeps the filtered Potions tab open");
+            await VisitOtherTabs();
             CheckDecisionLayout(PageRows("Potions"));
             CheckExtraColors();
-            if (fixture == "decisions") await CheckSwappedPotionLinks(screen, Page("Potions"));
             Check(On() && Tab("Potions").ButtonPressed && filter.ButtonPressed && !Rows().Any(r => Is(r, "Match")) &&
                 Values(CardRow()) is ["5", "7", ..] && Framed(CardRow(), Headbutt, LeftPick) && Framed(CardRow(), Eye, RightPick),
                 "swapping keeps the filter and reverses the displayed picks and floors");
