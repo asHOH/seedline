@@ -202,7 +202,7 @@ While playing a saved replay, you can also pick recorded rooms before its starti
 
 ## Play again
 
-Start a fresh Custom Run with the original seed, character, acts, mode, Ascension and modifiers. The game build must be compatible with your installation. Enable Auto-Anthonyology for balance-adjusted runs. Seedline restores the switch with a fresh card pool. Match other mod settings yourself.
+Start a fresh Custom Run with the original seed, character, acts, mode, Ascension and modifiers. **Play again** appears only if the game build is compatible and Seedline can restore the starting settings. Enable Auto-Anthonyology for balance-adjusted runs. Seedline restores the switch with a fresh card pool. Match other mod settings yourself.
 
 Choose **Do not save** to play without adding a save, history or progress, even if every profile has an unfinished run. Choose **Exit replay** in Pause to leave. If Play again has a remembered profile, use the profile icon to choose **Do not save** just this once.
 

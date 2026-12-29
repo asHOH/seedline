@@ -94,7 +94,7 @@ internal sealed record ReplayVisit(FloorReplay Replay, MapPointHistoryEntry Poin
             ? Comparison("Newer checkpoint format. Room replay unavailable.")
             : !entry && !victory
             ? Comparison("No checkpoint was recorded for this visit.")
-            : !HistoryReplay.CanReplay(run.History) ? Comparison("This run is incompatible with the current game.") : null;
+            : !HistoryReplay.Compatible(run.History) ? Comparison("This run is incompatible with the current game.") : null;
         side ??= new(FormatDate(run.History), run.History.Ascension, Imported: run.HistoryId.Source == HistorySource.Imported);
         return new(new(run, floor), point, side, accent ?? Neutral, entry, victory, problem);
     }

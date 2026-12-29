@@ -271,10 +271,30 @@ public static partial class Probe
             await Delay(.3);
         }
 
-        var broken = JsonNode.Parse(JsonSerializationUtility.ToJson(source.History))!;
+        var broken = JsonNode.Parse(RunHistoryLabels.SerializeHistory(source.History))!;
         broken["modifiers"] = JsonNode.Parse("""[{"id":"MODIFIER.CHARACTER_CARDS","props":{"ints":[{"name":"CharacterModel","value":1}]}}]""");
         var damaged = JsonSerializationUtility.FromJson<RunHistory>(broken.ToJsonString()).SaveData!;
-        Check(HistoryReplay.CanReplay(damaged), "a displayable history can have invalid modifier properties");
+        Check(SavedRun.CanInspect(damaged) && !HistoryReplay.CanReplay(damaged),
+            "invalid modifier properties block Play again without blocking inspection");
+        var older = Directory.GetFiles(root, "*.run", SearchOption.AllDirectories).Min()!;
+        var bytes = File.ReadAllBytes(older);
+        try
+        {
+            var displayed = JsonNode.Parse(bytes)!;
+            displayed["modifiers"] = broken["modifiers"]!.DeepClone();
+            File.WriteAllText(older, displayed.ToJsonString());
+            history.GetNode<NRunHistoryArrowButton>("LeftArrow").ForceClick();
+            await Delay(.35);
+            Check(history.GetNode<NConfirmButton>("CompareSeedlineRuns").IsVisibleInTree() &&
+                !history.GetNode<NConfirmButton>("ReplaySeedlineRun").IsVisibleInTree(),
+                "Run History offers inspection but hides Play again for malformed modifier settings");
+            await Screenshot("invalid-replay-modifier");
+        }
+        finally { File.WriteAllBytes(older, bytes); }
+        history.GetNode<NRunHistoryArrowButton>("RightArrow").ForceClick();
+        await Delay(.35);
+        Check(history.GetNode<NConfirmButton>("ReplaySeedlineRun").IsVisibleInTree(),
+            "returning to the valid history restores Play again");
         var switches = new List<int>();
         saves.ProfileIdChanged += switches.Add;
         try { await HistoryReplay.Start(new(damaged), choice); }

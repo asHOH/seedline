@@ -50,7 +50,7 @@ internal static class HistoryReplay
         }
     }
 
-    internal static bool CanReplay(RunHistory h) =>
+    internal static bool Compatible(RunHistory h) =>
         RunBundle.Limit(h)?.HistoryOnly != true &&
         !string.IsNullOrWhiteSpace(h.Seed) && RunComparisonData.AscensionGroup(h.Ascension) >= 0 &&
         h.Acts.Count > 0 && h.Acts.All(id => ModelDb.GetByIdOrNull<ActModel>(id) != null) &&
@@ -58,6 +58,21 @@ internal static class HistoryReplay
         h.Modifiers.All(RunModifiers.CanReplay) &&
         !RunComparisonData.BuildFromRecords(RunHistoryLabels.ComparisonRecords(h))
             .ConflictsWith(new(ModEntry.GameBuild, true, false));
+
+    // Play again uses starting settings. Room replay validates the full modifiers in its own save.
+    private static List<ModifierModel> PrepareModifiers(RunHistory history) =>
+        RunModifiers.Settings(history.Modifiers).Select(RunModifiers.Restore).ToList();
+
+    internal static bool CanReplay(RunHistory history)
+    {
+        if (!Compatible(history)) return false;
+        try { PrepareModifiers(history); return true; }
+        catch (InvalidDataException error)
+        {
+            Log.Warn($"Seedline: cannot play this history again: {error.Message}");
+            return false;
+        }
+    }
 
     private static void RestoreOrigin(SaveManager saves, int origin, ProgressState progress)
     {
@@ -204,10 +219,10 @@ internal static class HistoryReplay
         Launching = true;
         try
         {
-            // Deserializing modifier properties can still fail on a displayable history.
+            if (!Compatible(h)) throw new InvalidDataException("The selected history is no longer compatible.");
             var character = ModelDb.GetById<CharacterModel>(h.Players[0].Character);
             var acts = h.Acts.Select(ModelDb.GetById<ActModel>).ToList();
-            var modifiers = RunModifiers.Settings(h.Modifiers).Select(ModifierModel.FromSerializable).ToList();
+            var modifiers = PrepareModifiers(h);
             if (choice == null) DisposableReplay.Begin(saves);
             else source = choice.Activate(source);
             var player = Player.CreateForNewRun(character, saves.GenerateUnlockStateFromProgress(), 1);

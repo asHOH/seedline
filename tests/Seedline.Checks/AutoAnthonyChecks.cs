@@ -182,6 +182,23 @@ public static partial class Checks
         TestMode.IsOn = false;
         var combat = await ArchiveCombat(reloadOpening: false, run);
         var archived = JsonNode.Parse(combat.Entry)!["modifiers"]!;
+        // Saved counters are not starting settings. Only a room replay needs to restore them.
+        var broken = JsonNode.Parse(combat.Entry)!;
+        var adjustments = broken["modifiers"]!.AsArray().Single(m => (string?)m!["id"] == modifier.Id.ToString())!;
+        adjustments["props"] = JsonNode.Parse("""{"strings":[{"name":"CompletedCombats","value":"invalid"}]}""");
+        var ending = JsonNode.Parse(RunHistoryLabels.SerializeHistory(combat.Source.History))!;
+        ending["modifiers"] = broken["modifiers"]!.DeepClone();
+        var damaged = new SavedRun(JsonSerializationUtility.FromJson<RunHistory>(ending.ToJsonString()).SaveData!);
+        Assert(HistoryReplay.CanReplay(damaged.History), "Play again discards malformed saved balance counters");
+        var reference = FloorReference.Find(damaged.Records, 2)!.Value;
+        // Hold the history fixed. Only the archived modifier changes between the two reads.
+        FloorReplay.Decode(damaged, 2, reference, combat.Entry);
+        try
+        {
+            FloorReplay.Decode(damaged, 2, reference, System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(broken));
+            throw new Exception("Room replay accepted malformed saved balance counters.");
+        }
+        catch (InvalidDataException) { Assert(true, "room replay validates the full balance modifier"); }
         SaveManager.Instance.DeleteCurrentRun();
         await NGame.Instance!.ReturnToMainMenu();
         var origin = new ReplayProfiles().Origin;

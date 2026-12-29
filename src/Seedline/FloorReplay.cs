@@ -87,7 +87,7 @@ internal sealed class FloorReplay
         var file = id.File;
         SavedRun Current(RunHistory history)
         {
-            if (history.StartTime != id.StartTime || !SavedRun.CanInspect(history) || !HistoryReplay.CanReplay(history) ||
+            if (history.StartTime != id.StartTime || !SavedRun.CanInspect(history) || !HistoryReplay.Compatible(history) ||
                 FloorReference.Find(RunHistoryLabels.ComparisonRecords(history), floor, reference.Point) != reference)
                 throw new InvalidDataException("The selected floor history is unavailable or changed.");
             return new(history, file);
@@ -299,6 +299,7 @@ internal sealed class FloorReplay
     // Vanilla can drop unknown rooms and relics or substitute deprecated inventory items.
     private static void CheckModels(SerializableRun save)
     {
+        foreach (var modifier in save.Modifiers) RunModifiers.Restore(modifier);
         static bool Missing(ModelId? id) => id == null || ModelDb.GetByIdOrNull<AbstractModel>(id) == null;
         var player = save.Players[0];
         if (save.PreFinishedRoom is { } victory)

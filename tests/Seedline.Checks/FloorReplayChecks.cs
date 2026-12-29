@@ -246,6 +246,32 @@ public static partial class Checks
         Reject<InvalidDataException>(RunBundle.Create(current.ToJsonString(), null).File);
     }
 
+    private static void CheckReplayModifiers(SavedRun source, FloorReference reference, byte[] original)
+    {
+        var history = JsonNode.Parse(RunHistoryLabels.SerializeHistory(source.History))!;
+        var checkpoint = JsonNode.Parse(original)!;
+        foreach (var (target, valid) in new[] { ("CHARACTER.IRONCLAD", true), ("CHARACTER.MISSING", false), (null, false) })
+        {
+            var modifier = new JsonObject { ["id"] = "MODIFIER.CHARACTER_CARDS" };
+            if (target != null)
+                modifier["props"] = new JsonObject { ["model_ids"] = new JsonArray(new JsonObject { ["name"] = "CharacterModel", ["value"] = target }) };
+            // Match the history and checkpoint so the settings equality check cannot mask a missing dependency.
+            history["modifiers"] = new JsonArray(modifier);
+            checkpoint["modifiers"] = history["modifiers"]!.DeepClone();
+            var run = new SavedRun(JsonSerializationUtility.FromJson<RunHistory>(history.ToJsonString()).SaveData!);
+            Assert(HistoryReplay.Compatible(run.History) && HistoryReplay.CanReplay(run.History) == valid,
+                $"Play again checks the Character Cards target ({target ?? "absent"})");
+            var loaded = false;
+            try
+            {
+                FloorReplay.Decode(run, 2, reference, JsonSerializer.SerializeToUtf8Bytes(checkpoint));
+                loaded = true;
+            }
+            catch (InvalidDataException) { }
+            Assert(loaded == valid, $"room replay checks the archived Character Cards target ({target ?? "absent"})");
+        }
+    }
+
     private static async Task CheckFloorReplay(string root)
     {
         var manager = RunManager.Instance;
@@ -283,6 +309,7 @@ public static partial class Checks
             "launch rechecks the previewed entry before starting a replay");
         var backup = SwitchCheckpoint + ".backup";
         var original = FloorArchive.Open(reference.Run).Read(reference.Id)!;
+        CheckReplayModifiers(source, reference, original);
         File.WriteAllBytes(backup, original);
         await ExpectFailure(Launch);
         Assert(!File.Exists(SwitchCheckpoint) && File.Exists(backup), "backup-only slot blocks launch");
