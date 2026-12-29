@@ -181,7 +181,9 @@ Hover separately drawn cards for their own positions, including Lasting Candy’
 
 Start a separate Custom Run from a room you visited. To leave floor 19 by another path, replay floor 19. For a shared room, choose the run by its date and a distinguishing detail such as Ascension or outcome. Otherwise the source is shown automatically.
 
-**Room entry** starts when you enter the room. **After combat** resumes before any rewards, without repeating the fight or counting it again. The heart beside the room icon shows your HP at the selected checkpoint. The boss that ends the run only offers room entry.
+**Room entry** starts when you enter the room. **After combat** resumes before any rewards, without repeating the fight or counting it again. The boss that ends the run only offers room entry.
+
+The heart beside the room icon shows your HP at the selected checkpoint. If you see **Could not load checkpoint** instead, choose **Replay** to try again.
 
 Starting a replay keeps the reload count up to that checkpoint. Only continuing the replay adds a reload.
 

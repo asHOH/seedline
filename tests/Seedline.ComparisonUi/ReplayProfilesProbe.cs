@@ -22,7 +22,7 @@ public static partial class Probe
         var metric = heart.GetParent<Control>();
         var expected = $"{player.CurrentHp}/{player.MaxHp}";
         CheckHeart(heart.GetChild<TextureProgressBar>(0), player.CurrentHp, player.MaxHp);
-        Check(heart.IsVisibleInTree() && icon.GetGlobalRect().End.X <= heart.GlobalPosition.X &&
+        Check(heart.IsVisibleInTree() && !header.HasNode("CheckpointWarning") && icon.GetGlobalRect().End.X <= heart.GlobalPosition.X &&
             header.GetGlobalRect().Encloses(metric.GetGlobalRect()) &&
             string.Concat(Descendants(metric).OfType<Label>().Select(l => l.Text)) == expected,
             $"the heart and totals beside the room icon match the selected checkpoint ({expected})");

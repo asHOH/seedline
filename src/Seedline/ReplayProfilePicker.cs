@@ -176,6 +176,13 @@ internal static class ReplayProfilePicker
                 inset.AddChild(RunComparisonScreen.RoomHp(hp.Current, hp.Max));
                 header.AddChild(inset);
             }
+            else
+            {
+                var warning = Text(Comparison("Could not load checkpoint"), 19, Loss);
+                warning.Name = "CheckpointWarning";
+                warning.VerticalAlignment = VerticalAlignment.Center;
+                header.AddChild(warning);
+            }
             for (var size = 23; size > 16 && header.GetCombinedMinimumSize().X > rowWidth; size--)
                 name.AddThemeFontSizeOverride("font_size", size - 1);
             IgnoreMouse(header);

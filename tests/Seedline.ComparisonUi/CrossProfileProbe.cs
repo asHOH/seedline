@@ -16,6 +16,12 @@ using Seedline;
 
 public static partial class Probe
 {
+    private static JsonObject DisplayedRecords(NRunHistory history)
+    {
+        var run = (RunHistory)HarmonyLib.AccessTools.Field(typeof(NRunHistory), "_history").GetValue(history)!;
+        return RunHistoryLabels.ComparisonRecords(run)!;
+    }
+
     private static void CheckReplaySourceLabels()
     {
         var win = new SavedRun(new RunHistory { Ascension = 10, Win = true, RunTime = 90 });
@@ -83,8 +89,7 @@ public static partial class Probe
         if (!manual)
         {
             CheckReplaySourceLabels();
-            var original = (RunHistory)HarmonyLib.AccessTools.Field(typeof(NRunHistory), "_history").GetValue(history)!;
-            var records = RunHistoryLabels.ComparisonRecords(original)!;
+            var records = DisplayedRecords(history);
             records["history_revision"] = Guid.NewGuid().ToString();
             records["floor_entries"] = new JsonArray(new JsonArray(1, Guid.NewGuid().ToString()));
             var room = history.GetNode<NMapPointHistory>("%MapPointHistory").DefaultFocusedControl!;
@@ -136,6 +141,11 @@ public static partial class Probe
             roomRow.GetChild<Label>(0).GetGlobalRect().End.X <= roomIcon.GlobalPosition.X &&
             roomRow.FindChild("Heart", true, false) == null,
             "the room name and map icon stay inline without inventing HP for an absent local archive");
+        var checkpointWarning = roomRow.GetNode<Label>("CheckpointWarning");
+        Check(checkpointWarning.IsVisibleInTree() && checkpointWarning.Text == NoticeText.Comparison("Could not load checkpoint") &&
+            roomIcon.GetGlobalRect().End.X <= checkpointWarning.GlobalPosition.X &&
+            roomRow.GetGlobalRect().Encloses(checkpointWarning.GetGlobalRect()) &&
+            choice.YesButton.IsEnabled, "a failed preview warns beside the room icon and allows a retry");
         var disposable = choice.GetNode<Button>("Disposable");
         var profile = choice.GetNode<Button>("Profile1");
         var leftSource = choice.GetNode<Button>("ReplaySource0");
@@ -200,6 +210,7 @@ public static partial class Probe
         await Delay(.25);
         Check(Selected(disposable) && !Selected(profile) && choice.YesButton.IsEnabled,
             "reselecting Disposable deselects the profile and preserves replay eligibility");
+        Check(roomRow.HasNode("CheckpointWarning"), "the preview warning returns with its source");
         choice.NoButton.ForceClick();
         await Delay(.4);
         Check(!screen.HasNode("PinnedRooms") && NModalContainer.Instance!.OpenModal == null, "cancel leaves the route unchanged");
@@ -475,14 +486,27 @@ public static partial class Probe
         await Delay(2);
         var second = Descendants(history.GetNode<NMapPointHistory>("%MapPointHistory"))
             .OfType<NMapPointHistoryEntry>().Single(r => r.FloorNum == 2);
+        // For the entry replay, make only the in-memory victory reference differ from the local history.
+        var records = DisplayedRecords(history);
+        var victories = records["floor_victories"];
+        if (!victory) records["floor_victories"] = new JsonArray(new JsonArray(2, Guid.NewGuid().ToString()));
         Click(second.GetGlobalRect().GetCenter(), MouseButton.Right);
         await Delay(.55);
         var popup = ReplayChooser();
-        if (victory)
+        var header = popup.GetNode<Control>("ReplayRoom");
+        Check(header.FindChild("Heart", true, false) != null, "room entry has a readable checkpoint");
+        Click(popup.GetNode<Button>("ReplayVictory").GetGlobalRect().GetCenter());
+        await Delay(.25);
+        if (victory) await Screenshot("floor-replay-after-combat");
+        else
         {
-            Click(popup.GetNode<Button>("ReplayVictory").GetGlobalRect().GetCenter());
+            Check(header.HasNode("CheckpointWarning") && header.FindChild("Heart", true, false) == null && popup.YesButton.IsEnabled,
+                "a failed After combat preview replaces entry HP without blocking replay");
+            records["floor_victories"] = victories;
+            Click(popup.GetNode<Button>("ReplayEntry").GetGlobalRect().GetCenter());
             await Delay(.25);
-            await Screenshot("floor-replay-after-combat");
+            Check(!header.HasNode("CheckpointWarning") && header.FindChild("Heart", true, false) != null,
+                "returning to the readable checkpoint restores HP and clears the warning");
         }
         popup.YesButton.ForceClick();
         for (int i = 0; i < 150 && (!DisposableReplay.Active || HistoryReplay.Launching); i++) await Delay(.1);
