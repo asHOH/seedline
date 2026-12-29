@@ -24,7 +24,7 @@ public partial class DecisionComparisonTests
         Assert.Equal(new Rate(17, 22), agreement.Route.Order);
         Assert.Equal((7.25 + 52.0 / 7 + 4.5) / 33, agreement.Route.Score!.Value, 12);
         Assert.Equal(new Agreement(agreement.Route, new(55, 57), new(19, 23), 0, new(UpgradesOnly: 2),
-            new(new(18, 20), 1, 6, 16)), agreement);
+            new(new(18, 20), 1, 6, 16), new(new(17, 18), new(12, 15), new(5, 5))), agreement);
         Assert.Equal(new Rate(57, 79), agreement.RewardCoverage);
         Assert.Equal(new Rate(20, 26), agreement.CardCoverage);
         Assert.Equal(new Rate(37, 37), agreement.ItemsAndGold);
@@ -188,11 +188,14 @@ public partial class DecisionComparisonTests
         var first = items[0]!;
         items.RemoveAt(0);
         items.Add(first);
-        Assert.Equal(new Agreement(default, new(1, 1), new(0, 1), 0, Details: new(new(1, 1), 1)), Measure(a, b));
+        Assert.Equal(new Agreement(default, new(1, 1), new(0, 1), 0, Details: new(new(1, 1), 1),
+            Choices: new(new(1, 1), new(0, 1), default)), Measure(a, b));
         card["actions"]![0]!["items"]![0] = 1;
         Assert.Equal(new Rate(1, 1), Measure(a, b).Decisions);
+        Assert.Equal(new DecisionDetails(new(1, 1), new(1, 1), default), Measure(a, b).Choices);
         card["actions"] = new JsonArray();
         Assert.Equal(new Rate(0, 1), Measure(a, b).Decisions); // Unopened counts as Skip.
+        Assert.Equal(new DecisionDetails(new(0, 1), default, default), Measure(a, b).Choices);
         card["state"] = "unresolved";
         Assert.Equal(new Agreement(default, new(1, 1), default, 0, Details: new(new(1, 1), 1)), Measure(a, b));
         offers.Add(card.DeepClone());
@@ -361,6 +364,33 @@ public partial class DecisionComparisonTests
     }
 
     [Fact]
+    public void OptionalPicksRequireSkipAndExcludeSpecialMenusFromBothCardRates()
+    {
+        var a = CardRun();
+        var b = CardRun();
+        var first = a["seedline_comparison"]!["offers"]![0]!.AsObject();
+        var second = b["seedline_comparison"]!["offers"]![0]!.AsObject();
+        first["alternatives"] = new JsonArray("Skip", "SACRIFICE");
+        Assert.Equal(default, Measure(a, b).Choices);
+        first["actions"] = JsonNode.Parse("""[{"items":[],"alternative":"SACRIFICE","order":0,"result":"success"}]""");
+        second["actions"] = JsonNode.Parse("""[{"items":[],"alternative":"Skip","order":0,"result":"success"}]""");
+        var skipped = Measure(a, b);
+        Assert.Equal(new Rate(1, 1), skipped.Decisions);
+        Assert.Equal(default, skipped.Choices);
+
+        first.Remove("alternatives");
+        second.Remove("alternatives");
+        first["actions"] = JsonNode.Parse("""[{"items":[0],"order":0,"result":"success"}]""");
+        second["actions"] = first["actions"]!.DeepClone();
+        Assert.Equal(new Rate(1, 1), Measure(a, b).Decisions);
+        Assert.Equal(default, Measure(a, b).Choices);
+        first["source"] = "RELIC.LEAD_PAPERWEIGHT";
+        second["source"] = "RELIC.LEAD_PAPERWEIGHT";
+        second["actions"] = JsonNode.Parse("""[{"items":[],"alternative":"Skip","order":0,"result":"success"}]""");
+        Assert.Equal(new DecisionDetails(new(0, 1), default, default), Measure(a, b).Choices);
+    }
+
+    [Fact]
     public void MultiPickCountsPartialAgreementOnceAndNeedsTheSameSelectionRules()
     {
         var a = CardRun();
@@ -368,6 +398,9 @@ public partial class DecisionComparisonTests
         first["source"] = "RELIC.SEA_GLASS";
         first.Remove("alternatives");
         var b = a.DeepClone().AsObject();
+        var single = Measure(a, b);
+        Assert.Equal(new Rate(1, 1), single.Decisions);
+        Assert.Equal(default, single.Choices);
         var second = b["seedline_comparison"]!["offers"]![0]!;
         second["actions"]![0]!["items"] = new JsonArray(0, 1);
         Assert.Equal(new Agreement(default, new(1, 1), new(0, 1), 0, Details: new(new(1, 1), 1)), Measure(a, b));
@@ -397,7 +430,8 @@ public partial class DecisionComparisonTests
         var runs = Runs("natural-drift");
         var a = Sample(runs[0], 1);
         var b = Sample(runs[1], 1, 5);
-        Assert.Equal(new Agreement(default, new(2, 2), new(1, 2), 0, Details: new(new(2, 2), 1)), Measure(a, b));
+        Assert.Equal(new Agreement(default, new(2, 2), new(1, 2), 0, Details: new(new(2, 2), 1),
+            Choices: new(new(1, 1), default, default)), Measure(a, b));
         a["seedline_comparison"]!["offers"]![1]!["actions"] = new JsonArray();
         Assert.Equal(new Agreement(default, new(2, 2), new(0, 1), 0, Details: new(new(2, 2), 1)), Measure(a, b));
     }
@@ -515,7 +549,9 @@ public partial class DecisionComparisonTests
         Assert.Equal(new Rate(2, 2), Measure(a, b).Decisions);
         page["chosen"] = 1;
         Assert.Equal(new Rate(1, 2), Measure(a, b).Decisions);
+        Assert.Equal(new DecisionDetails(default, default, new(1, 2)), Measure(a, b).Choices);
         page["options"]![0] = "X";
         Assert.Equal(new Rate(1, 1), Measure(a, b).Decisions);
+        Assert.Equal(new Rate(1, 1), Measure(a, b).Choices.Prompts);
     }
 }

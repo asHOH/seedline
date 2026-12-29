@@ -189,12 +189,11 @@ internal sealed partial class RunComparisonScreen
     private static string AgreementText(DecisionComparison.Agreement totals)
     {
         static string Rate(DecisionComparison.Rate rate, string format = "0") => rate.Total == 0 ? "—" :
-            $"{rate.Matches}/{rate.Total}  ({(100.0 * rate.Matches / rate.Total).ToString(format)}%)";
+            $"{rate.Matches}/{rate.Total} ({(100.0 * rate.Matches / rate.Total).ToString(format)}%)";
         static string Detail(string label, int count) => count == 0 ? "" : $"\n    · {Comparison(label)}  {count}";
         var changes = totals.Breakdown;
         var differences = totals.Rewards.Total == totals.Rewards.Matches ? "" :
-            $"\n{Comparison("Unexplained differences")}  {totals.Unexplained}" +
-            $"\n{Comparison("Unchecked differences")}  {totals.Unchecked}" +
+            $"\n{Comparison("Unexplained")} {totals.Unexplained} · {Comparison("Unchecked")} {totals.Unchecked}" +
             Detail("Upgrades only", changes.UpgradesOnly) +
             Detail("Enchantments only", changes.EnchantmentsOnly) +
             Detail("Cards or quantities", changes.DifferentCards) +
@@ -212,8 +211,10 @@ internal sealed partial class RunComparisonScreen
             $"\n{Comparison("Exact offers")}  {Rate(totals.Details.CardOffers)}" +
             $"\n{Comparison("Base card overlap")}  {Percent(totals.Details.OptionOverlap)}" +
             $"\n{Comparison("Items and gold")}  {Rate(totals.ItemsAndGold)}" + differences +
-            $"\n[gold]{Comparison("Decisions")}[/gold]  {Rate(totals.Decisions)}\n" +
-            Comparison("Card picks, events and Ancients with equivalent options. Excludes deck targets and unknowns.");
+            $"\n[gold]{Comparison("Decisions")}[/gold]  {Rate(totals.Decisions)}" +
+            $"\n{Comparison("Take or skip")}  {Rate(totals.Choices.TakeOrSkip)}" +
+            $"\n{Comparison("Same pick")}  {Rate(totals.Choices.SamePick)}" +
+            $"\n{Comparison("Events/Ancients")} {Rate(totals.Choices.Prompts)}";
     }
 
     private readonly StyleBoxFlat tabArc = TabArc(Neutral, 6, 6);

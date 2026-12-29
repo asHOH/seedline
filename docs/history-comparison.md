@@ -53,10 +53,13 @@ Hover **%** beside Inventory for an experimental summary of both runs. Filtering
   - **Exact offers** compares whole card offers, including upgrades and enchantments. **Items and gold** compares individual item draws and base gold.
   - **Base card overlap** ignores upgrades and enchantments. Three shared choices out of three in one offer and four in the other give 75%. A bundle counts as one choice. Each paired offer has equal weight, even when the menus differ in size.
 - **Decisions** compares card picks, events and Ancient choices only when the options were equivalent. Prompts that let you choose a card from your deck don’t count because the history doesn’t show every eligible card. Partial matches count as different. Rerolling and choosing from the replacement are separate decisions.
+  - **Take or skip** counts how often both players took a card or bundle, or both skipped. **Same pick** compares what they chose only when both took something. If you took different cards, you agree on taking and disagree on the pick.
+  - Both card measures use offers where the only choices were to take one option or skip. Offers with Reroll, Sacrifice or multiple picks still count toward **Decisions** when comparable.
+  - **Events/Ancients** compares each eligible prompt once, even if the choices led to different results. The breakdowns overlap, so their counts don’t add up to the total.
 
-Each changed reward counts once, even if several cards in the offer changed. **Unexplained differences** counts rewards where the same draw produced different items in otherwise comparable records. This alone doesn’t prove a bug.
+Each changed reward counts once, even if several cards in the offer changed. **Unexplained** counts rewards where the same draw produced different items in otherwise comparable records. This alone doesn’t prove a bug.
 
-**Unchecked differences** groups the remaining rewards by what changed, without guessing why. For example, if only Burning Pact became Burning Pact+, the whole offer counts once under **Upgrades only**. **Other** includes mixed or ambiguous changes. The indented counts add up to the unchecked total.
+**Unchecked** groups the remaining rewards by what changed, without guessing why. For example, if only Burning Pact became Burning Pact+, the whole offer counts once under **Upgrades only**. **Other** includes mixed or ambiguous changes. The indented counts add up to the unchecked total.
 
 In **Final** and filtered room entries, **×** means the runs chose different options at the same Ancient, event or card reward and only this run kept the item. Hover it to highlight the other pick. **+** marks other items unique to that run, including a removed card that never appeared in the other run’s deck.
 

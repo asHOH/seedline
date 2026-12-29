@@ -16,8 +16,10 @@ internal sealed partial class DecisionComparison
     internal readonly record struct RewardDetails(Rate CardOffers, double? OptionOverlap,
         int UnpairedCards = 0, int UnpairedDraws = 0, bool Incomplete = false);
 
+    internal readonly record struct DecisionDetails(Rate TakeOrSkip, Rate SamePick, Rate Prompts);
+
     internal sealed record Agreement(RouteAgreement Route, Rate Rewards, Rate Decisions, int Unexplained,
-        RewardBreakdown Breakdown = default, RewardDetails Details = default)
+        RewardBreakdown Breakdown = default, RewardDetails Details = default, DecisionDetails Choices = default)
     {
         internal Rate RewardCoverage => Details.Incomplete ? default :
             new(Rewards.Total, Rewards.Total + Details.UnpairedCards + Details.UnpairedDraws);
@@ -34,6 +36,7 @@ internal sealed partial class DecisionComparison
     private sealed class AgreementTally(History left, History right, RewardCorrespondence links)
     {
         private Rate rewards, decisions, cardOffers;
+        private Rate takeOrSkip, samePick, prompts;
         private readonly List<double> overlaps = [];
         private int unpairedCards, unpairedDraws;
         private int unexplained;
@@ -47,7 +50,7 @@ internal sealed partial class DecisionComparison
         // Sum in a stable order even if swapping runs changes the order of visits.
         internal Agreement Summary(RouteAgreement route) => new(route, rewards, decisions, unexplained, breakdown,
             new(cardOffers, overlaps.Count == 0 ? null : overlaps.Order().Average(),
-                unpairedCards, unpairedDraws, !coverageKnown));
+                unpairedCards, unpairedDraws, !coverageKnown), new(takeOrSkip, samePick, prompts));
 
         // Older histories can be marked complete even though declining a relic picker left no offer or grant.
         private static bool HasCoverage(History run) => run.Complete && !run.Visits.Any(visit =>
@@ -190,6 +193,25 @@ internal sealed partial class DecisionComparison
             if (picker != RunComparisonOffer.Picker((string?)second["source"]) ||
                 picker == CardPickerKind.Standard && (a.Menu!.Length < 2 || b.Menu!.Length < 2)) return;
             decisions = decisions.Count(sameChoice);
+
+            // A third action or a multi-pick is not a binary take/skip opportunity.
+            // Keep it in Decisions even when its action grades like a skip.
+            if (OrdinaryPick(a, picker) is not bool tookA || OrdinaryPick(b, picker) is not bool tookB) return;
+            takeOrSkip = takeOrSkip.Count(tookA == tookB);
+            if (tookA && tookB) samePick = samePick.Count(sameChoice);
+        }
+
+        private static bool? OrdinaryPick(Observation row, CardPickerKind picker)
+        {
+            var menu = row.Menu!;
+            if (picker == CardPickerKind.Multiple || menu.Any(v => v.Faces == null && v.Id != SkipId) ||
+                picker == CardPickerKind.Standard && !menu.Any(v => v.Id == SkipId)) return null;
+            return row.Choices switch
+            {
+                [{ Id: SkipId }] => false,
+                [{ Faces: not null }] => true,
+                _ => null
+            };
         }
 
         internal void Prompt(Observation a, Observation b, bool sameChoice)
@@ -202,6 +224,7 @@ internal sealed partial class DecisionComparison
             if (a.RepeatingEvent == "EVENT.SLIPPERY_BRIDGE" &&
                 (BridgeCard(left, a) is not { } card || !JsonNode.DeepEquals(card, BridgeCard(right, b)))) return;
             decisions = decisions.Count(sameChoice);
+            prompts = prompts.Count(sameChoice);
         }
 
         private static JsonObject? BridgeCard(History run, Observation row)
