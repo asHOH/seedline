@@ -52,13 +52,16 @@ internal sealed class FloorReplay
 
     // Profile zero was relative to the fork's owner when it was saved. HistoryLibrary
     // interprets it relative to whoever is looking at the fork now.
-    internal static SavedRun? Parent(JsonNode link, int owner)
+    internal static SavedRun? Parent(JsonNode link, int owner) => Parent(link, owner, out _);
+
+    internal static SavedRun? Parent(JsonNode link, int owner, out bool unavailable)
     {
+        unavailable = false;
         try
         {
             if (link["history"]?.Deserialize<HistoryId>() is not { } id) return null;
             var file = id.File.Rebase(owner, SaveManager.Instance.CurrentProfileId);
-            var parent = HistoryLibrary.Current.LoadInspectable(file, id.StartTime);
+            var parent = HistoryLibrary.Current.LoadInspectable(file, out unavailable, id.StartTime);
             return parent != null && MatchesParent(parent, link) ? parent : null;
         }
         catch (Exception error)

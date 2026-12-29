@@ -84,6 +84,7 @@ internal sealed partial class RunComparisonScreen
     private void Build(int initial, int partner = SingleRun)
     {
         long started = Stopwatch.GetTimestamp();
+        catalog.BeginInspection();
         parent.AddChild(root);
         root.AddToGroup(ComparisonScreens);
         root.AddChild(hoverDelay);

@@ -149,15 +149,22 @@ internal sealed class HistoryLibrary(HistoryLibrary.Reader personal, HistoryLibr
     }
 
     internal SavedRun? LoadInspectable(HistoryFile file, long? expectedStart = null) =>
-        Load(file, expectedStart) is { } history && SavedRun.CanInspect(history) ? new(history, file) : null;
+        LoadInspectable(file, out _, expectedStart);
+
+    internal SavedRun? LoadInspectable(HistoryFile file, out bool unavailable, long? expectedStart = null) =>
+        Load(file, expectedStart, out unavailable) is { } history && SavedRun.CanInspect(history) ? new(history, file) : null;
+
+    internal RunHistory? Load(HistoryFile file, long? expectedStart = null) => Load(file, expectedStart, out _);
 
     // A preference can outlive the source or the file. Never resolve an alias
     // supplied by a preference outside the selected reader's own listing.
-    internal RunHistory? Load(HistoryFile file, long? expectedStart = null)
+    private RunHistory? Load(HistoryFile file, long? expectedStart, out bool unavailable)
     {
+        unavailable = true;
         if (For(file.Source, file.Profile) is not { } reader) return null;
         if (expectedStart != null && !reader.Names().Contains(file.Name, StringComparer.Ordinal)) return null;
         var run = reader.Read(file.Name);
+        unavailable = run == null;
         return expectedStart == null || run?.StartTime == expectedStart ? run : null;
     }
 }

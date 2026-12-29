@@ -294,12 +294,12 @@ public static partial class Probe
         window.Position = work.Position + (work.Size - window.GetSizeWithDecorations()).Max(Vector2I.Zero) / 2 + clientOffset;
     }
 
-    // Counts successful native history loads, not metadata reads or failed attempts.
-    private static int HistoryReads(string? file = null)
+    // Count native loads separately from metadata reads and failed attempts.
+    private static int HistoryReads(string? file = null, string log = "game.log", bool failed = false)
     {
-        using var stream = File.Open(Path.Combine(root, "game.log"), FileMode.Open, System.IO.FileAccess.Read, FileShare.ReadWrite);
+        using var stream = File.Open(Path.Combine(root, log), FileMode.Open, System.IO.FileAccess.Read, FileShare.ReadWrite);
         using var reader = new StreamReader(stream);
-        var marker = "Successfully loaded run history:" + (file == null ? "" : " " + file);
+        var marker = (failed ? "Failed to load run history" : "Successfully loaded run history:") + (file == null ? "" : " " + file);
         return reader.ReadToEnd().Split(marker, StringSplitOptions.None).Length - 1;
     }
 

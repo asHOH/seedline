@@ -185,18 +185,40 @@ public static partial class Probe
         await game.ReturnToMainMenu();
         var history = game.MainMenu!.SubmenuStack.PushSubmenuType<NRunHistory>();
         await Delay(2);
-        history.GetNode<NConfirmButton>("CompareSeedlineRuns").ForceClick();
-        var screen = history.GetNode<Control>("SeedlineComparison");
-        await WaitForComparison(screen);
-        var right = (RunPicker)screen.FindChild("RightRun", true, false)!;
+        int ParentReads(bool failed = false) => HistoryReads($"{source}.run", "continue.log", failed);
+        async Task<(Control, RunPicker)> Inspect()
+        {
+            history.GetNode<NConfirmButton>("CompareSeedlineRuns").ForceClick();
+            var view = history.GetNode<Control>("SeedlineComparison");
+            await WaitForComparison(view);
+            return (view, (RunPicker)view.FindChild("RightRun", true, false)!);
+        }
+        var before = ParentReads();
+        var (screen, right) = await Inspect();
         Check(right.Selected == -1, "inspection does not substitute another matching history for a replaced parent");
+        screen.GetNode<NBackButton>("CloseComparison").ForceClick();
+        await Delay(.35);
+        (screen, right) = await Inspect();
+        Check(right.Selected == -1 && ParentReads() == before + 1,
+            "a readable but different ending stays ineligible without a second read");
         var left = (RunPicker)screen.FindChild("LeftRun", true, false)!;
         left.EmitSignal(Button.SignalName.Pressed);
         await WaitForComparison(screen);
-        left.Rows.GetChild<Button>(1).EmitSignal(Button.SignalName.Pressed);
-        await WaitForComparison(screen);
+        using (File.Open(sourceFile, FileMode.Open, System.IO.FileAccess.Read, FileShare.None))
+        {
+            var failed = ParentReads(failed: true);
+            left.Rows.GetChild<Button>(1).EmitSignal(Button.SignalName.Pressed);
+            await WaitForComparison(screen);
+            Check(right.Selected == -1 && ParentReads(failed: true) == failed + 1,
+                "an unreadable parent does not fall back to another matching history");
+        }
+        screen.GetNode<NBackButton>("CloseComparison").ForceClick();
+        await Delay(.35);
+        history.GetNode<NRunHistoryArrowButton>("LeftArrow").ForceClick();
+        await Delay(.35);
+        (screen, right) = await Inspect();
         Check(right.Text == RunFormat.FormatDate(saves.LoadRunHistory($"{source}.run").SaveData!),
-            "inspection prefers the exact parent over a newer match");
+            "reopening inspection retries the exact parent and prefers it over a newer match");
         Complete("live-partner-resume/continue");
     }
 }
