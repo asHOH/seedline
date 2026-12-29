@@ -35,9 +35,11 @@ One background writer stores compressed entries in account-local `ModStorage`, o
 
 A `.seedline` file contains `SLN1`, the compressed and expanded history lengths in bytes, the Brotli-compressed UTF-8 history (up to 8 MiB expanded), an optional [floor pack](#local-floor-archive) and a CRC32 of all preceding bytes. Lengths and checksum are little-endian 32-bit values. Browsing expands only the history.
 
-Keep the original bytes in account-local `ModStorage` under `imports/`, named by start time and the first 128 bits of the file’s SHA-256. Saved replays can refer to this exact name. Recheck identity on read. Only [Run History](../src/Seedline/RunSharing.cs) and [Seedline’s readers](../src/Seedline/HistoryLibrary.cs) see imports. Never register them with the game’s save manager.
+Store original bytes in account-local `ModStorage` under `imports/`. Saved replays reference filenames derived from start time and the first 128 bits of SHA-256. Recheck identity on read. Only [Run History](../src/Seedline/RunSharing.cs) and [Seedline’s readers](../src/Seedline/HistoryLibrary.cs) access imports. Never register them with the game’s save manager.
 
-Require the game's current history schema on export, import and reopen. Check the declared version before deserialization and validate the single-player history. The first shared runs use schema 12. When the game changes it, revisit migration for those files, including stored imports. Never repair an import or migrate checkpoint saves.
+Restore only when reimporting the validated original. Require a readable copy under 16 bytes or with a failed CRC32. Never reconstruct imports or migrate checkpoint saves.
+
+Require the current game history schema on export, import and reopen. Check the schema before deserialization and validate single-player histories. After schema 12, revisit migration for shared files and stored imports.
 
 Within `SLN1`, each pack has a length-prefixed JSON header (up to 64 KiB), a nonempty payload and a CRC32 over both, including the length. The header keeps a positive integer `Version` and the owning `Run` GUID. Check both checksums and the owner before accepting a newer pack. Its index and payload can change, so hide room checkpoints.
 

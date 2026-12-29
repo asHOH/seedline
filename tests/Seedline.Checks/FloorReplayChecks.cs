@@ -141,15 +141,18 @@ public static partial class Checks
         RunHistory Reopen(byte[] bytes, int expected)
         {
             File.WriteAllBytes(path, bytes);
-            var (file, count, known) = RunBundle.Import(path);
+            var (file, count, outcome) = RunBundle.Import(path);
             var key = $"imports/{file.Name}";
             try
             {
                 var history = HistoryLibrary.Current.Load(file, start);
-                Assert(history != null && !known && count == expected &&
+                Assert(history != null && outcome == ImportOutcome.New && count == expected &&
                     file == new HistoryFile(HistorySource.Imported, RunBundle.Name(start, bytes)) &&
-                    RunBundle.Import(path) == (file, count, true) && bytes.SequenceEqual(storage.ReadBytes(key)!),
+                    RunBundle.Import(path) == (file, count, ImportOutcome.Existing) && bytes.SequenceEqual(storage.ReadBytes(key)!),
                     "reopening and reimporting retain the original bytes, identity and usable checkpoint count");
+                // An empty payload has CRC32 zero, but four zero bytes are not an intact bundle.
+                Assert(storage.WriteBytes(key, new byte[4]) && RunBundle.Import(path) == (file, count, ImportOutcome.Restored) &&
+                    bytes.SequenceEqual(storage.ReadBytes(key)!), "restoring a truncated import preserves its checkpoint limits");
                 if (expected > 0)
                     Assert(RunBundle.Checkpoint(file.Name, reference.Id).Bytes.AsSpan().SequenceEqual(originalSave.Span),
                         "reopening a shared run leaves the imported checkpoint byte-exact");
@@ -166,7 +169,7 @@ public static partial class Checks
             }
             finally
             {
-                if (!known) storage.Delete(key);
+                if (outcome == ImportOutcome.New) storage.Delete(key);
                 File.Delete(path);
             }
         }
@@ -176,8 +179,8 @@ public static partial class Checks
             File.WriteAllBytes(path, bytes);
             try
             {
-                var (file, _, known) = RunBundle.Import(path);
-                if (!known) storage.Delete($"imports/{file.Name}");
+                var (file, _, outcome) = RunBundle.Import(path);
+                if (outcome == ImportOutcome.New) storage.Delete($"imports/{file.Name}");
                 throw new Exception($"Expected {typeof(T).Name} on import.");
             }
             catch (T) { Assert(!storage.Exists($"imports/{RunBundle.Name(start, bytes)}"), "a rejected import is not stored"); }
@@ -723,9 +726,10 @@ public static partial class Checks
             var stats = JsonSerializationUtility.ToJson(saves.Progress.ToSerializable());
             var exported = await RunBundle.Export(source, path);
             CheckImportCompatibility(root, source, reference, File.ReadAllBytes(path));
-            var (file, checkpoints, existing) = RunBundle.Import(path);
+            var (file, checkpoints, outcome) = RunBundle.Import(path);
             var imported = HistoryLibrary.Current.LoadInspectable(file, source.History.StartTime)!;
-            Assert(exported == (path, 3, 3) && !existing && checkpoints == 3 && file.Source == HistorySource.Imported && imported.HistoryId.File == file &&
+            Assert(exported == (path, 3, 3) && outcome == ImportOutcome.New && checkpoints == 3 &&
+                file.Source == HistorySource.Imported && imported.HistoryId.File == file &&
                 FloorReplay.Resolve(imported, 2, ReplayPoint.Victory).Save.PreFinishedRoom != null &&
                 RunComparisonData.Problems(imported.Setup, source.Setup).Length == 0 &&
                 personal.SequenceEqual(saves.GetAllRunHistoryNames().Order()) && originalHistory.SequenceEqual(File.ReadAllBytes(historyPath)) &&
@@ -758,11 +762,11 @@ public static partial class Checks
 
             var historyOnly = Path.Combine(root, "history-only.seedline");
             File.WriteAllBytes(historyOnly, RunBundle.Create(RunHistoryLabels.SerializeHistory(source.History), null).File);
-            var (copyFile, count, known) = RunBundle.Import(historyOnly);
+            var (copyFile, count, copyOutcome) = RunBundle.Import(historyOnly);
             var copy = HistoryLibrary.Current.LoadInspectable(copyFile)!;
-            Assert(!known && count == 0 && copyFile != file && copy.IsSharedCopyOf(imported) && source.IsSharedCopyOf(copy),
+            Assert(copyOutcome == ImportOutcome.New && count == 0 && copyFile != file && copy.IsSharedCopyOf(imported) && source.IsSharedCopyOf(copy),
                 "different checkpoint coverage does not make another playthrough");
-            Assert(RunBundle.Import(path) == (file, 3, true), "reimporting the full file opens the existing three-checkpoint copy");
+            Assert(RunBundle.Import(path) == (file, 3, ImportOutcome.Existing), "reimporting the full file opens the existing three-checkpoint copy");
             copy.Records!["history_revision"] = Guid.NewGuid().ToString();
             Assert(!copy.IsSharedCopyOf(imported), "another ending of the same run is a distinct playthrough");
             copy.Records.Remove("history_revision");
@@ -809,12 +813,17 @@ public static partial class Checks
             var stored = $"imports/{file.Name}";
             Assert(File.ReadAllBytes(path).SequenceEqual(storage.ReadBytes(stored)!) && storage.Delete(stored),
                 "playing the import leaves the bundle byte-exact");
-            File.Delete(path);
             try { await HistoryReplay.StartFloor(new(active, 1), null); throw new Exception("Expected a missing imported checkpoint."); }
             catch (InvalidDataException) { }
             Assert(manager.DebugOnlyGetState() == active && FloorReplay.Parent(parent, 0) == null &&
                 FloorReplay.Resolve(source, 1).Revision == reference.Revision && originalPack.SequenceEqual(storage.ReadBytes(pack)!),
                 "a missing import cannot borrow the identical personal checkpoint or interrupt the live run");
+            Assert(storage.WriteBytes(stored, []) && RunBundle.Import(path) == (file, 3, ImportOutcome.Restored) &&
+                FloorReplay.Parent(parent, 0)?.HistoryId == imported.HistoryId &&
+                RunCheckpoints.Require(FloorReplay.Resolve(active, 1)).RunId == reference.Run,
+                "restoring an empty copy reconnects the saved replay to its imported parent and earlier room");
+            storage.Delete(stored);
+            File.Delete(path);
             await game.ReturnToMainMenu();
             game.MainMenu!.AbandonRun();
         }

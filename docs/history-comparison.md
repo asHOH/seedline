@@ -9,7 +9,7 @@ Once you unlock **Compendium**, open **Run History** and select a Seedline run. 
 - **Export run** — Select one of your Seedline runs and choose a folder on your first export. Seedline remembers the folder across profiles on this device. On desktop, the file manager shows the new `.seedline` file. On Android, choose a subfolder of Downloads and look for the file at the path shown in the game. Use the folder icon on **Export run** to export to a different folder and make it the default.
 - **Import file** — Choose a file or drag one `.seedline` file onto Run History. You can also import from **Pause → Compendium → Run History** during a run. A down arrow into a tray marks imports in comparisons, room replay and the live map.
 
-When you have both personal and imported runs, check **View shared runs** to browse imports. Uncheck it to return to your own runs. Importing the same file again opens the existing copy if Seedline can read it and it still matches the file. Seedline never replaces that copy.
+When you have both personal and imported runs, check **View shared runs** to browse imports. Uncheck it to return to your own runs. Reimporting the original file opens your copy or restores it if damaged. Unreadable or different intact copies stay untouched.
 
 After a transfer, check the message below the buttons. An export showing **3/5 checkpoints** includes three of the five recorded checkpoints. A file with none can still qualify for comparison and Play again, but you can’t replay from a room in that file.
 

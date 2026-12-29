@@ -494,7 +494,7 @@ internal sealed partial class RunComparisonScreen
             var saved = false;
             try
             {
-                var (file, checkpoints, existing) = RunBundle.Import(path);
+                var (file, checkpoints, outcome) = RunBundle.Import(path);
                 saved = true;
                 TaskHelper.RunSafely(LiveMapComparison.IncludeImport(file));
                 // The visit may already have finished searching the old list.
@@ -502,7 +502,12 @@ internal sealed partial class RunComparisonScreen
                 Switch(HistorySource.Imported, file.Name);
                 if (!catalogs.TryGetValue(Screen, out var catalog) || catalog.Selected?.HistoryId.File != file)
                     throw new InvalidOperationException("The imported run could not be selected.");
-                var action = Comparison(existing ? "Opened existing import" : "Imported");
+                var action = Comparison(outcome switch
+                {
+                    ImportOutcome.Existing => "Opened existing import",
+                    ImportOutcome.Restored => "Restored import",
+                    _ => "Imported"
+                });
                 ShowStatus(action + " · " + (importWarning ?? CheckpointSummary(checkpoints)), temporary: true);
             }
             catch (Exception error)

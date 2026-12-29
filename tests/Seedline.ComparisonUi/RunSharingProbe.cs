@@ -248,7 +248,8 @@ public static partial class Probe
         await Reject(path, "Invalid or damaged .seedline file. Ask the sender for a new copy.", "sharing-malformed");
         stats.Remove("completed_quests");
         edited["schema_version"] = 1;
-        File.WriteAllBytes(path, RunBundle.Create(edited.ToJsonString(), null).File);
+        var incompatible = RunBundle.Create(edited.ToJsonString(), null).File;
+        File.WriteAllBytes(path, incompatible);
         await Reject(path, "Incompatible run. Ask the sender to export it with matching game and Seedline versions.", "sharing-incompatible");
         File.WriteAllBytes(path, original);
         Check(storage.WriteBytes("imports", [1]), "block the private import directory with a file");
@@ -413,21 +414,31 @@ public static partial class Probe
             actions == ActionRects(), "feedback fits beside the switch without shifting the actions");
 
         var key = $"imports/{source.Name}";
-        var damaged = original.ToArray();
-        damaged[^1] ^= 1;
-        Check(storage.WriteBytes(key, damaged), "damage the stored copy without changing its length");
-        try
-        {
-            await Reject(path, "The existing import differs from this file and was not replaced.", "sharing-duplicate-mismatch", source.Name);
-            Check(damaged.AsSpan().SequenceEqual(storage.ReadBytes(key)), "reimporting never repairs a damaged copy");
-        }
-        finally { Check(storage.WriteBytes(key, original), "restore the stored copy"); }
-
         var storedPath = Directory.GetFiles(root, source.Name, SearchOption.AllDirectories).Single();
         using (File.Open(storedPath, FileMode.Open, System.IO.FileAccess.Read, FileShare.None))
             await Reject(path, "Could not read the existing import. Try again later.", "sharing-duplicate-unreadable", source.Name);
         Check(original.AsSpan().SequenceEqual(storage.ReadBytes(key)), "a failed read leaves the existing import intact");
-        await SelectFile(import, FileDialog.FileModeEnum.OpenFile, path);
+        Check(storage.WriteBytes(key, incompatible), "place a different intact file under the original name");
+        await Reject(path, "The existing import differs from this file and was not replaced.", "sharing-duplicate-mismatch", source.Name);
+        Check(incompatible.AsSpan().SequenceEqual(storage.ReadBytes(key)), "an unsupported version is not damage");
+
+        var damaged = original.ToArray();
+        damaged[^1] ^= 1;
+        Check(storage.WriteBytes(key, damaged), "damage the stored copy without changing its length");
+        using (File.Open(storedPath, FileMode.Open, System.IO.FileAccess.Read, FileShare.Read))
+            await Reject(path, "Could not save the run. Check free space and write permissions.", "sharing-restore-blocked", source.Name);
+        Check(damaged.AsSpan().SequenceEqual(storage.ReadBytes(key)), "failed restoration leaves the previous bytes intact");
+        Drop(path);
+        await Screenshot("sharing-restored");
+        Check(ImportsView() && RunBundle.Names().Single() == source.Name && original.AsSpan().SequenceEqual(storage.ReadBytes(key)) &&
+            status.Text == NoticeText.Comparison("Restored import") + " · " + importSummary &&
+            bounds.Encloses(status.GetGlobalRect()) && status.GetGlobalRect().End.X < shared.GlobalPosition.X,
+            "reimporting restores the exact original and shows its checkpoint coverage beside the switch");
+        ToggleSource();
+        await Delay(.5);
+        Check(bar.Source == HistorySource.Personal, "return to personal history after restoration");
+        using (File.Open(storedPath, FileMode.Open, System.IO.FileAccess.Read, FileShare.Read))
+            await SelectFile(import, FileDialog.FileModeEnum.OpenFile, path);
         Check(bar.Source == HistorySource.Imported && ImportsView() && RunBundle.Names().Count() == 1,
             "Import file in personal history opens the existing copy and hides export");
         Check(status.Text == NoticeText.Comparison("Opened existing import") + " · " + importSummary && status.Modulate.A == 1,

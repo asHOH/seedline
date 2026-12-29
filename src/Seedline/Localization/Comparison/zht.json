@@ -6,6 +6,7 @@
   "ImportRun": "匯入",
   "You can also drag a .seedline file onto Run History.": "也可以將 .seedline 檔案直接拖到對局歷史畫面。",
   "Opened existing import": "已存在，已開啟該對局",
+  "Restored import": "已還原匯入的對局",
   "No room replay in this file": "檔案無存檔點，無法從房間復盤",
   "Newer comparison format. View history only.": "對比資料版本較新，僅可查看對局歷史",
   "Newer checkpoint format. Room replay unavailable.": "存檔點版本較新，無法從房間復盤",

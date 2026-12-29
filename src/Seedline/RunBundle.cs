@@ -13,6 +13,8 @@ using MegaCrit.Sts2.Core.Saves;
 
 namespace Seedline;
 
+internal enum ImportOutcome { New, Existing, Restored }
+
 // One Brotli history followed by an optional floor pack. Browsing never expands the checkpoints.
 internal static class RunBundle
 {
@@ -135,10 +137,12 @@ internal static class RunBundle
         return (file, included, total);
     }
 
+    private static bool HasValidChecksum(ReadOnlySpan<byte> file) =>
+        file.Length >= 16 && Crc32.HashToUInt32(file[..^4]) == BinaryPrimitives.ReadUInt32LittleEndian(file[^4..]);
+
     internal static (ReadOnlyMemory<byte> History, ReadOnlyMemory<byte> Pack) Split(byte[] file)
     {
-        if (file.Length is < 16 or > MaxFile || !file.AsSpan(0, 3).SequenceEqual("SLN"u8) ||
-            Crc32.HashToUInt32(file.AsSpan(..^4)) != BinaryPrimitives.ReadUInt32LittleEndian(file.AsSpan(^4)))
+        if (file.Length > MaxFile || !file.AsSpan().StartsWith("SLN"u8) || !HasValidChecksum(file))
             throw new InvalidDataException("Invalid Seedline file.");
         if (file[3] != '1') throw new NotSupportedException("Unsupported Seedline file version.");
         var length = BinaryPrimitives.ReadInt32LittleEndian(file.AsSpan(4));
@@ -261,7 +265,7 @@ internal static class RunBundle
     internal sealed class StoredImportMismatchException() : IOException("The existing import differs from the selected file.");
     internal sealed class ImportWriteException() : IOException("Could not store the imported run.");
 
-    internal static (HistoryFile File, int Checkpoints, bool AlreadyImported) Import(string path)
+    internal static (HistoryFile File, int Checkpoints, ImportOutcome Outcome) Import(string path)
     {
         using var stream = File.OpenRead(path);
         if (stream.Length is <= 0 or > MaxFile) throw new InvalidDataException("Invalid Seedline file size.");
@@ -271,14 +275,16 @@ internal static class RunBundle
         var name = Name(history.StartTime, file);
         var storage = ModStorage.For(ModEntry.Id);
         var key = $"{Folder}/{name}";
-        var exists = storage.Exists(key);
-        if (exists)
+        var outcome = ImportOutcome.New;
+        if (storage.Exists(key))
         {
             var stored = storage.ReadBytes(key) ?? throw new StoredImportReadException();
-            if (!file.AsSpan().SequenceEqual(stored)) throw new StoredImportMismatchException();
+            if (file.AsSpan().SequenceEqual(stored)) outcome = ImportOutcome.Existing;
+            else if (HasValidChecksum(stored)) throw new StoredImportMismatchException();
+            else outcome = ImportOutcome.Restored;
         }
-        else if (!storage.WriteBytes(key, file)) throw new ImportWriteException();
-        return (new(HistorySource.Imported, name), entries?.Count ?? 0, exists);
+        if (outcome != ImportOutcome.Existing && !storage.WriteBytes(key, file)) throw new ImportWriteException();
+        return (new(HistorySource.Imported, name), entries?.Count ?? 0, outcome);
     }
 
     internal static IEnumerable<string> Names()
