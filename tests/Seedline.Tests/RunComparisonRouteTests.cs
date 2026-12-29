@@ -204,6 +204,42 @@ public class RunComparisonRouteTests
         Assert.False(RunComparisonData.UsedBootsOnFloor(new JsonObject(), 7));
     }
 
+    [Fact]
+    public void DifferentLiveLayoutsShareOnlyTheirOpeningVisits()
+    {
+        var compass = new LiveRouteAttachment(ActLayout.GoldenCompass, ActLayout.Standard);
+        var spoils = new LiveRouteAttachment(ActLayout.Standard, ActLayout.Spoils);
+        for (var i = 0; i <= 5; i++)
+        {
+            compass.Advance(i, hasNode: true, connected: i > 0);
+            spoils.Advance(i, hasNode: true, connected: i > 0);
+            Assert.Equal(i >= 2, compass.Detached);
+            Assert.Equal(i >= 5, spoils.Detached);
+        }
+    }
+
+    [Fact]
+    public void BrokenOpeningStaysDetachedOnlyOnDifferentLayouts()
+    {
+        foreach (var live in new[] { ActLayout.Standard, ActLayout.Spoils })
+        {
+            var route = new LiveRouteAttachment(ActLayout.Standard, live);
+            route.Advance(0, hasNode: true, connected: false);
+            route.Advance(1, hasNode: true, connected: false);
+            Assert.Equal(live == ActLayout.Spoils, route.Detached);
+            route.Advance(2, hasNode: true, connected: true);
+            Assert.Equal(live == ActLayout.Spoils, route.Detached);
+        }
+    }
+
+    [Fact]
+    public void MissingStartingNodeDetachesEvenBeforeAnIncomingPathIsRequired()
+    {
+        var route = new LiveRouteAttachment(ActLayout.Spoils, ActLayout.Standard);
+        route.Advance(0, hasNode: false, connected: false);
+        Assert.True(route.Detached);
+    }
+
     private static JsonObject ActTwo(bool golden = false, bool spoils = false)
     {
         var ordinary = golden ? 16 : 14;

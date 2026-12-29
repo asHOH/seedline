@@ -367,6 +367,14 @@ internal sealed partial class LiveMapComparison : Control
         return RunComparisonData.UsesSpoilsMap(act, gained, removed, inDeck, completed);
     }
 
+    private MapCoord? OpeningFight()
+    {
+        // Different layouts agree on the opening fight, not its column. Never guess an unchosen branch.
+        if (run.VisitedMapCoords.Where(c => c.row == 1).ToArray() is [var visited]) return visited;
+        return run.Map.StartingMapPoint.Children.Where(p => p.PointType == MapPointType.Monster).ToArray() is [var only]
+            ? only.coord : null;
+    }
+
     private void Refresh()
     {
         ClearTip();
@@ -394,7 +402,7 @@ internal sealed partial class LiveMapComparison : Control
         var partnerPoints = partner.History.MapPointHistory[act];
         var layout = RunComparisonData.RecordedLayout(partner.Json, act);
         var liveLayout = LiveLayout(run, act);
-        var sameLayout = layout == liveLayout;
+        var attachment = new LiveRouteAttachment(layout, liveLayout);
         var golden = layout == ActLayout.GoldenCompass;
         var liveGolden = liveLayout == ActLayout.GoldenCompass;
         var firstFloor = partner.Room.Floor(act, 0);
@@ -411,7 +419,20 @@ internal sealed partial class LiveMapComparison : Control
         // MapMid spans the viewport, but the painted Hive scroll occupies only its center.
         // Half a tile height from center leaves room for the disc inside the ragged edge.
         var columnX = ink.ToLocal(paper.GetGlobalTransform() * new Vector2(paper.Size.X / 2 + paper.Size.Y * .49f, 0)).X;
-        bool detached = false;
+
+        NMapPoint? MatchingNode(int index, (int Column, int Row)? recorded)
+        {
+            var entry = partnerPoints[index];
+            if (attachment.Detached || entry.Rooms.Count == 0) return null;
+            var type = entry.MapPointType;
+            MapCoord? coord = recorded is { } pos ? new(pos.Column, pos.Row) : null;
+            if (index == 0 && type == MapPointType.Ancient) coord = run.Map.StartingMapPoint.coord;
+            else if (attachment.SameLayout && type == MapPointType.Boss)
+                coord = index > 0 && partnerPoints[index - 1].MapPointType == MapPointType.Boss ? run.Map.SecondBossMapPoint?.coord : boss;
+            else if (attachment.CompassMismatch && index == 1 && type == MapPointType.Monster) coord = OpeningFight();
+            return coord is { } at && nodes.TryGetValue(at, out var found) && found.Point.PointType == type ? found : null;
+        }
+
         NMapPoint? previous = null;
         RoomComparison? currentRooms = null, partnerRooms = null;
         for (int i = 0; i < partnerPoints.Count; i++)
@@ -423,30 +444,10 @@ internal sealed partial class LiveMapComparison : Control
             var liveRow = LiveActRows.OnLiveMap(row, boss.row, golden, liveGolden);
             if (!showAhead && liveRow >= currentRow) break;
             var jump = RunComparisonData.UsedBootsOnFloor(partner.Records, firstFloor + i);
-            NMapPoint? node = null;
-            if (!detached && entry.Rooms.Count != 0)
-            {
-                MapCoord? coord = xy is { } pos ? new(pos.Column, pos.Row) : null;
-                if (i == 0 && type == MapPointType.Ancient) coord = run.Map.StartingMapPoint.coord;
-                else if (sameLayout && type == MapPointType.Boss)
-                    coord = i > 0 && partnerPoints[i - 1].MapPointType == MapPointType.Boss ? run.Map.SecondBossMapPoint?.coord : boss;
-                else if (golden != liveGolden && i == 1 && type == MapPointType.Monster)
-                {
-                    // Different layouts agree on the opening fight, not its column.
-                    var visited = run.VisitedMapCoords.Where(c => c.row == 1).ToArray();
-                    var starts = run.Map.StartingMapPoint.Children.Where(p => p.PointType == MapPointType.Monster).ToArray();
-                    if (visited.Length == 1) coord = visited[0];
-                    else if (starts.Length == 1) coord = starts[0].coord;
-                    else coord = null; // Don't associate an unchosen fight with an arbitrary branch.
-                }
-                if (coord is { } at && nodes.TryGetValue(at, out var found) && found.Point.PointType == type) node = found;
-            }
-            if (!sameLayout)
-            {
-                var limit = golden != liveGolden ? 2 : 5;
-                detached |= i >= limit || node == null || i > 0 && previous?.Point.Children.Contains(node.Point) != true;
-                if (detached) node = null;
-            }
+            var node = MatchingNode(i, xy);
+            var connected = node != null && previous?.Point.Children.Contains(node.Point) == true;
+            attachment.Advance(i, node != null, connected);
+            if (attachment.Detached) node = null;
             if (entry.Rooms.Count == 0) { previous = null; continue; }
             Control target, art;
             float radius;
@@ -461,7 +462,7 @@ internal sealed partial class LiveMapComparison : Control
                     _ => Math.Clamp(Math.Min(node.Size.X, node.Size.Y) * .80f, 43, 85)
                 };
             }
-            else if (detached)
+            else if (attachment.Detached)
             {
                 var lo = (int)MathF.Floor(liveRow);
                 if (!heights.TryGetValue(lo, out var y)) continue;
@@ -495,8 +496,7 @@ internal sealed partial class LiveMapComparison : Control
             else { previous = null; continue; }
             var liveIndex = visits.TryGetValue(target, out var visit) ? visit.Current : -1;
             visits[target] = (liveIndex, i);
-            var connect = ink.Marks.LastOrDefault()?.Index == i - 1 &&
-                (detached || jump || node != null && previous?.Point.Children.Contains(node.Point) == true);
+            var connect = ink.Marks.LastOrDefault()?.Index == i - 1 && (attachment.Detached || jump || connected);
             var match = false;
             if (liveIndex >= 0)
             {
