@@ -62,7 +62,7 @@ internal sealed record ReplayVisit(FloorReplay Replay, MapPointHistoryEntry Poin
 {
     // Room totals can include rewards taken after victory. Preview the checkpoint itself,
     // caching only the numbers for this dialog. Launch always checks the archive again.
-    private readonly Dictionary<ReplayPoint, (int Current, int Max)?> health = [];
+    private readonly Dictionary<ReplayPoint, (int Current, int Max)> health = [];
 
     internal (int Current, int Max)? Hp(ReplayPoint start)
     {
@@ -70,14 +70,14 @@ internal sealed record ReplayVisit(FloorReplay Replay, MapPointHistoryEntry Poin
         try
         {
             var player = Replay.Resolve(start).Save.Players[0];
-            hp = (player.CurrentHp, player.MaxHp);
+            return health[start] = (player.CurrentHp, player.MaxHp);
         }
         catch (Exception error)
         {
-            // A synced history can outlive the local archive. Keep the existing launch error.
+            // Reselecting this checkpoint should retry a failed read.
             MegaCrit.Sts2.Core.Logging.Log.Warn($"Seedline: could not preview floor {Replay.Floor} HP: {error.Message}");
+            return null;
         }
-        return health[start] = hp;
     }
 
     internal string Title => Comparison("Replay from floor {0}", Replay.Floor);

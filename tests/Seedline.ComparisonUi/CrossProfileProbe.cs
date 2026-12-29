@@ -495,7 +495,8 @@ public static partial class Probe
         var popup = ReplayChooser();
         var header = popup.GetNode<Control>("ReplayRoom");
         Check(header.FindChild("Heart", true, false) != null, "room entry has a readable checkpoint");
-        Click(popup.GetNode<Button>("ReplayVictory").GetGlobalRect().GetCenter());
+        var afterCombat = popup.GetNode<Button>("ReplayVictory");
+        Click(afterCombat.GetGlobalRect().GetCenter());
         await Delay(.25);
         if (victory) await Screenshot("floor-replay-after-combat");
         else
@@ -507,6 +508,13 @@ public static partial class Probe
             await Delay(.25);
             Check(!header.HasNode("CheckpointWarning") && header.FindChild("Heart", true, false) != null,
                 "returning to the readable checkpoint restores HP and clears the warning");
+            Click(afterCombat.GetGlobalRect().GetCenter());
+            await Delay(.25);
+            Check(afterCombat.Modulate == Colors.White && !header.HasNode("CheckpointWarning") &&
+                header.FindChild("Heart", true, false) != null,
+                "reselecting the failed checkpoint retries the read after the history matches again");
+            Click(popup.GetNode<Button>("ReplayEntry").GetGlobalRect().GetCenter());
+            await Delay(.25);
         }
         popup.YesButton.ForceClick();
         for (int i = 0; i < 150 && (!DisposableReplay.Active || HistoryReplay.Launching); i++) await Delay(.1);
