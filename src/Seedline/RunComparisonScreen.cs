@@ -417,7 +417,6 @@ internal sealed partial class RunComparisonScreen
         Control progress;
         if (selected == null)
         {
-            selectionFrame.Clear();
             var final = Text(Comparison("Final"), 34, Colors.White);
             final.HorizontalAlignment = HorizontalAlignment.Center;
             final.VerticalAlignment = VerticalAlignment.Center;

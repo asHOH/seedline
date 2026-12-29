@@ -112,8 +112,17 @@ internal sealed partial class RunComparisonScreen
     internal sealed partial class ViewWork : Godot.Timer
     {
         internal System.Collections.IEnumerator? Routes, Inventory;
-        internal bool Building => Routes != null || Inventory != null;
+        private bool inventoryVisible;
         private TimeSpan spent;
+        internal bool Building => Routes != null || inventoryVisible && Inventory != null;
+
+        internal void ShowInventory(bool visible)
+        {
+            inventoryVisible = visible;
+            // Routes can switch tabs mid-slice. Resume on the timer, after any new floor is selected.
+            if (visible && Inventory != null && Routes == null) Start();
+        }
+
         // Input and the idle timer can have different process-frame numbers before the same draw.
         internal void BeginDraw() => spent = TimeSpan.Zero;
         internal void RenderSlice(long started)

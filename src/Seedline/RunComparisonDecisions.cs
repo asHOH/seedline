@@ -287,6 +287,7 @@ internal sealed partial class RunComparisonScreen
         activePage = page;
         inventoryTab.SetPressedNoSignal(page == null);
         scroll.Visible = page == null;
+        work.ShowInventory(scroll.Visible);
         NHoverTipSet.Remove(agreementButton);
         NHoverTipSet.Remove(decisionFilter);
         decisionFeedback.Visible = page != null;

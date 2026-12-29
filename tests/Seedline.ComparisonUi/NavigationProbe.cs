@@ -87,9 +87,10 @@ public static partial class Probe
         await Choose("SharedMap_0_0");
         Check(Inventory("1"), "clicking a room on a decision tab selects its entry");
         await Keypress(Key.Backspace);
-        Check(Potions() && ((Button)At("InventoryFloor")).Text == "34/32",
-            "one Back restores both the tab and its underlying inventory");
+        Check(Potions() && At("InventoryBody").GetChildCount() == 0,
+            "one Back restores the tab without building its hidden inventory");
         await Choose("InventoryTab");
+        Check(Inventory("34/32"), "returning to Inventory restores the floor selected before the room click");
         await Keypress(Key.Y);
         Check(Inventory("34/32"), "a new tab choice discards forward history");
 
@@ -110,5 +111,10 @@ public static partial class Probe
         Check(Inventory(null) && !screen.HasNode("PinnedRooms"), "swapping clears Back without exiting");
         await Keypress(Key.Y);
         Check(Inventory(null) && !screen.HasNode("PinnedRooms"), "swapping clears Forward without exiting");
+        await Choose("DecisionTabPotions");
+        await Choose("SharedMap_0_0");
+        Check(Inventory("1") && At("RouteSelection").Visible, "a room click from Potions marks its floor");
+        await Keypress(Key.Backspace);
+        Check(Potions() && !At("RouteSelection").Visible, "Back to Potions with Final selected clears the floor outline");
     }
 }

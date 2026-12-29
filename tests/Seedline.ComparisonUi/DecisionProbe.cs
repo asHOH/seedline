@@ -104,12 +104,16 @@ public static partial class Probe
             var original = await ReadAgreement("agreement");
             await SwitchTo("Cards");
             await Select("DecisionFilter");
+            Check(At("InventoryBody").GetChildCount() == 0, "filtering Cards defers the hidden inventory");
             await SwitchTo("Potions");
             var first = ((RunPicker)At("LeftRun")).Selected;
             await Select("SwapRuns");
+            Check(At("InventoryBody").GetChildCount() == 0, "swapping on Potions defers the hidden inventory");
             Check(((RunPicker)At("RightRun")).Selected == first && filter.ButtonPressed && Tab("Potions").ButtonPressed &&
                 PageRows("Potions").Length > 0 && !Rows().Any(r => Is(r, "Match")), "swapping the filtered pair keeps Potions selected and matches hidden");
             await CheckSwappedAgreement(original);
+            await Select("InventoryTab");
+            Check(Inventory().Length > 0 && filter.ButtonPressed, "the swapped inventory builds on return with the filter active");
         }
 
         private async Task CheckSwappedAgreement(string originalAgreement) =>
