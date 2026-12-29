@@ -98,8 +98,9 @@ public static partial class Probe
             Click(room.GetGlobalRect().GetCenter(), MouseButton.Right);
             await Delay(.55);
             var panel = ReplayChooser();
-            Check(panel.YesButton.IsEnabled && panel.HasNode("Disposable") && !panel.HasNode("RememberProfile"),
-                "native room opens a one-time floor choice with a disposable destination");
+            Check(!panel.YesButton.IsEnabled && panel.HasNode("ReplayRoom/CheckpointWarning") &&
+                panel.HasNode("Disposable") && !panel.HasNode("RememberProfile"),
+                "a one-time room replay offers a disposable destination but requires a readable checkpoint");
             var single = panel.GetNode<PanelContainer>("ReplaySource0");
             Check(single.MouseFilter == Control.MouseFilterEnum.Ignore && single.FocusMode == Control.FocusModeEnum.None &&
                 !single.HasNode("Mark") && panel.HasNode("ReplayDivider0") && !panel.HasNode("ReplayEntry") &&
@@ -134,7 +135,7 @@ public static partial class Probe
         await Delay(.55);
         var choice = ReplayChooser();
         var description = choice.GetNode<RichTextLabel>("Description");
-        Check(choice.YesButton.IsEnabled && choice.HasNode("ReplaySource0") && choice.HasNode("ReplaySource1"),
+        Check(choice.HasNode("ReplaySource0") && choice.HasNode("ReplaySource1"),
             "a shared room offers both sources in the same confirmation");
         var roomRow = choice.GetNode<HBoxContainer>("ReplayRoom");
         var roomIcon = roomRow.GetNode<TextureRect>("RoomIcon");
@@ -146,7 +147,8 @@ public static partial class Probe
         Check(checkpointWarning.IsVisibleInTree() && checkpointWarning.Text == NoticeText.Comparison("Could not load checkpoint") &&
             roomIcon.GetGlobalRect().End.X <= checkpointWarning.GlobalPosition.X &&
             roomRow.GetGlobalRect().Encloses(checkpointWarning.GetGlobalRect()) &&
-            choice.YesButton.IsEnabled, "a failed preview warns beside the room icon and allows a retry");
+            !choice.YesButton.IsEnabled && choice.YesButton.FocusMode == Control.FocusModeEnum.None,
+            "a failed preview warns beside the room icon and removes Replay from navigation");
         var disposable = choice.GetNode<Button>("Disposable");
         var profile = choice.GetNode<Button>("Profile1");
         var leftSource = choice.GetNode<Button>("ReplaySource0");
@@ -195,6 +197,7 @@ public static partial class Probe
             !disposable.HasFocus() && focus.ExpandMarginLeft == 0 && focus.BgColor.A > 0,
             "the initial selection keeps its single outline after a click and still shows directional focus");
         Click(profile.GetGlobalRect().GetCenter());
+        Check(!choice.YesButton.IsEnabled, "changing destination cannot enable an unreadable checkpoint");
         Click(rightSource.GetChildren().OfType<HBoxContainer>().Single().GetChild<TextureRect>(0).GetGlobalRect().GetCenter());
         Move(new(20, 20));
         await Delay(.25);
@@ -209,8 +212,8 @@ public static partial class Probe
         Click(disposable.GetGlobalRect().GetCenter());
         Click(leftSource.GetGlobalRect().GetCenter());
         await Delay(.25);
-        Check(Selected(disposable) && !Selected(profile) && choice.YesButton.IsEnabled,
-            "reselecting Disposable deselects the profile and preserves replay eligibility");
+        Check(Selected(disposable) && !Selected(profile) && !choice.YesButton.IsEnabled,
+            "reselecting Disposable deselects the profile without enabling an unreadable checkpoint");
         Check(roomRow.HasNode("CheckpointWarning"), "the preview warning returns with its source");
         choice.NoButton.ForceClick();
         await Delay(.4);
@@ -244,7 +247,7 @@ public static partial class Probe
         Click(secondSource.GetGlobalRect().GetCenter());
         Move(new(20, 20));
         await Delay(.25);
-        Check(Selected(entry) && !Selected(victory) && entry.Disabled && victory.Disabled && boss.YesButton.IsEnabled &&
+        Check(Selected(entry) && !Selected(victory) && entry.Disabled && victory.Disabled && !boss.YesButton.IsEnabled &&
             Selected(target) && secondSource.FocusNeighborBottom == boss.GetNode<Button>("Disposable").GetPath(),
             "the entry-only run disables both options and skips them in navigation without losing the destination");
         await Screenshot("floor-replay-disabled");
@@ -276,8 +279,8 @@ public static partial class Probe
             !branch.HasNode("ReplaySource1"), "a right-only visit retains its blue source");
         var onlyVictory = branch.GetNode<Button>("ReplayVictory");
         var noEntry = branch.GetNode<Button>("ReplayEntry");
-        Check(branch.YesButton.IsEnabled && onlyVictory.Disabled && noEntry.Disabled && Selected(onlyVictory) && !Selected(noEntry),
-            "a victory-only fork can replay from victory without offering entry");
+        Check(!branch.YesButton.IsEnabled && onlyVictory.Disabled && noEntry.Disabled && Selected(onlyVictory) && !Selected(noEntry),
+            "a victory-only fork selects victory but cannot replay it without the archive");
         await Screenshot("floor-replay-single");
         branch.NoButton.ForceClick();
         await Delay(.4);
@@ -302,7 +305,7 @@ public static partial class Probe
             var lastAct = ReplayChooser();
             var bossEntry = lastAct.GetNodeOrNull<Button>("ReplayEntry");
             var bossVictory = lastAct.GetNodeOrNull<Button>("ReplayVictory");
-            Check(lastAct.YesButton.IsEnabled && (floor == 48
+            Check(!lastAct.YesButton.IsEnabled && lastAct.HasNode("ReplayRoom/CheckpointWarning") && (floor == 48
                 ? bossEntry is { Disabled: false } && bossVictory is { Disabled: false }
                 : bossEntry == null && bossVictory == null), $"floor {floor} keeps entry and offers only playable victories");
             lastAct.NoButton.ForceClick();
@@ -495,25 +498,26 @@ public static partial class Probe
         await Delay(.55);
         var popup = ReplayChooser();
         var header = popup.GetNode<Control>("ReplayRoom");
-        Check(header.FindChild("Heart", true, false) != null, "room entry has a readable checkpoint");
+        Check(header.FindChild("Heart", true, false) != null && popup.YesButton.IsEnabled,
+            "room entry has a readable checkpoint and enables Replay");
         var afterCombat = popup.GetNode<Button>("ReplayVictory");
         Click(afterCombat.GetGlobalRect().GetCenter());
         await Delay(.25);
         if (victory) await Screenshot("floor-replay-after-combat");
         else
         {
-            Check(header.HasNode("CheckpointWarning") && header.FindChild("Heart", true, false) == null && popup.YesButton.IsEnabled,
-                "a failed After combat preview replaces entry HP without blocking replay");
+            Check(header.HasNode("CheckpointWarning") && header.FindChild("Heart", true, false) == null && !popup.YesButton.IsEnabled,
+                "a failed After combat preview replaces entry HP and disables Replay");
             var warning = header.GetNode<Label>("CheckpointWarning").Text;
             records["floor_victories"] = victories;
             Click(popup.GetNode<Button>("ReplayEntry").GetGlobalRect().GetCenter());
             await Delay(.25);
-            Check(!header.HasNode("CheckpointWarning") && header.FindChild("Heart", true, false) != null,
+            Check(!header.HasNode("CheckpointWarning") && header.FindChild("Heart", true, false) != null && popup.YesButton.IsEnabled,
                 "returning to the readable checkpoint restores HP and clears the warning");
             Click(afterCombat.GetGlobalRect().GetCenter());
             await Delay(.25);
             Check(afterCombat.Modulate == Colors.White && !header.HasNode("CheckpointWarning") &&
-                header.FindChild("Heart", true, false) != null,
+                header.FindChild("Heart", true, false) != null && popup.YesButton.IsEnabled,
                 "reselecting the failed checkpoint retries the read after the history matches again");
             // A malformed payload throws a JSON error, unlike the missing reference at preview.
             var checkpoint = FloorReference.Find(records, 2, ReplayPoint.Victory)!.Value;

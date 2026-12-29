@@ -204,16 +204,27 @@ public static partial class Probe
         if (side == 0) await Screenshot("inspection-pair");
         var room = (Control)screen.FindChild("SharedMap_0_7", true, false)
             ?? throw new InvalidDataException("The longest inspection pair must share floor 8.");
-        // Switch to the second run while a checkpoint write is pending.
+        // Exercise a write pending on open and one that starts after a readable preview.
         var release = new TaskCompletionSource();
-        if (side == 1) FloorArchive.Enqueue(Guid.NewGuid(), _ => release.Task.Wait(TimeSpan.FromSeconds(10)));
+        void HoldArchive() => FloorArchive.Enqueue(Guid.NewGuid(), _ => release.Task.Wait(TimeSpan.FromSeconds(10)));
+        if (side == 1) HoldArchive();
         try
         {
             Click(room.GetGlobalRect().GetCenter(), MouseButton.Right);
             await Delay(.55);
-            if (side == 1) Check(ReplayChooser().FindChild("Heart", true, false) == null, "HP waits for the archive");
-            Click(ReplayChooser().GetNode<Button>($"ReplaySource{side}").GetGlobalRect().GetCenter());
+            var panel = ReplayChooser();
+            if (side == 1)
+                Check(panel.FindChild("Heart", true, false) == null && !panel.YesButton.IsEnabled,
+                    "HP and Replay wait for the archive on open");
+            else
+            {
+                Check(panel.YesButton.IsEnabled, "the first preview is ready before the next write");
+                HoldArchive();
+            }
+            Click(panel.GetNode<Button>($"ReplaySource{side}").GetGlobalRect().GetCenter());
             await Delay(.15);
+            Check(!panel.YesButton.IsEnabled && panel.YesButton.FocusMode == Control.FocusModeEnum.None,
+                "selecting a source during a write disables Replay even after a successful preview");
         }
         finally { release.SetResult(); }
         var chooser = ReplayChooser();
@@ -221,7 +232,8 @@ public static partial class Probe
         Move(new(20, 20));
         await Screenshot($"inspection-source-{side}");
         CheckReplayHp(FloorReplay.Resolve(source, 8).Save);
-        Check(chooser.YesButton.IsEnabled, $"source {side} enables replay");
+        Check(chooser.YesButton.IsEnabled && chooser.YesButton.FocusMode == Control.FocusModeEnum.All,
+            $"source {side} enables Replay and restores navigation after the write");
         await ConfirmFloorReplay(SaveUtil.CharacterOrDeprecated(source.History.Players[0].Character), $"inspection-transition-{side}");
         Check(DisposableReplay.Active && RunManager.Instance.DebugOnlyGetState() is { TotalFloor: 8 } run &&
             RunCheckpoints.Require(run).Comparison.Records["replay_source"] is { } link && FloorReplay.MatchesParent(source, link) &&

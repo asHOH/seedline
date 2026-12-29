@@ -140,7 +140,8 @@ internal static class ReplayProfilePicker
         // No selection is different from explicitly choosing the unsaved row.
         (ReplayProfiles.Slot? Slot, Godot.Button Row)? selected = null;
         LabeledTickbox? remember = null;
-        bool CanLaunch() => visit?.Problem == null && selected != null;
+        var checkpointReady = visit == null;
+        bool CanLaunch() => checkpointReady && selected != null;
         var rows = new List<Godot.Button>();
         var navigation = new List<Control>();
         var sources = new List<Godot.Button>();
@@ -156,22 +157,25 @@ internal static class ReplayProfilePicker
             room.Size = new(rowWidth, 36);
             if (live) body.OffsetTop += room.Size.Y;
             panel.AddChild(room);
-            TaskHelper.RunSafely(ShowRoom(visit, start));
         }
         async Task ShowRoom(ReplayVisit entry, ReplayPoint point)
         {
+            checkpointReady = false;
             var header = room!;
             ClearChildren(header);
-            if (entry.Problem != null) return;
+            if (entry.Problem != null) { Refresh(); return; }
             var name = PopupLabel(RoomSource.VisitName(entry.Point), body);
             name.VerticalAlignment = VerticalAlignment.Center;
             header.AddChild(name);
             if (RoomSource.From(entry.Point, 0) is { } icon) header.AddChild(icon.Icon("RoomIcon"));
             // Packing replaces loose checkpoints. The player can switch rows or close the dialog while it finishes.
-            await FloorArchive.Pending;
+            var pending = FloorArchive.Pending;
+            if (!pending.IsCompleted) Refresh();
+            await pending;
             if (!GodotObject.IsInstanceValid(name) || !name.IsInsideTree()) return;
             if (entry.Hp(point) is { } hp)
             {
+                checkpointReady = true;
                 var inset = new MarginContainer();
                 inset.AddThemeConstantOverride("margin_left", 6);
                 inset.AddChild(RunComparisonScreen.RoomHp(hp.Current, hp.Max));
@@ -187,6 +191,7 @@ internal static class ReplayProfilePicker
             for (var size = 23; size > 16 && header.GetCombinedMinimumSize().X > rowWidth; size--)
                 name.AddThemeFontSizeOverride("font_size", size - 1);
             IgnoreMouse(header);
+            Refresh();
         }
 
         const int buttonWidth = 260;
@@ -244,7 +249,6 @@ internal static class ReplayProfilePicker
                     if (!option.CanChoose) start = option.Default;
                     panel.SetText(option.Title, Description(option));
                     TaskHelper.RunSafely(ShowRoom(option, start));
-                    Refresh();
                 };
             }
             top += height;
@@ -274,7 +278,7 @@ internal static class ReplayProfilePicker
                 label.Size = new(buttonWidth - 62, 52);
                 label.VerticalAlignment = VerticalAlignment.Center;
                 button.AddChild(label);
-                button.Pressed += () => { start = point; TaskHelper.RunSafely(ShowRoom(visit!, point)); Refresh(); };
+                button.Pressed += () => { start = point; TaskHelper.RunSafely(ShowRoom(visit!, point)); };
                 checkpoints.Add(button);
                 navigation.Add(button);
             }
@@ -417,7 +421,8 @@ internal static class ReplayProfilePicker
         for (int i = 0; i < profiles.Slots.Length; i++)
             AddDestination(profiles.Slots[i], rowParent, rowOrigin + new Vector2(0, i * rowStep));
         if (remember != null) navigation.Add(remember);
-        Refresh();
+        if (visit == null) Refresh();
+        else TaskHelper.RunSafely(ShowRoom(visit, start));
         // Mouse users don't grab focus on open. Reveal the destination after the scroll range is laid out.
         if (selected is { Slot: not null } profile) scroll?.CallDeferred(ScrollContainer.MethodName.EnsureControlVisible, profile.Row);
         PopupNavigation.Bind(popup, panel, () => selected?.Row ?? navigation.FirstOrDefault(c => c.FocusMode != Control.FocusModeEnum.None) ?? panel.NoButton);
