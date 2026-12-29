@@ -527,8 +527,21 @@ public static partial class Probe
             "empty history offers only import");
         await Screenshot("sharing-empty");
         Check(import.GetGlobalRect() == actions.Import, "Import stays put in empty history");
+        await Pad(JoyButton.DpadDown);
+        Check(import.HasFocus(), "switching to controller in empty history focuses Import");
+        await Pad(JoyButton.A);
+        await WaitForDraw("empty history picker", () => bar.GetNodeOrNull<FileDialog>("RunFile")?.Visible == true);
+        await Pad(JoyButton.B);
+        await WaitForDraw("empty history picker canceled", () => import.HasFocus() && import.IsEnabled);
+        game.MainMenu.SubmenuStack.Pop();
+        await Delay(.5);
+        open.ForceClick();
+        await WaitForDraw("entering empty history with a controller", () => import.HasFocus());
+        await Screenshot("sharing-empty-controller");
+        NControllerManager.Instance!.ForceMouseMode();
         await SelectFile(import, FileDialog.FileModeEnum.OpenFile, path, "sharing-opening-empty");
-        Check(history.GetNode<Control>("ScreenContents").Visible && history.GetNode<Control>("ReplaySeedlineRun").Visible,
+        Check(history.GetNode<Control>("ScreenContents").Visible && history.GetNode<Control>("ReplaySeedlineRun").Visible &&
+            history.DefaultFocusedControl != import,
             "importing into empty history reveals the run and its actions");
         game.MainMenu.SubmenuStack.Pop();
         await Delay(.5);
@@ -538,6 +551,12 @@ public static partial class Probe
             bar.GetNode<Control>("Details/SharedOnly").Visible && !bar.GetNode<Control>("Actions/ExportRun").Visible && import.IsVisibleInTree(),
             "import-only history shows no source switch or export actions");
         await Screenshot("sharing-imports-only");
+        await Pad(JoyButton.DpadDown);
+        await Pad(JoyButton.DpadRight);
+        Check(history.GetViewport().GuiGetFocusOwner() is { } focused &&
+            history.GetNode<NMapPointHistory>("%MapPointHistory").IsAncestorOf(focused),
+            "populated history returns directional focus to the map");
+        NControllerManager.Instance!.ForceMouseMode();
         history.GetNode<NConfirmButton>("ReplaySeedlineRun").ForceClick();
         await Delay(.6);
         ReplayChooser().GetNode<Button>("Disposable").EmitSignal(Button.SignalName.Pressed);

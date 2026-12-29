@@ -43,6 +43,15 @@ internal sealed partial class RunComparisonScreen
         private static bool Prefix(NRunHistory __instance) => __instance.GetNode<HistoryBar>("RunLibrary").Open();
     }
 
+    // Without a run there is no map point for native directional navigation to focus.
+    [OptionalPatch("RunHistoryComparison")]
+    [HarmonyPatch(typeof(NRunHistory), "InitialFocusedControl", MethodType.Getter)]
+    private static class EmptyLibraryFocus
+    {
+        private static void Postfix(NRunHistory __instance, ref Control? __result) =>
+            __result ??= __instance.GetNodeOrNull<HistoryBar>("RunLibrary")?.EmptyFocus;
+    }
+
     // Only the screen's reader changes. SaveManager, statistics and cloud sync always see personal runs.
     [OptionalPatch("RunHistoryComparison")]
     [HarmonyPatch(typeof(NRunHistory), "RefreshAndSelectRun")]
@@ -108,6 +117,7 @@ internal sealed partial class RunComparisonScreen
         private string? importWarning;
         private Tween? fade;
         private readonly Label empty = Text(Comparison("Choose Import file or drop a .seedline file here."), 24, Neutral);
+        internal Control? EmptyFocus => empty.Visible && import.IsEnabled ? import : null;
         private NRunHistory Screen => GetParent<NRunHistory>();
         private int personalIndex, importedIndex;
         private bool hasPersonal;
