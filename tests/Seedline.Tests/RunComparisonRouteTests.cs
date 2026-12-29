@@ -275,6 +275,30 @@ public class RunComparisonRouteTests
     }
 
     [Fact]
+    public void OnlyCommonMilestonesLeaveTheNodeMixAndCompassGapsDoNotCount()
+    {
+        var a = ActTwo();
+        var b = ActTwo(golden: true);
+        foreach (var run in new[] { a, b })
+        {
+            var hive = run["map_point_history"]![1]!;
+            hive[8]!["map_point_type"] = "treasure";
+            hive[11]!["map_point_type"] = "shop";
+        }
+        b["map_point_history"]![1]![10]!["map_point_type"] = "treasure";
+        // The first fight and first chest have matching symbols on different paths.
+        b["seedline_comparison"]!["map_coords"]![1]![1]![0] = 2;
+        b["seedline_comparison"]!["map_coords"]![1]![8]![0] = 2;
+        static DecisionComparison.RouteAgreement Measure(JsonObject x, JsonObject y) =>
+            DecisionComparison.RouteAgreement.Measure(x, y, [[], RunComparisonData.RouteColumns(x, y, 1)]);
+
+        var result = Measure(a, b);
+        Assert.Equal(new DecisionComparison.RouteAgreement(new(10, 11), new(10, 10), 10.0 / 11), result);
+        Assert.Equal(result, Measure(b, a));
+        Assert.Equal(new DecisionComparison.RouteAgreement(new(12, 12), new(12, 12), 1), Measure(b, b));
+    }
+
+    [Fact]
     public void AbandonedHiveFiresAlignBeforeEitherRunEntersTheBoss()
     {
         var compass = ActTwo(golden: true);
@@ -285,7 +309,7 @@ public class RunComparisonRouteTests
             other["map_point_history"]![1]!.AsArray().RemoveAt(15);
             Assert.True(RunComparisonData.RouteColumns(other, History(), 1)[^1].PreBossFire);
             var fire = RunComparisonData.RouteColumns(other, compass, 1)[^1];
-            Assert.True(fire is { A: 14, B: 16, Shared: true, BothLocated: true, PreBossFire: true });
+            Assert.True(fire is { A: 14, B: 16, Shared: true, PreBossFire: true });
         }
     }
 

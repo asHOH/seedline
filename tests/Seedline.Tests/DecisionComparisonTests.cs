@@ -2387,8 +2387,8 @@ public partial class DecisionComparisonTests
         Assert.Equal(Difference.Extra, extra.Difference);
         Assert.Null(extra.LeftFloor);
         Assert.Equal(13, extra.RightFloor);
-        Assert.Equal(new Rate(1, 1), Measure(final, final.DeepClone().AsObject()).Route);
-        Assert.Equal(default, Measure(optional, optional.DeepClone().AsObject()).Route);
+        Assert.True(RunComparisonData.RouteColumns(final, final.DeepClone().AsObject(), 0)[^1].Shared);
+        Assert.False(RunComparisonData.RouteColumns(optional, optional.DeepClone().AsObject(), 0)[^1].Shared);
     }
 
     [Fact]

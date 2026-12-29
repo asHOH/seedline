@@ -188,8 +188,8 @@ internal sealed partial class RunComparisonScreen
 
     private static string AgreementText(DecisionComparison.Agreement totals)
     {
-        static string Rate(DecisionComparison.Rate rate) => rate.Total == 0 ? "—" :
-            $"{rate.Matches}/{rate.Total}  ({100.0 * rate.Matches / rate.Total:0}%)";
+        static string Rate(DecisionComparison.Rate rate, string format = "0") => rate.Total == 0 ? "—" :
+            $"{rate.Matches}/{rate.Total}  ({(100.0 * rate.Matches / rate.Total).ToString(format)}%)";
         static string Detail(string label, int count) => count == 0 ? "" : $"\n    · {Comparison(label)}  {count}";
         var changes = totals.Breakdown;
         var differences = totals.Rewards.Total == totals.Rewards.Matches ? "" :
@@ -201,8 +201,11 @@ internal sealed partial class RunComparisonScreen
             Detail("Relic state", changes.RelicState) +
             Detail("Gold amount", changes.GoldAmount) +
             Detail("Other", totals.Other);
-        return $"[gold]{Comparison("Route overlap")}[/gold]  {Rate(totals.Route)}\n" +
-            Comparison("Same spot in columns both runs reached.") +
+        var route = totals.Route;
+        var score = route.Score is double value ? $"{100 * value:0.#}%" : "—";
+        return $"[gold]{Comparison("Route")}[/gold]  {score}" +
+            $"\n{Comparison("Node mix")}  {Rate(route.Composition, "0.#")}" +
+            $"\n{Comparison("In order")}  {Rate(route.Order, "0.#")}" +
             $"\n\n[gold]{Comparison("Rewards")}[/gold]  {Rate(totals.Rewards)}\n" +
             Comparison("Paired card offers, item draws and base gold.") + differences +
             $"\n\n[gold]{Comparison("Decisions")}[/gold]  {Rate(totals.Decisions)}\n" +

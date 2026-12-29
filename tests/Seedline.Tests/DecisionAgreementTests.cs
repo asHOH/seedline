@@ -17,13 +17,17 @@ public partial class DecisionComparisonTests
     public void RoutePairCountsEachWholeOfferAndOnlyComparableDecisions()
     {
         var runs = Runs("routes");
-        // Seven shared coordinates plus three pre-boss fires. Of 20 card offers,
-        // two differ by an upgrade. The other 18 add to five comparable prompts.
-        Assert.Equal(new Agreement(new(10, 49), new(55, 57), new(19, 23), 0, new(UpgradesOnly: 2)), Measure(runs[0], runs[1]));
+        // Two of 20 card offers differ by an upgrade. The other 18 add to five comparable prompts.
+        // The three acts have 12, 11 and 10 visits, with minimum displacements of 7, 2 and 1.
+        var agreement = Measure(runs[0], runs[1]);
+        Assert.Equal(new Rate(22, 33), agreement.Route.Composition);
+        Assert.Equal(new Rate(17, 22), agreement.Route.Order);
+        Assert.Equal((7.25 + 52.0 / 7 + 4.5) / 33, agreement.Route.Score!.Value, 12);
+        Assert.Equal(new Agreement(agreement.Route, new(55, 57), new(19, 23), 0, new(UpgradesOnly: 2)), agreement);
     }
 
     [Fact]
-    public void RouteCountsCommonPositionsNotRoomOutcomesOrLongerTails()
+    public void RouteUsesSymbolsRegardlessOfCoordinatesOrQuestionMarkOutcomesAndOmitsLongerTails()
     {
         var a = Fire(4, "HEAL", boss: true);
         var b = a.DeepClone().AsObject();
@@ -32,6 +36,9 @@ public partial class DecisionComparisonTests
             run["seedline_comparison"]!["map_coords"] = JsonNode.Parse("[[[1,0],[2,1],[3,2],null,null]]");
             var points = run["map_point_history"]![0]!;
             points[0]!["map_point_type"] = "unknown";
+            points[1]!["map_point_type"] = "elite";
+            points[2]!["map_point_type"] = "monster";
+            points[3]!["map_point_type"] = "rest_site";
             points[4]!["map_point_type"] = "boss";
         }
         var right = b["map_point_history"]![0]!.AsArray();
@@ -39,8 +46,94 @@ public partial class DecisionComparisonTests
         b["seedline_comparison"]!["map_coords"]![0]![1]![0] = 4;
         b["seedline_comparison"]!["map_coords"]![0]![2] = null;
         while (right.Count > 5) right.RemoveAt(5);
-        // A shared ?, a branch, an unknown, then the pre-boss fire and boss.
-        Assert.Equal(new Agreement(new(3, 4), default, default, 0), Measure(a, b));
+        // A shared ?, a branch, a missing coordinate, then the pre-boss fire and boss.
+        var route = new RouteAgreement(new(3, 3), new(3, 3), 1);
+        Assert.Equal(new Agreement(route, default, default, 0), Measure(a, b));
+    }
+
+    private static JsonObject Route(params string[][] acts)
+    {
+        var run = Fire(0, "", length: 0);
+        var history = run["map_point_history"]!.AsArray();
+        history.Clear();
+        foreach (var act in acts)
+        {
+            var points = Fire(0, "", length: act.Length + 2)["map_point_history"]![0]!.DeepClone();
+            points[0]!["map_point_type"] = "ancient";
+            points[1]!["map_point_type"] = "monster";
+            for (int i = 0; i < act.Length; i++) points[i + 2]!["map_point_type"] = act[i];
+            history.Add(points);
+        }
+        return run;
+    }
+
+    [Fact]
+    public void OrderCanSkipARepeatedTypeButCannotPairAcrossActs()
+    {
+        var a = Route(["monster", "shop", "monster"], ["elite", "shop"], ["monster", "monster", "elite"]);
+        var b = Route(["shop", "monster", "elite"], ["shop", "elite"], ["monster", "monster", "unknown"]);
+        // Shop then fight survives the shift. Reversing the next two keeps just one.
+        // The last act shares only fights. They count in the score but have no order penalty.
+        var result = Measure(a, b).Route;
+        Assert.Equal(new Rate(6, 8), result.Composition);
+        Assert.Equal(new Rate(3, 4), result.Order);
+        Assert.Equal((2 + 1.5 + 2) / 8, result.Score);
+        var disjoint = Measure(Route(["shop"], ["elite"]), Route(["elite"], ["shop"])).Route;
+        Assert.Equal(new Rate(0, 2), disjoint.Composition);
+        Assert.Equal(default, disjoint.Order);
+        Assert.Equal(0, disjoint.Score);
+        var landmarks = Route(Array.Empty<string>());
+        Assert.Null(Measure(landmarks, landmarks.DeepClone().AsObject()).Route.Score);
+    }
+
+    [Theory]
+    [InlineData(1, .9)]
+    [InlineData(2, .875)]
+    [InlineData(3, .85)]
+    [InlineData(4, .825)]
+    public void AShopMovingPastMoreFightsCostsMoreForTheSameMixAndOrder(int position, double score)
+    {
+        string[] original = ["shop", "monster", "monster", "monster", "monster"];
+        var other = original.ToArray();
+        (other[0], other[position]) = (other[position], other[0]);
+        Assert.Equal(new RouteAgreement(new(5, 5), new(4, 5), score), Measure(Route(original), Route(other)).Route);
+    }
+
+    [Fact]
+    public void SurplusCopiesMinimizeDisplacementIndependentlyOfInOrderMatches()
+    {
+        // AABCA vs CBAAB. AABC vs CAAB keeps three in order but has distance three.
+        // ABCA vs CBAA has distance two, though it keeps only two in order.
+        var a = Route(["monster", "monster", "unknown", "elite", "monster"]);
+        var b = Route(["elite", "unknown", "monster", "monster", "unknown"]);
+        var route = Measure(a, b).Route;
+        Assert.Equal(new Rate(4, 5), route.Composition);
+        Assert.Equal(new Rate(3, 4), route.Order);
+        Assert.Equal(2.0 / 3, route.Score!.Value, 12);
+    }
+
+    [Fact]
+    public void DistanceUsesOnlySharedVisitsInThisActAndShortActsHaveProportionalWeight()
+    {
+        // The unmatched ? and rest do not extend the shop's two-position move.
+        var a = Route(["shop", "unknown", "monster", "elite"], ["monster"], ["shop"]);
+        var b = Route(["monster", "elite", "rest_site", "shop"], ["monster"], ["elite"]);
+        var route = Measure(a, b).Route;
+        Assert.Equal(new Rate(4, 6), route.Composition);
+        Assert.Equal(new Rate(2, 3), route.Order);
+        Assert.Equal((2.25 + 1 + 0) / 6, route.Score);
+    }
+
+    [Fact]
+    public void MissingSymbolsDoNotStandForQuestionMarks()
+    {
+        var a = Fire(0, "", length: 3);
+        var points = a["map_point_history"]![0]!;
+        foreach (var point in points.AsArray()) point!["map_point_type"] = "unknown";
+        var b = a.DeepClone().AsObject();
+        points[0]!.AsObject().Remove("map_point_type");
+        points[1]!["map_point_type"] = "unassigned";
+        Assert.Equal(new RouteAgreement(new(1, 1), default, 1), Measure(a, b).Route);
     }
 
     private static JsonObject CardRun()

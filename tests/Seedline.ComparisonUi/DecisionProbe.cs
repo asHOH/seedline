@@ -144,7 +144,7 @@ public static partial class Probe
 
             // Exercise the tallest tip without editing the recordings.
             var text = await ReadAgreement("agreement-breakdown",
-                new(new(10, 49), new(12, 94), new(19, 23), 1, new(11, 12, 13, 14, 15)));
+                new(new(new(22, 33), new(17, 22), .581), new(12, 94), new(19, 23), 1, new(11, 12, 13, 14, 15)));
             Check(text.Contains(NoticeText.Comparison("Unchecked differences") + "  81") &&
                 labels.Select((key, i) => NoticeText.Comparison(key) + "  " + (i + 11)).All(text.Contains),
                 "every unchecked subtotal is shown with its own count");
@@ -162,11 +162,18 @@ public static partial class Probe
             var panel = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
             var text = panel.GetNode<RichTextLabel>("%Description").GetParsedText();
             Check(agreement.AccessibilityName == NoticeText.Comparison("Run agreement") && agreement.TooltipText == "" &&
-                new[] { "Route overlap", "Rewards", "Decisions" }.All(key => text.Contains(NoticeText.Comparison(key))) &&
+                new[] { "Route", "Node mix", "In order", "Rewards", "Decisions" }.All(key => text.Contains(NoticeText.Comparison(key))) &&
+                (fixture != "decisions" || text.StartsWith($"{NoticeText.Comparison("Route")}  {58.1:0.#}%") &&
+                    text.Contains("22/33") && text.Contains("17/22")) &&
                 (LongPair || text.Contains(NoticeText.Comparison("Unexplained differences")) && text.Contains(NoticeText.Comparison("Unchecked differences"))) &&
-                text.Count(c => c == '%') == 3 && screen.GetGlobalRect().Encloses(panel.GetGlobalRect()) &&
-                !panel.GetGlobalRect().Intersects(agreement.GetGlobalRect()), "the native agreement tip shows all three rates beside its trigger");
-            if (sample == null) Move(new(20, 20));
+                text.Count(c => c == '%') == 5 && screen.GetGlobalRect().Encloses(panel.GetGlobalRect()) &&
+                !panel.GetGlobalRect().Intersects(agreement.GetGlobalRect()), "the native agreement tip shows the route score and all four rates beside its trigger");
+            if (sample == null)
+            {
+                Check(panel.GetGlobalRect().Position.Y >= At("FrozenRoutes").GetGlobalRect().End.Y,
+                    "the agreement tip leaves the route visible");
+                Move(new(20, 20));
+            }
             else NHoverTipSet.Remove(agreement);
             await Delay(.2);
             Check(!Tips().Any(), "leaving agreement clears its tip");
