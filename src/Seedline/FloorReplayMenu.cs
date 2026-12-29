@@ -72,10 +72,10 @@ internal sealed record ReplayVisit(FloorReplay Replay, MapPointHistoryEntry Poin
             var player = Replay.Resolve(start).Save.Players[0];
             return health[start] = (player.CurrentHp, player.MaxHp);
         }
-        catch (Exception error)
+        catch (InvalidDataException error)
         {
             // Reselecting this checkpoint should retry a failed read.
-            MegaCrit.Sts2.Core.Logging.Log.Warn($"Seedline: could not preview floor {Replay.Floor} HP: {error.Message}");
+            MegaCrit.Sts2.Core.Logging.Log.Warn($"Seedline: could not preview floor {Replay.Floor} ({start}): {error.GetBaseException().Message}");
             return null;
         }
     }
@@ -111,6 +111,8 @@ internal sealed record ReplayVisit(FloorReplay Replay, MapPointHistoryEntry Poin
 
 internal static class FloorReplayMenu
 {
+    internal static string CheckpointWarning => Comparison("Could not load checkpoint");
+
     internal static void Choose(Control owner, ReplayVisit[] visits, Action? cancel = null)
     {
         if (HistoryReplay.Launching || NModalContainer.Instance?.OpenModal != null) return;
@@ -129,8 +131,7 @@ internal static class FloorReplayMenu
             catch (Exception error)
             {
                 MegaCrit.Sts2.Core.Logging.Log.Warn($"Seedline: floor replay failed: {error}");
-                Notice(visit.Title, error is InvalidDataException
-                    ? Comparison("The checkpoint is missing or incompatible on this device.")
+                Notice(visit.Title, error is InvalidDataException ? CheckpointWarning
                     : Comparison("Could not start the replay. Check the selected profile and Continue."));
             }
         }

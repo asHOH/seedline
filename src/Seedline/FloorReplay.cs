@@ -41,8 +41,14 @@ internal sealed class FloorReplay
     internal FloorReplay(RunState live, int floor) => (Live, Floor) = (live, floor);
 
     // Preview and launch select the same visit, but launch must read its current contents.
-    internal (SerializableRun Save, Guid? Revision) Resolve(ReplayPoint point) =>
-        Live != null ? (Resolve(Live, Floor, point), null) : Resolve(History!, Floor, point);
+    internal (SerializableRun Save, Guid? Revision) Resolve(ReplayPoint point)
+    {
+        try { return Live != null ? (Resolve(Live, Floor, point), null) : Resolve(History!, Floor, point); }
+        catch (Exception error) when (error is not InvalidDataException)
+        {
+            throw new InvalidDataException($"Could not read floor {Floor} ({point}).", error);
+        }
+    }
 
     // Profile zero was relative to the fork's owner when it was saved. HistoryLibrary
     // interprets it relative to whoever is looking at the fork now.

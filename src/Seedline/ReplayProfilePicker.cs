@@ -179,7 +179,7 @@ internal static class ReplayProfilePicker
             }
             else
             {
-                var warning = Text(Comparison("Could not load checkpoint"), 19, Loss);
+                var warning = Text(FloorReplayMenu.CheckpointWarning, 19, Loss);
                 warning.Name = "CheckpointWarning";
                 warning.VerticalAlignment = VerticalAlignment.Center;
                 header.AddChild(warning);

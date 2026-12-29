@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Godot;
 using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.Screens;
@@ -503,6 +504,7 @@ public static partial class Probe
         {
             Check(header.HasNode("CheckpointWarning") && header.FindChild("Heart", true, false) == null && popup.YesButton.IsEnabled,
                 "a failed After combat preview replaces entry HP without blocking replay");
+            var warning = header.GetNode<Label>("CheckpointWarning").Text;
             records["floor_victories"] = victories;
             Click(popup.GetNode<Button>("ReplayEntry").GetGlobalRect().GetCenter());
             await Delay(.25);
@@ -513,8 +515,31 @@ public static partial class Probe
             Check(afterCombat.Modulate == Colors.White && !header.HasNode("CheckpointWarning") &&
                 header.FindChild("Heart", true, false) != null,
                 "reselecting the failed checkpoint retries the read after the history matches again");
-            Click(popup.GetNode<Button>("ReplayEntry").GetGlobalRect().GetCenter());
-            await Delay(.25);
+            // A malformed payload throws a JSON error, unlike the missing reference at preview.
+            var checkpoint = FloorReference.Find(records, 2, ReplayPoint.Victory)!.Value;
+            var storage = ModStorage.For(ModEntry.Id);
+            var path = $"floor/{checkpoint.Run:N}/pack";
+            var pack = storage.ReadBytes(path) ?? throw new InvalidDataException("Missing combat archive");
+            var entries = FloorArchive.Decode(checkpoint.Run, pack)!;
+            entries[checkpoint.Id] = "{"u8.ToArray();
+            Check(storage.WriteBytes(path, FloorArchive.Encode(checkpoint.Run, entries)!),
+                "damage only the previewed After combat checkpoint before launch");
+            try
+            {
+                popup.YesButton.ForceClick();
+                await WaitForDraw("failed launch notice", () =>
+                    NModalContainer.Instance!.OpenModal != null && !ReplayChooser().HasNode("ReplayRoom"));
+            }
+            finally { Check(storage.WriteBytes(path, pack), "restore the replay archive"); }
+            var notice = ReplayChooser();
+            Check(notice.GetNode<RichTextLabel>("Description").GetParsedText() == warning && !game.Transition.InTransition,
+                "launch and preview report the same unreadable checkpoint before fading");
+            await Screenshot("floor-replay-read-failed");
+            notice.NoButton.ForceClick();
+            await Delay(.45);
+            Click(second.GetGlobalRect().GetCenter(), MouseButton.Right);
+            await Delay(.55);
+            popup = ReplayChooser();
         }
         popup.YesButton.ForceClick();
         for (int i = 0; i < 150 && (!DisposableReplay.Active || HistoryReplay.Launching); i++) await Delay(.1);
