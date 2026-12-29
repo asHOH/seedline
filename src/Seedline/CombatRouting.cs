@@ -285,8 +285,9 @@ internal static class CombatRouting
         private static void Route(CardModel card)
         {
             if (CombatCards.UseVanilla(card.Owner)) return;
-            // The action has validated play/target; capture equivalence before spending changes costs.
-            var eligible = card.Owner.PlayerCombatState!.Hand.Cards.Where(c => c.CanPlay(out _, out _)).ToArray();
+            // The action already validated the clicked card. Only other playable copies can route to it.
+            var eligible = card.Owner.PlayerCombatState!.Hand.Cards
+                .Where(c => c.Id == card.Id && (ReferenceEquals(c, card) || c.CanPlay(out _, out _))).ToArray();
             new Choice(eligible).Commit([card], "play");
         }
     }
