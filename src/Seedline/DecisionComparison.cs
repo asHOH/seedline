@@ -107,8 +107,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         JsonObject[]? BeltItems = null, Observation[]? Standalone = null)
     {
         internal Observation? IndependentDiscards { get; init; }
-        // The generated reward is independent of the claim, belt change or automatic grant.
-        internal Value? Reward { get; init; }
+        internal int? BaseGold { get; init; }
         internal Value[] Actions => Picks.Length == 0 ? Results ?? [] : Picks;
         internal JsonObject? CardOffer { get; init; }
         internal Value? UnopenedSkip { get; init; }
@@ -199,6 +198,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         var a = History.Read(left, pair.LeftRecords);
         var b = History.Read(right, pair.RightRecords);
         var tally = new AgreementTally(a, b, pair.Rewards);
+        tally.CountDraws();
         var rows = new List<Line>();
         if (!a.Complete || !b.Complete)
             rows.Add(new(Section.Coverage, Difference.Unknown, null, a.Complete ? "" : name("Incomplete history"),
@@ -218,7 +218,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
             var second = y[key].ToArray();
             if (first is [var l] && second is [var r])
             {
-                if (l.Reward != null && r.Reward != null) tally.Draw(l.Reward, r.Reward);
+                if (l.BaseGold is int firstGold && r.BaseGold is int secondGold) tally.Gold(firstGold, secondGold);
                 if (key.Section == Section.PotionRewards) potions.Compare(l, r);
                 else ComparePair(rows.Add, l, r, tally);
                 continue;

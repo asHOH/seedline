@@ -169,7 +169,7 @@ internal sealed partial class DecisionComparison
                             continue;
                         }
                         var claim = Claim(visit, offer, key, result);
-                        yield return claim with { Unknown = ambiguous || claim.Unknown, Reward = ambiguous ? null : result };
+                        yield return claim with { Unknown = ambiguous || claim.Unknown };
                         continue;
                     }
                     var section = (string?)item["type"] == "potion" ? Section.PotionRewards : Section.Rewards;
@@ -204,13 +204,11 @@ internal sealed partial class DecisionComparison
                         Value[] picks = !known ? [result] : action.Replaced != null ? perDraw!.Delta :
                             [new(action.Verb == "Gained" ? "+" + result.Id : "pass", result.Text)];
                         yield return new(section, key, floor, picks, Unknown: !known,
-                            PairedOnly: true, Room: (int)offer["at"]![2]!, Potions: [action], PotionItem: item.AsObject())
-                        { Reward = result };
+                            PairedOnly: true, Room: (int)offer["at"]![2]!, Potions: [action], PotionItem: item.AsObject());
                         continue;
                     }
                     yield return new(section, key, floor, [], Results: [result], Unknown: ambiguous, PairedOnly: !ambiguous,
-                        Room: (int)offer["at"]![2]!, Subject: section == Section.PotionRewards ? kind == "grant" ? "Gained" : "Offered" : null)
-                    { Reward = ambiguous ? null : result };
+                        Room: (int)offer["at"]![2]!, Subject: section == Section.PotionRewards ? kind == "grant" ? "Gained" : "Offered" : null);
                     if (kind == "transform") RecordCard(Transformation(item, draw));
                     continue;
                 }
@@ -236,9 +234,9 @@ internal sealed partial class DecisionComparison
                         var taken = RunComparisonOffer.ForItem(offer, 0).Taken;
                         yield return new(Section.Rewards, key, floor, [], Results: [gold],
                             Unknown: !taken, GoldTaken: taken, Room: (int)offer["at"]![2]!)
-                        { Reward = addressed && taken ? gold : null };
+                        { BaseGold = addressed && taken ? amount : null };
                     }
-                    else yield return Claim(visit, offer, key, gold) with { Reward = addressed ? gold : null };
+                    else yield return Claim(visit, offer, key, gold) with { BaseGold = addressed ? amount : null };
                 }
                 else if (kind == "grant")
                 {
@@ -298,16 +296,13 @@ internal sealed partial class DecisionComparison
             }
         }
 
-        static string? Draw(JsonObject offer)
-        {
-            if (DrawEntry(offer) is not { } address) return null;
-            return ((string?)offer["items"]![0]!["type"], RewardAddress.ReadPurpose(address, draw: true)) switch
-            {
-                ("relic", "relic identity") or ("potion", "potion identity") or ("card", "permanent card identity") => address,
-                _ => null
-            };
-        }
+        static string? Draw(JsonObject offer) => DrawEntry(offer) is { } address &&
+            IsRewardDraw(offer["items"]![0]!, address) ? address : null;
     }
+
+    private static bool IsRewardDraw(JsonNode item, string address) =>
+        ((string?)item["type"], RewardAddress.ReadPurpose(address, draw: true)) is
+            ("relic", "relic identity") or ("potion", "potion identity") or ("card", "permanent card identity");
 
     private static string? DrawEntry(JsonObject offer) =>
         offer["items"] is JsonArray { Count: 1 } items && items[0]?["entry"] is JsonValue entry &&

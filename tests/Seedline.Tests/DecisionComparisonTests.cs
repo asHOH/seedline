@@ -720,9 +720,10 @@ public partial class DecisionComparisonTests
                 "actions":[{"order":0,"items":[0],"result":"bought"}]},
                {"kind":"grant","source":"EVENT.WELCOME_TO_WONGOS","address":"B","at":[0,0,0],"state":"closed",
                 "parent":{"offer":0,"item":0},"items":[{"type":"relic","value":{"id":"RELIC.A"},
-                "entry":"[\"relic identity\",\"generic\",\"Common\",3]"}],"actions":[{"order":1,"items":[0],"result":"success"}]}]}}
+                "entry":"[\"relic identity\",\"generic\",\"Rare\",3]"}],"actions":[{"order":1,"items":[0],"result":"success"}]}]}}
             """)!.AsObject();
         var featured = Assert.Single(Compare(run, run.DeepClone().AsObject()));
+        Assert.Equal(default, Measure(run, run.DeepClone().AsObject()).Rewards);
         Assert.Equal("RELIC.A", (string?)Assert.Single(Picked(featured.LeftDetail).Parts).Item!["id"]);
         Assert.Null(featured.LeftDetail.Outcomes);
         var offers = run["seedline_comparison"]!["offers"]!;
@@ -737,7 +738,9 @@ public partial class DecisionComparisonTests
 
         offers[0]!["actions"]![0]!["items"]![0] = 1;
         offers[1]!["parent"]!["item"] = 1;
+        offers[1]!["items"]![0]!["entry"] = """["relic identity","generic","Common",3]""";
         var blind = Assert.Single(Compare(run, run.DeepClone().AsObject()), r => r.Section == Section.Relics);
+        Assert.Equal(new Rate(1, 1), Measure(run, run.DeepClone().AsObject()).Rewards);
         Assert.True(blind is { Difference: Difference.Match, Left: "RELIC.A", LeftDetail.RelicSource: "EVENT.WELCOME_TO_WONGOS" });
     }
 
@@ -4050,8 +4053,11 @@ public partial class DecisionComparisonTests
         grant["source"] = "RELIC.ARCANE_SCROLL";
         grant["at"]![1] = 1;
         grant["items"]![0]!.AsObject().Remove("original");
+        grant["items"]![0]!["value"]!["floor_added_to_deck"] = 2;
+        Assert.Equal(new Rate(1, 1), Measure(a, b).Rewards);
         Assert.DoesNotContain(Compare(a, b), r => r.Left.Contains("STOKE") || r.Right.Contains("STOKE"));
         grant["items"]![0]!["value"]!["current_upgrade_level"] = 1;
+        Assert.Equal(new Rate(0, 1), Measure(a, b).Rewards);
         var row = Assert.Single(Compare(a, b), r => r.Left == "CARD.STOKE");
         Assert.True(row is { Section: Section.Rewards, Difference: Difference.Result, LeftFloor: 1, RightFloor: 2, Right: "CARD.STOKE+" });
         Assert.Equal(1, (int?)Assert.Single(row.RightDetail.Parts!).Item!["current_upgrade_level"]);

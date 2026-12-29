@@ -35,12 +35,46 @@ internal sealed partial class DecisionComparison
             return new(route, rewards, decisions, unexplained);
         }
 
-        internal void Draw(Value a, Value b)
+        // A Toy Box pickup sequence or a trader menu is one decision but contains several draws.
+        internal void CountDraws()
         {
-            rewards = rewards.Count(a.Matches(b));
-            // Gold has an amount but no item identity. Its range can depend on the encounter.
-            if (checkIdentities && a.Faces != null && b.Faces != null && a.Id != b.Id) unexplained++;
+            var eligible = Candidates(right).ToHashSet();
+            foreach (var item in Candidates(left))
+            {
+                if (links.Item(item) is not { Other: var other } || !eligible.Contains(other.Item) ||
+                    !IsRewardDraw(item, (string)item["entry"]!)) continue;
+                var a = item["value"]!;
+                var b = other.Item["value"]!;
+                rewards = rewards.Count(JsonNode.DeepEquals(ItemState(a), ItemState(b)));
+                if (checkIdentities && (string?)a["id"] != (string?)b["id"]) unexplained++;
+            }
+
+            static IEnumerable<JsonObject> Candidates(History run)
+            {
+                foreach (var offer in run.Visits.SelectMany(v => v.Offers))
+                {
+                    var kind = (string?)offer["kind"];
+                    if (kind is not ("reward" or "grant" or "transform" or "trade") ||
+                        offer["items"] is not JsonArray items || kind == "grant" && FeaturedPurchase(offer)) continue;
+                    for (int i = 0; i < items.Count; i++)
+                    {
+                        if (items[i] is not JsonObject item || item["entry"] == null ||
+                            kind == "reward" && (string?)item["type"] == "card" ||
+                            kind == "grant" && !RunComparisonOffer.ForItem(offer, i).Taken) continue;
+                        yield return item;
+                    }
+                }
+            }
+
+            // Wongos records both purchases as grants. Only the featured relic was shown as stock.
+            static bool FeaturedPurchase(JsonObject grant) =>
+                (string?)grant["source"] == "EVENT.WELCOME_TO_WONGOS" && grant["parent"] is { } parent &&
+                parent["item"] is JsonValue index && index.TryGetValue<int>(out var slot) &&
+                grant.Parent![(int)parent["offer"]!]?["items"] is JsonArray options &&
+                options.ElementAtOrDefault(slot)?["value"] is JsonObject option && option["relic"] != null;
         }
+
+        internal void Gold(int a, int b) => rewards = rewards.Count(a == b);
 
         internal void Cards(Observation a, Observation b, bool changedOffer, bool sameChoice)
         {

@@ -180,6 +180,61 @@ public partial class DecisionComparisonTests
     }
 
     [Fact]
+    public void ToyBoxCountsEachSharedDrawEvenAgainstOrdinaryRewards()
+    {
+        var runs = Runs("ordinals");
+        Agreement Score() => Measure(runs[0], runs[1]);
+        Assert.Equal(new Rate(77, 77), Score().Rewards);
+        var offers = ToyBoxOffers(runs[1]);
+        var ice = offers[0]["items"]![0]!["value"]!;
+        ice["props"] = null;
+        var changed = Score();
+        Assert.Equal(new Rate(76, 77), changed.Rewards);
+        Assert.Equal(1, changed.Unchecked);
+        ice["id"] = "RELIC.STRAWBERRY";
+        Assert.Equal(changed with { Unexplained = 1 }, Score());
+        foreach (var offer in offers) offer["source"] = "RelicReward.OnSelect";
+        Assert.Equal(changed with { Unexplained = 1 }, Score());
+        runs[1]["seedline_comparison"]!["environments"]![0]!["game_build"] = "another";
+        Assert.Equal(changed, Score());
+    }
+
+    [Fact]
+    public void RelicTraderCountsOfferedReplacementsNotPaymentsOrJustTheSelectedTrade()
+    {
+        var trade = Runs("routes")[0]["seedline_comparison"]!["offers"]!.AsArray()
+            .Single(o => (string?)o!["kind"] == "trade")!.DeepClone();
+        var a = Fire(6, "HEAL");
+        a["map_point_history"]![0]![0]!["rooms"]![0] = JsonNode.Parse("""{"room_type":"event","model_id":"EVENT.RELIC_TRADER"}""");
+        trade["at"] = new JsonArray(0, 0, 0);
+        a["seedline_comparison"]!["offers"]!.AsArray().Add(trade);
+        var b = a.DeepClone().AsObject();
+        var items = trade["items"]!;
+        items[0]!["original"]!["id"] = "RELIC.STRAWBERRY";
+        Assert.Equal(new Rate(3, 3), Measure(a, b).Rewards);
+        items[0]!["value"]!["id"] = "RELIC.STRAWBERRY";
+        Assert.Equal(new Rate(2, 3), Measure(a, b).Rewards);
+        items[1]!["entry"] = items[0]!["entry"]!.DeepClone();
+        Assert.Equal(new Rate(1, 1), Measure(a, b).Rewards);
+    }
+
+    [Fact]
+    public void MatchingDrawAddressesDoNotTurnFailedGrantsOrShopStockIntoRewards()
+    {
+        var a = Fire(6, "HEAL");
+        AddRelicDraw(a, 0, 1, "RELIC.TEST", "RELIC.A", 0);
+        var b = a.DeepClone().AsObject();
+        var other = b["seedline_comparison"]!["offers"]![0]!;
+        Assert.Equal(new Rate(1, 1), Measure(a, b).Rewards);
+        other["actions"]![0]!["result"] = "failed";
+        Assert.Equal(default, Measure(a, b).Rewards);
+        other["kind"] = "shop";
+        other["items"]![0]!["slot"] = 0;
+        other["actions"]![0]!["result"] = "bought";
+        Assert.Equal(default, Measure(a, b).Rewards);
+    }
+
+    [Fact]
     public void EventsCountIndividualPromptsBeforeGroupingButNotForcedOrChangedMenus()
     {
         var a = Fire(6, "HEAL");
