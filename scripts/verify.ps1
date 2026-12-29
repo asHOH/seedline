@@ -18,9 +18,13 @@ $env:DOTNET_CLI_HOME = Join-Path $repo '.cache/dotnet-home'
 $env:NUGET_PACKAGES = Join-Path $repo '.cache/nuget'
 
 function Invoke-SolutionBuild {
-    & $Dotnet restore Seedline.slnx --nologo -m:1
+    # Use the assemblies hashed by package-release.ps1 even if MSBuild inherits GameManagedDir.
+    $managed = Join-Path $env:STS2_GAME_DIR 'data_sts2_windows_x86_64'
+    # MSBuild parses commas and semicolons as property separators even within one argument.
+    $property = '-p:GameManagedDir=' + $managed.Replace('%', '%25').Replace(',', '%2C').Replace(';', '%3B')
+    & $Dotnet restore Seedline.slnx --nologo -m:1 $property
     if ($LASTEXITCODE) { throw 'Restore failed.' }
-    & $Dotnet build Seedline.slnx -c Release --no-restore --nologo -m:1
+    & $Dotnet build Seedline.slnx -c Release --no-restore --nologo -m:1 $property
     if ($LASTEXITCODE) { throw 'Build failed.' }
 }
 

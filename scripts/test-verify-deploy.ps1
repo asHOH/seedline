@@ -2,7 +2,8 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/script-fixtures.ps1"
 $fixture = New-ScriptFixture 'verify-deploy'
 trap { if ($fixture) { Write-Warning "Retained test fixture $fixture" }; break }
-New-Item -ItemType Directory -Path "$fixture/scripts", "$fixture/game path", "$fixture/artifacts/Seedline",
+# Include both MSBuild property separators and a literal escape sequence.
+New-Item -ItemType Directory -Path "$fixture/scripts", "$fixture/game%2C, path;test", "$fixture/artifacts/Seedline",
     "$fixture/src/Seedline/bin/Release/net9.0" -Force | Out-Null
 Copy-Item -LiteralPath "$PSScriptRoot/verify.ps1" -Destination "$fixture/scripts/verify.ps1"
 'Fresh assembly' | Set-Content -LiteralPath "$fixture/src/Seedline/bin/Release/net9.0/Seedline.dll"
@@ -30,6 +31,14 @@ if ((Get-Content -LiteralPath "$PSScriptRoot/../failure.txt") -eq 'workshop') {
 '@ | Set-Content -LiteralPath "$fixture/scripts/test-workshop-item.ps1"
 @'
 $failure = Get-Content -LiteralPath "$PSScriptRoot/failure.txt"
+if ($args[0] -in 'restore', 'build') {
+    $expected = Join-Path $PSScriptRoot 'game%2C, path;test' 'data_sts2_windows_x86_64'
+    $managed = @($args -like '-p:GameManagedDir=*')
+    if ($managed.Count -ne 1 -or $managed[0] -match '[,;]' -or
+        [Uri]::UnescapeDataString($managed[0]) -ne "-p:GameManagedDir=$expected") {
+        throw "Expected $($args[0]) to use the selected game's assemblies: $args"
+    }
+}
 if ($args[0] -in 'build', 'run' -and $args -notcontains 'Release') { throw 'Expected Release configuration.' }
 if ($args[0] -eq 'run' -and $args -notcontains 'tests/Seedline.Tests') { throw 'Expected foundation tests.' }
 if ($failure -like 'fast*') {
@@ -127,6 +136,7 @@ $cases = [ordered]@{
 foreach ($case in $cases.Keys) {
     Set-Location $originalLocation
     foreach ($name in $environment.Keys) { [Environment]::SetEnvironmentVariable($name, $environment[$name]) }
+    $env:GameManagedDir = Join-Path $Fixture 'unrelated build'
     $global:LASTEXITCODE = 0
     Get-ChildItem -LiteralPath $fixture -Filter '*.signal' -File | Remove-Item
     $failure = if ($case -eq 'deploy-failure') { 'deploy' } elseif ($case -in 'default', 'deploy') { 'none' } else { $case }
@@ -134,8 +144,9 @@ foreach ($case in $cases.Keys) {
     'Stale assembly' | Set-Content -LiteralPath "$fixture/artifacts/Seedline/Seedline.dll"
     'Stale manifest' | Set-Content -LiteralPath "$fixture/artifacts/Seedline/Seedline.json"
     if (Test-Path -LiteralPath "$fixture/deployed.txt") { Remove-Item -LiteralPath "$fixture/deployed.txt" }
-    $arguments = @{ GameDir = "$fixture/game path"; Dotnet = "$fixture/dotnet.ps1" }
+    $arguments = @{ GameDir = "$fixture/game%2C, path;test"; Dotnet = "$fixture/dotnet.ps1" }
     if ($case -like 'fast*') {
+        $arguments.GameDir = 'game%2C, path;test'
         $arguments.Fast = $true
         New-Item -ItemType File -Path "$fixture/fast.signal" | Out-Null
         if ($case -eq 'fast-deploy') { $arguments.Deploy = $true }
@@ -177,7 +188,7 @@ foreach ($case in $cases.Keys) {
     }
     $deployed = Test-Path -LiteralPath "$fixture/deployed.txt"
     if ($deployed -ne ($case -eq 'deploy')) { throw "Unexpected deployment for $case" }
-    if ($deployed -and (Get-Content -LiteralPath "$fixture/deployed.txt") -ne (Resolve-Path -LiteralPath "$fixture/game path").Path) {
+    if ($deployed -and (Get-Content -LiteralPath "$fixture/deployed.txt") -ne (Resolve-Path -LiteralPath $arguments.GameDir).Path) {
         throw 'Deployment received the wrong game directory.'
     }
 }
