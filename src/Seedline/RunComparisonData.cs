@@ -18,6 +18,7 @@ internal static class RunComparisonData
     {
         internal bool HasA => A.HasValue;
         internal bool HasB => B.HasValue;
+        internal bool PreBossFire { get; init; }
     }
 
     internal static ILookup<(int Act, int Point), string> HoverMatches(JsonObject history,
@@ -105,9 +106,22 @@ internal static class RunComparisonData
         var padB = act == 1 && layoutA == ActLayout.GoldenCompass && layoutA != layoutB;
         // Only a one-sided Spoils Map rules out ordinary coordinate matches.
         var split = (layoutA == ActLayout.Spoils) != (layoutB == ActLayout.Spoils);
-        // Hive has 14 ordinary rows; GoldenPathActMap has 16. Insert gaps before the final campfire.
+        // Use original visit indices, before inserting gaps ahead of Hive's final campfire.
+        const int hiveFire = 14, compassFire = 16;
+        bool PreBoss(JsonObject history, JsonArray points, ActLayout layout, int index)
+        {
+            if (index + 1 < points.Count) return Type(points, index + 1) == "boss";
+            // A run can end at the fire. Only known solo layouts establish its position.
+            return (string?)(history["acts"] as JsonArray)?.ElementAtOrDefault(act) switch
+            {
+                "ACT.OVERGROWTH" or "ACT.UNDERDOCKS" => index == 15,
+                "ACT.HIVE" => index == (layout == ActLayout.GoldenCompass ? compassFire : hiveFire),
+                "ACT.GLORY" => index == 13,
+                _ => false
+            };
+        }
         Dictionary<int, int> Slots(JsonArray points, bool pad) => Enumerable.Range(0, points.Count)
-            .Where(i => Type(points, i) != null).ToDictionary(i => i + (pad && i >= 14 ? 2 : 0));
+            .Where(i => Type(points, i) != null).ToDictionary(i => i + (pad && i >= hiveFire ? compassFire - hiveFire : 0));
         var slotsA = Slots(left, padA);
         var slotsB = Slots(right, padB);
         var count = Math.Max(slotsA.Keys.DefaultIfEmpty(-1).Max(), slotsB.Keys.DefaultIfEmpty(-1).Max()) + 1;
@@ -120,8 +134,8 @@ internal static class RunComparisonData
             var mapA = ai is { } ia ? left[ia]?["map_point_type"]?.GetValue<string>() : null;
             var mapB = bi is { } ib ? right[ib]?["map_point_type"]?.GetValue<string>() : null;
             var sameTypes = typeA != null && typeA == typeB && mapA == mapB;
-            var preBossRest = sameTypes && typeA == "rest_site" &&
-                (Type(left, ai + 1) == "boss" || Type(right, bi + 1) == "boss");
+            var preBossRest = typeA == "rest_site" && PreBoss(a, left, layoutA, ai!.Value) ||
+                typeB == "rest_site" && PreBoss(b, right, layoutB, bi!.Value);
             var anchor = sameTypes && (preBossRest || mapA is "ancient" or "boss");
             var coordinate = RecordedCoordinate(first.Records, act, ai ?? -1);
             var other = RecordedCoordinate(partner.Records, act, bi ?? -1);
@@ -129,7 +143,7 @@ internal static class RunComparisonData
             var differentResolution = !split && samePosition && typeA != null && typeB != null && typeA != typeB &&
                 mapA == "unknown" && mapB == "unknown";
             return new RouteColumn(i, ai, bi, anchor || sameTypes && samePosition && !split, differentResolution,
-                anchor || coordinate != null && other != null);
+                anchor || coordinate != null && other != null) { PreBossFire = preBossRest };
         }).ToArray();
     }
 

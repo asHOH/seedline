@@ -180,6 +180,10 @@ public class RunComparisonRouteTests
             Assert.True(columns[^1].Shared);
             Assert.Contains(columns, c => !c.Shared);
             Assert.Equal(columns, RunComparisonData.RouteColumns(histories[1], histories[0], act));
+
+            var points = histories[0]["map_point_history"]![act]!.AsArray();
+            points.RemoveAt(points.Count - 1);
+            Assert.True(RunComparisonData.RouteColumns(histories[0], History(), act)[^1].PreBossFire);
         }
         var build = RunComparisonData.BuildFromRecords(histories[0]["seedline_comparison"] as JsonObject);
         Assert.True(build.Complete);
@@ -246,6 +250,7 @@ public class RunComparisonRouteTests
         var h = History(Enumerable.Range(0, ordinary + 2).Select(i => (3,
             i == 0 ? "event" : i == ordinary ? "rest_site" : i == ordinary + 1 ? "boss" : "monster")).ToArray());
         h["map_point_history"]![0]![0]!["map_point_type"] = "ancient";
+        h["acts"] = new JsonArray("ACT.OVERGROWTH", "ACT.HIVE");
         h["map_point_history"]!.AsArray().Insert(0, new JsonArray());
         h["seedline_comparison"]!["map_coords"]!.AsArray().Insert(0, new JsonArray());
         h["players"] = JsonNode.Parse("""[{"deck":[],"relics":[]}]""");
@@ -267,6 +272,21 @@ public class RunComparisonRouteTests
         var reversed = RunComparisonData.RouteColumns(b, a, 1);
         Assert.Equal(cols.Select(c => (c.A, c.B, c.Shared)), reversed.Select(c => (c.B, c.A, c.Shared)));
         Assert.All(RunComparisonData.RouteColumns(b, (JsonObject)b.DeepClone(), 1), c => Assert.True(c.Shared));
+    }
+
+    [Fact]
+    public void AbandonedHiveFiresAlignBeforeEitherRunEntersTheBoss()
+    {
+        var compass = ActTwo(golden: true);
+        compass["map_point_history"]![1]!.AsArray().RemoveAt(17);
+        Assert.True(RunComparisonData.RouteColumns(compass, History(), 1)[^1].PreBossFire);
+        foreach (var other in new[] { ActTwo(), ActTwo(spoils: true) })
+        {
+            other["map_point_history"]![1]!.AsArray().RemoveAt(15);
+            Assert.True(RunComparisonData.RouteColumns(other, History(), 1)[^1].PreBossFire);
+            var fire = RunComparisonData.RouteColumns(other, compass, 1)[^1];
+            Assert.True(fire is { A: 14, B: 16, Shared: true, BothLocated: true, PreBossFire: true });
+        }
     }
 
     [Fact]

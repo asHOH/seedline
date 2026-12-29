@@ -2274,7 +2274,7 @@ public partial class DecisionComparisonTests
         Assert.Contains(rows, r => r.Section == Section.Rewards && r.Left.Contains("STRIKE_IRONCLAD"));
     }
 
-    private static JsonObject Fire(int floor, string action, int hp = 0, string? target = null, bool boss = false)
+    private static JsonObject Fire(int floor, string action, int hp = 0, string? target = null, bool boss = false, int length = 10)
     {
         var points = new JsonArray();
         var run = new JsonObject
@@ -2282,7 +2282,7 @@ public partial class DecisionComparisonTests
             ["map_point_history"] = new JsonArray(points),
             ["seedline_comparison"] = JsonNode.Parse("""{"schema_version":1,"complete":true,"offers":[]}""")
         };
-        for (var i = 1; i <= 10; i++)
+        for (var i = 1; i <= length; i++)
         {
             var type = i == floor ? "rest_site" : boss && i == floor + 1 ? "boss" : "monster";
             var stats = new JsonObject { ["hp_healed"] = hp };
@@ -2371,6 +2371,21 @@ public partial class DecisionComparisonTests
         Assert.Equal(2, boss.Length);
         Assert.All(boss, r => Assert.Equal(Difference.Extra, r.Difference));
         Assert.Equal(Difference.Unknown, Assert.Single(Compare(Fire(6, "SMITH"), Fire(8, "SMITH", target: "CARD.B"))).Difference);
+    }
+
+    [Fact]
+    public void EndingAtTheGuaranteedFireReservesItForTheOtherFinalFire()
+    {
+        var final = Fire(16, "HEAL", length: 16);
+        var optional = Fire(13, "HEAL", length: 13);
+        final["acts"] = new JsonArray("ACT.UNDERDOCKS");
+        optional["acts"] = new JsonArray("ACT.UNDERDOCKS");
+        var extra = Assert.Single(Compare(final, optional), row => row.Section == Section.Campfires);
+        Assert.Equal(Difference.Extra, extra.Difference);
+        Assert.Null(extra.LeftFloor);
+        Assert.Equal(13, extra.RightFloor);
+        Assert.Equal(new Rate(1, 1), Measure(final, final.DeepClone().AsObject()).Route);
+        Assert.Equal(default, Measure(optional, optional.DeepClone().AsObject()).Route);
     }
 
     [Fact]

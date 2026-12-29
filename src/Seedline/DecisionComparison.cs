@@ -138,7 +138,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
     }
 
     private sealed record Visit(int Act, int Point, int Floor, string Type, string Source, JsonNode Stats,
-        JsonObject[] Offers, JsonObject[] Menus, bool Ancient, bool PreBoss, JsonArray Rooms, JsonObject[] Fights)
+        JsonObject[] Offers, JsonObject[] Menus, bool Ancient, JsonArray Rooms, JsonObject[] Fights)
     {
         internal int HopperRoom { get; } = Rooms.ToList().FindIndex(r => (r?["monster_ids"] as JsonArray)?
             .Any(id => (string?)id == "MONSTER.THIEVING_HOPPER") == true);
@@ -181,10 +181,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
                         "shop" => $"shop/{++shop}",
                         _ => $"{act}/{type}/{counts[type]}/{id}"
                     };
-                    var preBoss = type == "rest_site" &&
-                        (points.ElementAtOrDefault(i + 1)?["rooms"] as JsonArray)?.FirstOrDefault()?["room_type"]?.ToString() == "boss";
                     visits.Add(new(act, i, floor, type, source, point["player_stats"]![0]!,
-                        offers[(act, i)].ToArray(), menus[(act, i)].ToArray(), ancient, preBoss, rooms, fights[(act, i)].ToArray()));
+                        offers[(act, i)].ToArray(), menus[(act, i)].ToArray(), ancient, rooms, fights[(act, i)].ToArray()));
                 }
                 act++;
             }
@@ -785,9 +783,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
             {
                 var x = a.GetValueOrDefault((act, column.A ?? -1));
                 var y = b.GetValueOrDefault((act, column.B ?? -1));
-                if (x?.PreBoss == true || y?.PreBoss == true)
+                if (column.PreBossFire)
                 {
-                    // An abandoned run might end at this fire, without a following boss record.
                     if (x != null) result[x] = $"{act}/boss";
                     if (y != null) result[y] = $"{act}/boss";
                 }
