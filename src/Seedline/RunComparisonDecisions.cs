@@ -193,8 +193,7 @@ internal sealed partial class RunComparisonScreen
         var score = route.Score is double value ? $"{100 * value:0.#}%" : "—";
         return $"[gold]{Comparison("Route")}[/gold]  {score}" +
             $"\n{Comparison("Node mix")}  {Rate(route.Composition, "0.#")}" +
-            $"\n{Comparison("In order")}  {Rate(route.Order, "0.#")}\n" +
-            Comparison("Match symbols by act. Skip shared landmarks. Order allows gaps. Swap distance counts.") +
+            $"\n{Comparison("In order")}  {Rate(route.Order, "0.#")}" +
             $"\n\n[gold]{Comparison("Rewards")}[/gold]  {Rate(totals.Rewards)}\n" +
             Comparison("Paired card offers, item draws and base gold.") + differences +
             $"\n\n[gold]{Comparison("Decisions")}[/gold]  {Rate(totals.Decisions)}\n" +

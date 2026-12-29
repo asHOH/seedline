@@ -128,7 +128,6 @@
   "Route": "路线",
   "Node mix": "节点类型",
   "In order": "相对顺序",
-  "Match symbols by act. Skip shared landmarks. Order allows gaps. Swap distance counts.": "分幕比较，略去共同地标。允许间隔，计入换位距离。",
   "Paired card offers, item draws and base gold.": "比较对应的备选卡牌、抽取物品和基础金币。",
   "Unexplained differences": "原因不明的差异",
   "Unchecked differences": "未分析原因的差异",
