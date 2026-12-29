@@ -44,7 +44,7 @@ With two runs selected, the funnel toggles **Differences only** across Inventory
 
 Hover **%** beside Inventory for an experimental summary of both runs. Each fraction shows matches out of comparable visits or opportunities, even with the filter on. Unknowns and unmatched opportunities don’t count. **—** means there’s nothing to compare.
 
-Both route measures use only columns both runs reached. A question mark counts as **?** even if it led to different rooms.
+**Route** starts with **Node mix** and lowers the score when matching visits change order. Only matched visits count toward distance. Moving a shop past four shared fights costs more than moving it past one. Each act is scored separately and weighted by the number of comparable visits, so an unfinished act counts only for the visits both runs reached. A question mark counts as **?** even if it led to different rooms.
 
 - **Node mix** counts how many visits match by map symbol within each act, in any order. It leaves out matching [landmarks](comparison-rules.md#agreement-prototype) such as opening fights and bosses, even on different paths.
 - **In order** shows how many of those matches can keep their relative order, allowing gaps. Only acts with at least two shared symbol types count. For example, Shop → Fight → Elite and ? → Shop → Fight match 2/3 by type and 2/2 in order.

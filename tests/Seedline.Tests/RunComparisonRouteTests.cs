@@ -293,9 +293,9 @@ public class RunComparisonRouteTests
             DecisionComparison.RouteAgreement.Measure(x, y, [[], RunComparisonData.RouteColumns(x, y, 1)]);
 
         var result = Measure(a, b);
-        Assert.Equal(new DecisionComparison.RouteAgreement(new(10, 11), new(10, 10)), result);
+        Assert.Equal(new DecisionComparison.RouteAgreement(new(10, 11), new(10, 10), 10.0 / 11), result);
         Assert.Equal(result, Measure(b, a));
-        Assert.Equal(new DecisionComparison.RouteAgreement(new(12, 12), new(12, 12)), Measure(b, b));
+        Assert.Equal(new DecisionComparison.RouteAgreement(new(12, 12), new(12, 12), 1), Measure(b, b));
     }
 
     [Fact]

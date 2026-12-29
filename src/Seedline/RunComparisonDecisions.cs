@@ -184,15 +184,17 @@ internal sealed partial class RunComparisonScreen
 
     private static string AgreementText(DecisionComparison.Agreement totals)
     {
-        static string Rate(DecisionComparison.Rate rate) => rate.Total == 0 ? "—" :
-            $"{rate.Matches}/{rate.Total}  ({100.0 * rate.Matches / rate.Total:0}%)";
+        static string Rate(DecisionComparison.Rate rate, string format = "0") => rate.Total == 0 ? "—" :
+            $"{rate.Matches}/{rate.Total}  ({(100.0 * rate.Matches / rate.Total).ToString(format)}%)";
         var differences = totals.Rewards.Total == totals.Rewards.Matches ? "" :
             $"\n{Comparison("Unexplained differences")}  {totals.Unexplained}" +
             $"\n{Comparison("Unchecked differences")}  {totals.Unchecked}";
         var route = totals.Route;
-        return $"[gold]{Comparison("Node mix")}[/gold]  {Rate(route.Composition)}" +
-            $"\n[gold]{Comparison("In order")}[/gold]  {Rate(route.Order)}\n" +
-            Comparison("Match map symbols by act, excluding common landmarks. Order allows gaps.") +
+        var score = route.Score is double value ? $"{100 * value:0.#}%" : "—";
+        return $"[gold]{Comparison("Route")}[/gold]  {score}" +
+            $"\n{Comparison("Node mix")}  {Rate(route.Composition, "0.#")}" +
+            $"\n{Comparison("In order")}  {Rate(route.Order, "0.#")}\n" +
+            Comparison("Match symbols by act. Skip shared landmarks. Order allows gaps. Swap distance counts.") +
             $"\n\n[gold]{Comparison("Rewards")}[/gold]  {Rate(totals.Rewards)}\n" +
             Comparison("Paired card offers, item draws and base gold.") + differences +
             $"\n\n[gold]{Comparison("Decisions")}[/gold]  {Rate(totals.Decisions)}\n" +
