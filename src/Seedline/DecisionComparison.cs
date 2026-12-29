@@ -241,7 +241,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         a.Potions.Link(rows, left: true);
         b.Potions.Link(rows, left: false);
         var ordered = rows.OrderBy(r => r.Section).ThenBy(r => Math.Min(r.LeftFloor ?? int.MaxValue, r.RightFloor ?? int.MaxValue)).ToArray();
-        return new(KeepRerollsTogether(ordered), tally.Summary(columns));
+        return new(KeepRerollsTogether(ordered), tally.Summary(RouteAgreement.Measure(left, right, columns)));
     }
 
     internal readonly record struct RerollLink(int From, int To, bool Left, bool Right, bool Separate);

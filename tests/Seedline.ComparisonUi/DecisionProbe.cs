@@ -145,10 +145,14 @@ public static partial class Probe
             var panel = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
             var text = panel.GetNode<RichTextLabel>("%Description").GetParsedText();
             Check(agreement.AccessibilityName == NoticeText.Comparison("Run agreement") && agreement.TooltipText == "" &&
-                new[] { "Route overlap", "Rewards", "Decisions" }.All(key => text.Contains(NoticeText.Comparison(key))) &&
+                new[] { "Shared stops", "Node mix", "In order", "Rewards", "Decisions" }.All(key => text.Contains(NoticeText.Comparison(key))) &&
+                (fixture != "decisions" || text.Contains(NoticeText.Comparison("{0} at landmarks", 10)) &&
+                    text.Contains("10/49") && text.Contains("22/33") && text.Contains("17/22")) &&
                 (LongPair || text.Contains(NoticeText.Comparison("Unexplained differences")) && text.Contains(NoticeText.Comparison("Unchecked differences"))) &&
-                text.Count(c => c == '%') == 3 && screen.GetGlobalRect().Encloses(panel.GetGlobalRect()) &&
-                !panel.GetGlobalRect().Intersects(agreement.GetGlobalRect()), "the native agreement tip shows all three rates beside its trigger");
+                text.Count(c => c == '%') == 5 && screen.GetGlobalRect().Encloses(panel.GetGlobalRect()) &&
+                !panel.GetGlobalRect().Intersects(agreement.GetGlobalRect()), "the native agreement tip shows all five rates beside its trigger");
+            Check(panel.GetGlobalRect().Position.Y >= At("FrozenRoutes").GetGlobalRect().End.Y,
+                "the agreement tip leaves the route visible");
             Move(new(20, 20));
             await Delay(.2);
             Check(!Tips().Any(), "leaving agreement clears its tip");

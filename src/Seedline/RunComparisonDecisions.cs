@@ -189,8 +189,12 @@ internal sealed partial class RunComparisonScreen
         var differences = totals.Rewards.Total == totals.Rewards.Matches ? "" :
             $"\n{Comparison("Unexplained differences")}  {totals.Unexplained}" +
             $"\n{Comparison("Unchecked differences")}  {totals.Unchecked}";
-        return $"[gold]{Comparison("Route overlap")}[/gold]  {Rate(totals.Route)}\n" +
-            Comparison("Same spot in columns both runs reached.") +
+        var route = totals.Route;
+        var landmarks = route.Locations.Matches == 0 ? "" : "\n" + Comparison("{0} at landmarks", route.Landmarks);
+        return $"[gold]{Comparison("Shared stops")}[/gold]  {Rate(route.Locations)}" + landmarks +
+            $"\n[gold]{Comparison("Node mix")}[/gold]  {Rate(route.Composition)}" +
+            $"\n[gold]{Comparison("In order")}[/gold]  {Rate(route.Order)}\n" +
+            Comparison("By act, excluding common landmarks. Gaps allowed.") +
             $"\n\n[gold]{Comparison("Rewards")}[/gold]  {Rate(totals.Rewards)}\n" +
             Comparison("Paired card offers, item draws and base gold.") + differences +
             $"\n\n[gold]{Comparison("Decisions")}[/gold]  {Rate(totals.Decisions)}\n" +

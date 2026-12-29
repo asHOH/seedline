@@ -10,7 +10,7 @@ internal sealed partial class DecisionComparison
         internal Rate Count(bool match) => new(Matches + (match ? 1 : 0), Total + 1);
     }
 
-    internal sealed record Agreement(Rate Route, Rate Rewards, Rate Decisions, int Unexplained)
+    internal sealed record Agreement(RouteAgreement Route, Rate Rewards, Rate Decisions, int Unexplained)
     {
         internal int Unchecked => Rewards.Total - Rewards.Matches - Unexplained;
     }
@@ -26,14 +26,7 @@ internal sealed partial class DecisionComparison
             right.Records?["environments"] is JsonArray and [JsonObject b] &&
             JsonNode.DeepEquals(a, b);
 
-        internal Agreement Summary(RunComparisonData.RouteColumn[][] columns)
-        {
-            Rate route = default;
-            foreach (var act in columns)
-                foreach (var column in act)
-                    if (column.BothLocated) route = route.Count(column.Shared || column.DifferentResolution);
-            return new(route, rewards, decisions, unexplained);
-        }
+        internal Agreement Summary(RouteAgreement route) => new(route, rewards, decisions, unexplained);
 
         // A Toy Box pickup sequence or a trader menu is one decision but contains several draws.
         internal void CountDraws()
