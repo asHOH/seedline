@@ -59,19 +59,11 @@ internal sealed partial class DecisionComparison
                 return;
             }
             if (a.Unknown || b.Unknown || a.Choices.Length == 0 || b.Choices.Length == 0) return;
-            // Sea Glass is a multi-pick. The two relic pickers offer Skip outside the menu.
-            static PickerKind Picker(JsonObject offer) => (string?)offer["source"] switch
-            {
-                "RELIC.SEA_GLASS" => PickerKind.Multiple,
-                "RELIC.HEFTY_TABLET" or "RELIC.LEAD_PAPERWEIGHT" => PickerKind.ImplicitSkip,
-                _ => PickerKind.Standard
-            };
-            var picker = Picker(first);
-            if (picker != Picker(second) || picker == PickerKind.Standard && (a.Menu!.Length < 2 || b.Menu!.Length < 2)) return;
+            var picker = RunComparisonOffer.Picker((string?)first["source"]);
+            if (picker != RunComparisonOffer.Picker((string?)second["source"]) ||
+                picker == CardPickerKind.Standard && (a.Menu!.Length < 2 || b.Menu!.Length < 2)) return;
             decisions = decisions.Count(sameChoice);
         }
-
-        private enum PickerKind { Standard, Multiple, ImplicitSkip }
 
         internal void Prompt(Observation a, Observation b, bool sameChoice)
         {

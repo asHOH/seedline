@@ -468,8 +468,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         }
         // Older menus may omit alternatives. Keep an observed action visible.
         options.AddRange(picks.Select(p => new CardOption(p.Id, p.Key, p.Text, true, p.Faces)));
-        // These dedicated relic pickers offer Skip outside the standard reward menu.
-        if ((string?)row.CardOffer?["source"] is "RELIC.HEFTY_TABLET" or "RELIC.LEAD_PAPERWEIGHT" &&
+        if (RunComparisonOffer.Picker((string?)row.CardOffer?["source"]) == CardPickerKind.ImplicitSkip &&
             !options.Any(o => o.Skip))
             options.Add(new(SkipId, SkipId, name("Skipped"), false));
         var unopened = row.UnopenedSkip != null;
@@ -979,8 +978,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         {
             var last = offer["actions"]!.AsArray().MaxBy(a => (int)a!["order"]!);
             if ((string?)last?["alternative"] is { } id) picked.Add(Alternative(id));
-            else if ((string?)offer["source"] == "RELIC.SEA_GLASS" && (string?)last?["result"] == "success" &&
-                last["items"] is JsonArray { Count: 0 }) picked.Add(Label(EmptySelection));
+            else if (RunComparisonOffer.Picker((string?)offer["source"]) == CardPickerKind.Multiple &&
+                (string?)last?["result"] == "success" && last["items"] is JsonArray { Count: 0 }) picked.Add(Label(EmptySelection));
         }
         // Score an unopened reward as Skip without recording a pick. A separate
         // picker or a reroll already displayed its cards.

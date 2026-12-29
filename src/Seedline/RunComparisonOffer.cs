@@ -2,9 +2,19 @@ using System.Text.Json.Nodes;
 
 namespace Seedline;
 
+internal enum CardPickerKind { Standard, Multiple, ImplicitSkip }
+
 // Interpret original records so room panels and cross-run lookups share offer identity.
 internal static class RunComparisonOffer
 {
+    // Sea Glass allows an empty selection. The single-card relic pickers offer Skip outside the menu.
+    internal static CardPickerKind Picker(string? source) => source switch
+    {
+        "RELIC.SEA_GLASS" => CardPickerKind.Multiple,
+        "RELIC.HEFTY_TABLET" or "RELIC.LEAD_PAPERWEIGHT" => CardPickerKind.ImplicitSkip,
+        _ => CardPickerKind.Standard
+    };
+
     internal static JsonObject? RerollParent(JsonObject? offer)
     {
         if (offer?["parent"] == null || offer.Parent is not JsonArray offers ||

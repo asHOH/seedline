@@ -36,7 +36,8 @@ internal static class ComparisonChoices
         // no cards. Nonempty picks are recorded by their later acquisitions.
         if (selected == null)
             offer.ChooseNoItems(ComparisonRecorder.Order(offer.Run), "Skip");
-        else if ((string?)offer.Data["source"] == "RELIC.SEA_GLASS" && selected is IEnumerable<CardModel> cards && !cards.Any())
+        else if (RunComparisonOffer.Picker((string?)offer.Data["source"]) == CardPickerKind.Multiple &&
+            selected is IEnumerable<CardModel> cards && !cards.Any())
             offer.ChooseNoItems(ComparisonRecorder.Order(offer.Run));
         offer.Close();
         return selected;
@@ -51,7 +52,7 @@ internal static class ComparisonChoices
             __state = null;
             if (cards.Count == 0 || CardOffers.Find(cards[0]) == null) return;
             var source = ComparisonRecorder.Source("");
-            if (source is "RELIC.HEFTY_TABLET" or "RELIC.LEAD_PAPERWEIGHT")
+            if (RunComparisonOffer.Picker(source) == CardPickerKind.ImplicitSkip)
                 __state = ComparisonRecorder.Begin(player, "reward", source, cards);
         }
 
