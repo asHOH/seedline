@@ -354,17 +354,17 @@ internal sealed partial class RunComparisonScreen
         }
         // Map hovers need the visible visits even on tabs that have no controls yet.
         foreach (var page in decisionPages)
-        foreach (var section in page.Columns.SelectMany(c => c))
-        {
-            var all = sections[section];
-            var lines = section == Section.Shops ? DecisionComparison.ShopRows(all) : all;
-            // Hidden potion actions and repeating event steps still set column widths.
-            var measured = lines.Where(line => !HiddenMatch(line) || DecisionComparison.IsPotion(section) || line.RepeatingEvent != null);
-            var rows = (section == Section.Events ? DecisionComparison.EventRows(measured) : measured).ToArray();
-            decisionSections.Add(section, new(all, rows));
-            foreach (var line in rows)
-                if (!HiddenMatch(line)) page.AddFloors(line);
-        }
+            foreach (var section in page.Columns.SelectMany(c => c))
+            {
+                var all = sections[section];
+                var lines = section == Section.Shops ? DecisionComparison.ShopRows(all) : all;
+                // Hidden potion actions and repeating event steps still set column widths.
+                var measured = lines.Where(line => !HiddenMatch(line) || DecisionComparison.IsPotion(section) || line.RepeatingEvent != null);
+                var rows = (section == Section.Events ? DecisionComparison.EventRows(measured) : measured).ToArray();
+                decisionSections.Add(section, new(all, rows));
+                foreach (var line in rows)
+                    if (!HiddenMatch(line)) page.AddFloors(line);
+            }
     }
 
     internal sealed class DecisionTarget(Control owner, TextureRect icon, Func<AbstractModel> read)

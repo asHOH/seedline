@@ -138,7 +138,7 @@ public class RunComparisonInventoryTests(ITestOutputHelper output)
             var stats = new JsonObject
             {
                 ["relic_choices"] = new JsonArray(gains.Select(id => (JsonNode)new JsonObject
-                    { ["choice"] = "RELIC." + id, ["was_picked"] = true }).ToArray())
+                { ["choice"] = "RELIC." + id, ["was_picked"] = true }).ToArray())
             };
             if (loss != null) stats["relics_removed"] = new JsonArray("RELIC." + loss);
             run["map_point_history"]![0]!.AsArray().Add(new JsonObject { ["player_stats"] = new JsonArray(stats) });
