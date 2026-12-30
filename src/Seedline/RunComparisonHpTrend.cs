@@ -1,6 +1,7 @@
 using Godot;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Rooms;
+using MegaCrit.Sts2.Core.Runs.History;
 using static Seedline.ComparisonUi;
 using static Seedline.NoticeText;
 
@@ -8,7 +9,7 @@ namespace Seedline;
 
 internal sealed partial class RunComparisonScreen
 {
-    private static readonly Color[] HpRunColors = [new("ffcd59"), new("6bd5ff")];
+    private static readonly Color[] ChartRunColors = [new("ffcd59"), new("6bd5ff")];
     private const int LowHp = 20;
     private static readonly Gradient SoloHpGradient = HpGradient("ff4545", "ffb045", "65ed89");
     private static readonly Gradient[] PairedHpGradients =
@@ -29,7 +30,7 @@ internal sealed partial class RunComparisonScreen
         var gradient = comparisonSide is int side ? PairedHpGradients[side] : SoloHpGradient;
         // Reserve the first quarter for the same absolute danger range in every run.
         if (hp <= LowHp) return gradient.Sample(.25f * hp / LowHp);
-        if (maxHp <= LowHp) return HpRunColors[comparisonSide ?? 0];
+        if (maxHp <= LowHp) return ChartRunColors[comparisonSide ?? 0];
         return gradient.Sample(.25f + .75f * Mathf.InverseLerp(LowHp, maxHp, hp));
     }
 
@@ -87,8 +88,23 @@ internal sealed partial class RunComparisonScreen
         return material;
     }
 
-    private readonly List<Action<bool>> hpPreviews = [];
-    private bool showingHp;
+    private static TextureRect ChartRoom(Texture2D texture, int size, int? side, MapPointHistoryEntry point, bool shared)
+    {
+        var icon = Icon(texture, "", size);
+        icon.MouseFilter = Control.MouseFilterEnum.Ignore;
+        var neutral = shared && point.MapPointType is MapPointType.Unknown or MapPointType.Treasure;
+        if (side is int run && (!shared || neutral))
+        {
+            icon.Material = neutral ? HpRoomInk : point.Rooms[0].RoomType switch
+            {
+                RoomType.Elite or RoomType.RestSite => FlameAndEliteInk,
+                RoomType.Shop => ShopInk,
+                _ => HpRoomInk
+            };
+            icon.SelfModulate = neutral ? Colors.White : ChartRunColors[run];
+        }
+        return icon;
+    }
 
     private TextureButton ConfigureHpTrend(Control canvas)
     {
@@ -106,19 +122,7 @@ internal sealed partial class RunComparisonScreen
         hpTrend.TextureHover = Heart("ff5258");
         hpTrend.TextureClickMask = new();
         hpTrend.TextureClickMask.CreateFromImageAlpha(hpTrend.TextureNormal.GetImage());
-        canvas.AddChild(hpTrend);
-
-        void Show(bool show)
-        {
-            if (showingHp == show) return;
-            if (show) ClearRoomDetails();
-            showingHp = show;
-            UpdateSelectionVisibility();
-            foreach (var preview in hpPreviews) preview(show);
-        }
-        hpTrend.MouseEntered += () => Show(true);
-        hpTrend.MouseExited += () => Show(false);
-        hpTrend.Hidden += () => Show(false);
+        BindTrend(canvas, hpTrend, RoutePreview.Hp);
         return hpTrend;
     }
 
@@ -179,7 +183,6 @@ internal sealed partial class RunComparisonScreen
             var rightHp = rightStats?.CurrentHp;
             var sharedChange = leftHp == rightHp && leftHp != previous[0] && rightHp != previous[1];
             var stack = !column.Shared && leftHp is int l && rightHp is int r && layout.Overlaps(l, r);
-            var neutral = column.Shared && leftPoint?.MapPointType is MapPointType.Unknown or MapPointType.Treasure;
 
             void Plot(int side, int? other)
             {
@@ -201,20 +204,8 @@ internal sealed partial class RunComparisonScreen
                 if (!column.Shared || side == 0)
                 {
                     var texture = icons[(side, column.Index)];
-                    var icon = Icon(texture, "", size);
+                    var icon = ChartRoom(texture, size, ComparisonSide(side), (side == 0 ? leftPoint : rightPoint)!, column.Shared);
                     icon.Name = $"HpRoom{side}_{act}_{column.Index}";
-                    icon.MouseFilter = Control.MouseFilterEnum.Ignore;
-                    if (b != null && (!column.Shared || neutral))
-                    {
-                        var point = side == 0 ? leftPoint : rightPoint;
-                        icon.Material = neutral ? HpRoomInk : point!.Rooms[0].RoomType switch
-                        {
-                            RoomType.Elite or RoomType.RestSite => FlameAndEliteInk,
-                            RoomType.Shop => ShopInk,
-                            _ => HpRoomInk
-                        };
-                        icon.SelfModulate = neutral ? Colors.White : HpRunColors[side];
-                    }
                     icon.Position = new Vector2(x, markerY) - Vector2.One * size / 2;
                     markers.Add(icon);
                 }

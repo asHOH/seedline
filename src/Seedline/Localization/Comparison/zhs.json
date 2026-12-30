@@ -119,6 +119,7 @@
   "Removal": "移除卡牌",
   "HP": "生命",
   "HP trend": "生命走势",
+  "Time per floor": "每层用时",
   "Room controls": "房间操作",
   "[gold]Click[/gold] a room to see inventory on entry. Repeat to return.": "[gold]单击[/gold]房间查看进入时的状态。\n再次单击返回。",
   "[gold]Double-click[/gold] to pin room details. Repeat to unpin.": "[gold]双击[/gold]固定房间详情。\n再次双击取消固定。",

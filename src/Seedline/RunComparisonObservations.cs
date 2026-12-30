@@ -63,9 +63,6 @@ internal sealed partial class RunComparisonScreen
             box.GetChild<Label>(0).AddThemeColorOverride("font_color", side == 0 ? Gold : Blue);
     }
 
-    private static Dictionary<string, string> FloorTimes(RoomRun run, int floor, bool finalBoss) =>
-        RunComparisonData.FloorTimes(run.Records, floor, run.TotalFloors, finalBoss, run.IsFinished, run.FinalRunTimeSeconds);
-
     private static IEnumerable<(string Kind, JsonArray? Slots, int Reloads)> Checkpoints(JsonNode? records, int floor)
     {
         var reloads = (records?["reload_locations"] as JsonArray ?? []).OfType<JsonArray>()

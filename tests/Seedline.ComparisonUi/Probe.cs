@@ -610,6 +610,7 @@ public static partial class Probe
             }
             if (scenario == "hp-trend")
             {
+                Check(screen.FindChild("TimeTrend", true, false) == null, "untimed histories have no timer preview");
                 await CheckHpTrend(screen, picks);
                 Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "HP trends leave both histories unchanged");
                 await Finish(history, "hp-trend"); return;
@@ -1102,6 +1103,13 @@ public static partial class Probe
             picks.Single(c => c.Name == "LeftRun").Select(leftIndex);
             picks.Single(c => c.Name == "RightRun").Select(rightIndex);
             picks[0].Choose(leftIndex); await WaitForComparison(screen);
+            if (scenario == "time-trend")
+            {
+                await CheckTimeTrend(screen, picks.Single(p => p.Name == "RightRun"),
+                    Path.GetFileName(files.Min()) == "1797661074.run" && Path.GetFileName(files.Max()) == "1797661169.run");
+                Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "time preview leaves both histories unchanged");
+                await Finish(history, scenario); return;
+            }
             if (IsRoomProbe(scenario))
             {
                 var pair = files.Order(StringComparer.Ordinal).Select(f => JsonNode.Parse(before[f])!.AsObject()).ToArray();
@@ -1928,6 +1936,18 @@ public static partial class Probe
             }
             if (scenario == "observations")
             {
+                Move(((Control)screen.FindChild("TimeTrend", true, false)!).GetGlobalRect().GetCenter());
+                await Screenshot("time-trend-partial");
+                var unknown = (Panel)screen.FindChild("TimeTile1_0_0", true, false)!;
+                var zero = (Panel)screen.FindChild("TimeTile0_0_9", true, false)!;
+                Check(TimeText(unknown.GetChild(0)) == "–" && unknown.Material == null &&
+                    ((StyleBoxFlat)unknown.GetThemeStylebox("panel")).BgColor == ComparisonUi.Background,
+                    "unknown floor times have no heat");
+                Check(TimeText(zero.GetChild(0)) == "0" && zero.Material == null &&
+                    ((StyleBoxFlat)zero.GetThemeStylebox("panel")).BgColor == ComparisonUi.Background &&
+                    zero.GetChild(0).GetChild<Label>(0).GetThemeColor("font_color") != ComparisonUi.Muted,
+                    "a recorded zero retains colored digits without heat");
+                Move(new(20, 20));
                 var header = screen.FindChild("ComparisonMetadata", true, false)!.GetChildren().OfType<Label>().ToList();
                 var mode = header.Single(l => l.Text == "Standard");
                 var warning = header.Single(l => l.Text == "Seedline version mismatch (0.1.12, 0.1.10)");
@@ -2045,7 +2065,8 @@ public static partial class Probe
             Check(lower.Position.Y - upper.Position.Y < branchLower.Position.Y - branchUpper.Position.Y, "same unknown node outcomes sit closer than different map nodes");
             Check(branchLower.Position.Y - branchUpper.Position.Y < 52, "run rows are closer together");
             Check(all.OfType<NMapPointHistoryEntry>().All(c => c.Scale.X > .75f), "map icons enlarged");
-            Check(upper.Position.X - branchUpper.Position.X <= 68, "map columns use compact spacing");
+            Check(upper.Position.X - branchUpper.Position.X <= 56 &&
+                branchUpper.GetGlobalRect().End.X <= upper.GetGlobalRect().Position.X, "compact map columns do not overlap");
             var actTwo = all.OfType<Control>().Single(c => c.Name == "RouteAct1");
             var straight = Descendants(actTwo).OfType<Line2D>().Single(c => c.Name == "RouteEdge0_12");
             Check(straight.Points.All(p => Math.Abs(p.Y - straight.Points[0].Y) < .01f), "different resolutions of the same unknown node keep the route straight");
@@ -3503,6 +3524,229 @@ public static partial class Probe
         Move(new(20, 20));
         await Delay(.3);
         Check(!Tips().Any(), "leaving room help dismisses the native tip");
+    }
+
+    private static string TimeText(Node value) => string.Concat(value.GetChildren().OfType<Label>().Select(l => l.Text));
+
+    private static async Task CheckTimeTrend(Control screen, RunPicker partner, bool compassPair)
+    {
+        Control At(string name) => (Control)screen.FindChild(name, true, false)!;
+        bool Shown(string name) => screen.FindChild(name, true, false) is Control c && c.IsVisibleInTree();
+        void Hover(string name) => Move(At(name).GetGlobalRect().GetCenter());
+        void CheckTimer()
+        {
+            CheckHeartPlacement(screen);
+            var timer = At("TimeTrend").GetGlobalRect();
+            var heart = At("HpTrend").GetGlobalRect();
+            Check(At("TimeTrend").AccessibilityName == NoticeText.Comparison("Time per floor") &&
+                timer.Position.X >= At("RouteAct0").GetGlobalRect().End.X + 11 &&
+                timer.End.X < heart.Position.X && timer.GetCenter().Y == heart.GetCenter().Y,
+                "the timer sits beside the heart and clear of the route");
+        }
+        CheckTimer();
+        var scroll = (ScrollContainer)At("ComparisonScroll");
+        var inventory = scroll.GetGlobalRect();
+        Check(!scroll.GetHScrollBar().Visible, "both inventories fit the standard width");
+        Hover("TimeTrend");
+        await Screenshot("time-trend");
+        // The first floor rounds to 2s on both Compass runs. Floor seven has distinct labels.
+        var slot = compassPair ? 6 : 0;
+        string Sample(int side) => TimeText(At($"TimeValue{side}_0_{slot}"));
+        static Color Pixel(Image image, Vector2 point) =>
+            image.GetPixelv((Vector2I)(point * (image.GetSize() / PointerViewport.GetVisibleRect().Size)));
+        var first = Sample(0);
+        var second = Sample(1);
+        void CheckColumn(int act, int column)
+        {
+            var upper = At($"TimeTile0_{act}_{column}").GetGlobalRect();
+            var lower = At($"TimeTile1_{act}_{column}").GetGlobalRect();
+            var middle = At($"RouteAct{act}").GetGlobalRect().GetCenter().Y;
+            Check(upper.GetCenter().X == lower.GetCenter().X && upper.End.Y < middle && lower.Position.Y > middle &&
+                At($"TimeValue0_{act}_{column}").GetGlobalRect().GetCenter().IsEqualApprox(upper.GetCenter()) &&
+                At($"TimeValue1_{act}_{column}").GetGlobalRect().GetCenter().IsEqualApprox(lower.GetCenter()),
+                $"both times stay centered on aligned tiles in column {act}_{column}");
+        }
+        CheckColumn(0, 0);
+        Check(!Shown("Map0_0_0") && inventory == At("ComparisonScroll").GetGlobalRect(),
+            "the chart replaces the route and leaves inventory in place");
+        void CheckSplit()
+        {
+            CheckColumn(1, 2);
+            var top = At("TimeRoom0_1_2").GetGlobalRect();
+            var bottom = At("TimeRoom1_1_2").GetGlobalRect();
+            Check(top.Position.X == bottom.Position.X && top.End.Y <= bottom.Position.Y &&
+                At("TimeTile0_1_2").GetGlobalRect().End.Y <= top.Position.Y &&
+                bottom.End.Y <= At("TimeTile1_1_2").GlobalPosition.Y &&
+                top.GetCenter().X == At("TimeTile0_1_2").GetGlobalRect().GetCenter().X,
+                "split icons stack directly between their heat tiles");
+        }
+        if (compassPair)
+        {
+            CheckSplit();
+            CheckHeat(0);
+            // The Compass runs have only short visits. Render the longer cases between captures.
+            Control SampleTile(int column, double time, int side = 0, double reference = 110)
+            {
+                var sample = RunComparisonScreen.TimeTile($"Sample{side}_{column}", time, side, 52, reference);
+                sample.Position = At($"TimeTile{side}_0_{column}").Position;
+                At("TimeChart0").AddChild(sample);
+                return sample;
+            }
+            // Compare unquantized shades so subsecond differences survive pixel rounding.
+            double[] times = [0, .4, 1, 14, 30, 43, 59, 60, 61, 69, 70, 89, 89.49, 89.5, 90, 91, 110, 147, 225, 240, 1320];
+            var gold = new Dictionary<double, float>();
+            foreach (var side in new[] { 0, 1 })
+            {
+                var previous = ComparisonUi.Background;
+                foreach (var time in times)
+                {
+                    var sample = SampleTile(0, time, side);
+                    var tile = ((StyleBoxFlat)sample.GetThemeStylebox("panel")).BgColor;
+                    var labels = sample.GetChild(0).GetChildren().OfType<Label>().ToArray();
+                    var ink = labels[0].GetThemeColor("font_color");
+                    var light = ink.SrgbToLinear().Luminance + .05f;
+                    var shade = tile.SrgbToLinear().Luminance + .05f;
+                    if (side == 0) gold[time] = shade;
+                    else Check(Math.Abs(gold[time] - shade) < .003f, $"both rows match in brightness at {time}s");
+                    if (time is 60 or 61 or 70 or 89.5 or 90 or 91)
+                        Check(tile.Luminance - previous.Luminance < .01f,
+                            $"side {side} brightens gradually near {time}s");
+                    Check((time == 0 ? tile == ComparisonUi.Background : tile.Luminance > previous.Luminance) &&
+                        (light > shade) == (time < 89.5) &&
+                        Math.Max(light, shade) >= 4.5f * Math.Min(light, shade) &&
+                        labels.All(l => l.GetThemeColor("font_color") == ink && l.GetThemeConstant("outline_size") == 0),
+                        $"side {side} at {time}s has gradual heat and contrasting, unoutlined digits that switch at 1:30");
+                    previous = tile;
+                    sample.Free();
+                }
+            }
+            var slower = SampleTile(0, 147, reference: 225);
+            Check(((StyleBoxFlat)slower.GetThemeStylebox("panel")).BgColor.SrgbToLinear().Luminance + .05f < gold[147],
+                "the same long visit is dimmer alongside slower floors");
+            slower.Free();
+            var one = SampleTile(1, 100);
+            var three = SampleTile(1, 225, 1);
+            var eleven = SampleTile(4, 700);
+            var longTile = SampleTile(7, 1319.7);
+            var wide = SampleTile(10, 3600);
+            var boundary = new[] { SampleTile(12, 89), SampleTile(13, 90), SampleTile(12, 89, 1), SampleTile(13, 90, 1) };
+            await Screenshot("time-trend-samples");
+            using var snapshot = PointerViewport.GetTexture().GetImage();
+            foreach (var tile in boundary) tile.Free();
+            // The label boxes touched even when the narrow 1 left a large gap before the colon.
+            int MinuteEnd(Control sample)
+            {
+                var colon = sample.GetChild(0).GetChild<Label>(1).GlobalPosition.X;
+                var y = sample.GetGlobalRect().GetCenter().Y;
+                return Enumerable.Range(1, 10).First(dx => Enumerable.Range(-8, 17)
+                    .Any(dy => Pixel(snapshot, new Vector2(colon - dx, y + dy)).G < .34f));
+            }
+            var ends = new[] { MinuteEnd(one), MinuteEnd(three), MinuteEnd(eleven) };
+            Check(one.GetChild(0).GetChild<Label>(1).GlobalPosition.X == three.GetChild(0).GetChild<Label>(1).GlobalPosition.X &&
+                ends.Max() - ends.Min() <= 1, "1:40, 3:45 and 11:40 end the minute digits equally close to the colon");
+            var mixed = longTile.GetChild<Control>(0);
+            var minutes = mixed.GetChild<Label>(0);
+            var suffix = mixed.GetChild<Label>(1);
+            var bare = At("TimeValue0_0_0").GetChild<Label>(0);
+            static int SizeOf(Label l) => l.GetThemeFontSize("font_size");
+            static float Baseline(Label l) => l.Position.Y + l.GetThemeFont("font").GetAscent(SizeOf(l));
+            Check(minutes.Text == "22" && suffix.Text == ":00" && SizeOf(minutes) > SizeOf(suffix) &&
+                SizeOf(suffix) == SizeOf(bare) && Math.Abs(Baseline(minutes) - Baseline(suffix)) <= 1 &&
+                Math.Abs(Baseline(bare) - Baseline(suffix)) <= 1,
+                "bare seconds and the colon and seconds after minutes share a smaller size and a common baseline");
+            foreach (var sample in new[] { one, three, eleven, longTile, wide })
+            {
+                var value = sample.GetChild<Control>(0);
+                var left = value.GetChild<Label>(0).GetRect();
+                var right = value.GetChild<Label>(1).GetRect();
+                Check(left.End.X == right.Position.X && right.End.X == value.Size.X,
+                    $"{TimeText(value)} fits its fields after layout ({left}, {right}, {value.Size})");
+                sample.Free();
+            }
+            Check(At("TimeValue0_0_0").GlobalPosition.Y == At("TimeValue0_0_6").GlobalPosition.Y &&
+                At("TimeValue1_0_0").GlobalPosition.Y == At("TimeValue1_0_6").GlobalPosition.Y,
+                "short and long times share aligned rows");
+            Check(!Shown("TimeTile1_1_14") && !Shown("TimeTile1_1_15"), "skipped floors have no heat tiles");
+            Check(!Shown("TimeValue1_1_14") && !Shown("TimeValue1_1_15") &&
+                TimeText(At("TimeValue1_1_16")) == "1" && TimeText(At("TimeValue1_1_17")) == "11",
+                "the shorter act skips both Compass gaps and keeps its own rest and boss times");
+        }
+        void CheckHeat(int side)
+        {
+            using var image = PointerViewport.GetTexture().GetImage();
+            var bounds = At($"TimeTile{side}_2_14").GetGlobalRect();
+            var center = bounds.GetCenter();
+            var edge = bounds.Size.X / 2 - 4;
+            var tile = Pixel(image, center + new Vector2(edge, -6));
+            var other = Pixel(image, At($"TimeTile{side}_0_0").GetGlobalRect().GetCenter() + new Vector2(-edge, -6));
+            // At low heat the blue backdrop can still dominate a gold tile.
+            var tint = tile - ComparisonUi.Background;
+            Check((side == 0 ? tint.R > tint.B : tint.B > tint.R) &&
+                tile == Pixel(image, center + new Vector2(-edge, -6)) &&
+                tile == Pixel(image, center + new Vector2(edge, 6)),
+                "the entire 14-second tile uses one shade in the run's color");
+            Check(tile.Luminance > other.Luminance, "14 seconds is brighter than 2 seconds across acts");
+            var gap = At("TimeRoom0_0_0").GetGlobalRect().GetCenter() + new Vector2(19, 0);
+            Check(Pixel(image, gap).ToHtml(false) == ComparisonUi.Background.ToHtml(false),
+                "there is no guide line between rooms");
+        }
+        Hover("HpTrend");
+        await Delay(.2);
+        Check(Shown("HpChart0") && !Shown("TimeChart0"), "moving directly to HP replaces the timer chart");
+        Click(At("SwapRuns").GetGlobalRect().GetCenter());
+        await WaitForComparison(screen);
+        Hover("TimeTrend");
+        await Screenshot("time-trend-swapped");
+        Check(Sample(0) == second && Sample(1) == first, "swapping exchanges the two time labels");
+        if (compassPair) CheckHeat(1);
+        var originalSize = captureViewport!.Size2DOverride;
+        captureViewport.Size2DOverride = new(1680, 1260);
+        await Delay(.3);
+        CheckTimer();
+        if (compassPair)
+        {
+            var timer = At("TimeTrend").GetGlobalRect();
+            scroll.ScrollHorizontal = (int)scroll.GetHScrollBar().MaxValue;
+            await Delay(.2);
+            Check(scroll.GetHScrollBar().Visible && scroll.ScrollHorizontal > 0 &&
+                At("TimeTrend").GetGlobalRect() == timer && At("CardSlots1").GetGlobalRect().End.X <= scroll.GetGlobalRect().End.X,
+                "a 4:3 screen can reach the right deck without moving the timer");
+            scroll.ScrollHorizontal = 0;
+        }
+        Hover("TimeTrend");
+        await Screenshot("time-trend-narrow");
+        CheckColumn(0, 0);
+        if (compassPair)
+        {
+            CheckSplit();
+            CheckHeat(1);
+        }
+        var values = Descendants(screen).OfType<Control>().Where(c => c.Name.ToString().StartsWith("TimeValue")).ToArray();
+        var rows = values.Select(v => v.GetGlobalRect()).GroupBy(r => r.GetCenter().Y);
+        Check(values.Length > 0 && values.All(v => v.Size.X > 0 &&
+                v.GetChildren().OfType<Label>().Sum(l => l.GetCombinedMinimumSize().X) <= v.Size.X &&
+                v.GetParent<Control>().GetGlobalRect().Encloses(v.GetGlobalRect())) &&
+            rows.All(row =>
+            {
+                var ordered = row.OrderBy(r => r.Position.X).ToArray();
+                return ordered.Zip(ordered.Skip(1)).All(pair =>
+                    Math.Max(pair.First.Size.X, pair.Second.Size.X) < pair.Second.GetCenter().X - pair.First.GetCenter().X);
+            }), "each whole time label fits between adjacent column centers on the narrow route");
+        Move(new(20, 20));
+        captureViewport.Size2DOverride = originalSize;
+        partner.Choose(-1);
+        await WaitForComparison(screen);
+        CheckTimer();
+        Hover("TimeTrend");
+        await Screenshot("time-trend-single");
+        Check(Shown("TimeTile0_0_0") && !Shown("TimeValue1_0_0") &&
+            At("TimeTile0_0_0").GetGlobalRect().End.Y <= At("TimeRoom0_0_0").GlobalPosition.Y &&
+            At("TimeRoom0_0_0").GetGlobalRect().End.Y <= At("RouteAct0").GetGlobalRect().End.Y,
+            "single-run preview plots only one series and keeps the icon inside the act");
+        Check(Sample(0) == second, "the solo preview keeps the remaining run's time");
+        Move(new(20, 20));
+        await Delay(.2);
+        Check(!Shown("TimeChart0") && Shown("Map0_0_0"), "leaving the timer restores the route");
     }
 
     private static async Task CheckHpTrend(Control screen, RunPicker[] picks)

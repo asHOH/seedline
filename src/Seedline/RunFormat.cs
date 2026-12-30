@@ -33,6 +33,14 @@ internal static class RunFormat
 
     internal static string ReloadLabel(int count) => count == 0 ? "NoSL" : $"SL {count}";
 
+    internal static string FloorDuration(double? seconds)
+    {
+        if (seconds == null) return "–";
+        var whole = (long)Math.Round(seconds.Value, MidpointRounding.AwayFromZero);
+        if (whole == 0 && seconds > 0) return "<1";
+        return whole < 60 ? whole.ToString(CultureInfo.InvariantCulture) : $"{whole / 60}:{whole % 60:00}";
+    }
+
     internal static string RunDuration(SavedRun run)
     {
         var record = run.Records;

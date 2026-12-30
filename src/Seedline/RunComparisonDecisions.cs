@@ -306,7 +306,7 @@ internal sealed partial class RunComparisonScreen
     }
 
     private void UpdateSelectionVisibility() =>
-        selectionFrame.Modulate = showingHp || activePage != null ? Colors.Transparent : Colors.White;
+        selectionFrame.Modulate = routePreview != RoutePreview.None || activePage != null ? Colors.Transparent : Colors.White;
 
     private void ShowPage(DecisionPage? page)
     {
