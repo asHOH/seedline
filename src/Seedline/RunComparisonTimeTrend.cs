@@ -63,7 +63,7 @@ internal sealed partial class RunComparisonScreen
     {
         var full = ink.SrgbToLinear();
         var contrast = (full.Luminance + .05f) / (linearTile.Luminance + .05f);
-        var scale = .5f + .5f * Math.Min(1, (float)seconds / 10);
+        var scale = .3f + .7f * Math.Min(1, (float)seconds / 10);
         // In linear RGB the contrast ratio interpolates from 1 (tile) to full contrast.
         Color Scaled(float ratio) => linearTile.Lerp(full, (ratio * scale - 1) / (contrast - 1)).LinearToSrgb();
         return (Scaled(4.65f), seconds < 10 ? Scaled(contrast) : ink);

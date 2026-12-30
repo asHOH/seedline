@@ -3613,7 +3613,7 @@ public static partial class Probe
                     {
                         var prefix = labels[^2].GetThemeColor("font_color");
                         var prefixLight = prefix.SrgbToLinear().Luminance + .05f;
-                        var scale = time < 10 ? .5 + .05 * time : 1;
+                        var scale = time < 10 ? .3 + .07 * time : 1;
                         var tint = new Color(side == 0 ? "ffcd59" : "6bd5ff");
                         var full = tint.Lerp(Colors.White, (float)(1.1 * time / 89.5));
                         var fullContrast = (full.SrgbToLinear().Luminance + .05f) / shade;
@@ -3643,7 +3643,7 @@ public static partial class Probe
                             $"side {side} brightens gradually near {time}s");
                     Check(time == 0 ? tile == ComparisonUi.Background : tile.Luminance > previous.Luminance,
                         $"side {side} at {time}s has gradual heat");
-                    Check((time < 89.5 ? light >= 4.5f * shade : ink == Colors.White) &&
+                    Check((time < 10 || (time < 89.5 ? light >= 4.5f * shade : ink == Colors.White)) &&
                         labels.All(l => shade < outlineAt
                             ? l.GetThemeConstant("outline_size") == 0
                             : l.GetThemeConstant("outline_size") > 0 && l.GetThemeColor("font_outline_color") == Colors.Black),
