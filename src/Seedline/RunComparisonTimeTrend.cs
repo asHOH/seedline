@@ -49,6 +49,16 @@ internal sealed partial class RunComparisonScreen
     private const int TimeRoomSize = 19;
     private const int TimeLabelHeight = 20;
 
+    // The gold and blue peaks have the same relative luminance.
+    private static readonly Gradient[] TimeGradients = [TimeGradient("f1c255"), TimeGradient("6bd5ff")];
+
+    private static Gradient TimeGradient(string peak) => new()
+    {
+        InterpolationColorSpace = Gradient.ColorSpace.Oklab,
+        Offsets = [0, 1],
+        Colors = [Background, new(peak)]
+    };
+
     private static Color ZeroMinuteInk(Color background, Color ink)
     {
         // In linear RGB, luminance interpolates by the same fraction as the color.
@@ -104,19 +114,18 @@ internal sealed partial class RunComparisonScreen
     {
         if (seconds is not { } duration) return (Background, Muted);
 
-        var color = ChartRunColors[side];
-        // Both rows cross the light/dark contrast boundary at a displayed 1:30.
-        // Longer visits approach peak brightness without clipping at the percentile.
+        // At 59% along either Oklab gradient, both white and black clear 4.5:1.
+        // Switch at a displayed 1:30, then approach the peak without clipping.
         const double switchAt = 89.5;
+        const double switchHeat = .59;
         var extra = duration - switchAt;
         var heat = (float)(extra < 0
-            ? .55 * duration / switchAt
-            : .55 + .45 * extra / (extra + referenceSeconds / 2));
+            ? switchHeat * duration / switchAt
+            : switchHeat + (1 - switchHeat) * extra / (extra + referenceSeconds / 2));
         var ink = extra < 0
-            ? color.Lerp(Colors.White, Math.Min(1, 2 * heat))
+            ? ChartRunColors[side].Lerp(Colors.White, Math.Min(1, (float)(1.1 * duration / switchAt)))
             : Colors.Black;
-        // Match blue's peak luminance without changing the shared room and HP colors.
-        return (Background.Lerp(color, side == 0 ? heat * .94178f : heat), ink);
+        return (TimeGradients[side].Sample(heat), ink);
     }
 
     internal static Control TimeTile(string name, double? seconds, int side, float width, double referenceSeconds)

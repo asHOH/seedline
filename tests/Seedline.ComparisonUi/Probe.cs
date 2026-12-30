@@ -3623,6 +3623,12 @@ public static partial class Probe
                             $"side {side} styles the rounded minute at {time}s");
                     if (side == 0) gold[time] = shade;
                     else Check(Math.Abs(gold[time] - shade) < .003f, $"both rows match in brightness at {time}s");
+                    if (time == 43)
+                    {
+                        var expected = new Color(side == 0 ? "433e31" : "244153");
+                        Check(Math.Abs(tile.R8 - expected.R8) <= 1 && Math.Abs(tile.G8 - expected.G8) <= 1 &&
+                            Math.Abs(tile.B8 - expected.B8) <= 1, $"side {side} follows the Oklab gradient at 43s");
+                    }
                     if (time is 60 or 61 or 70 or 89.5 or 90 or 91)
                         Check(tile.Luminance - previous.Luminance < .01f,
                             $"side {side} brightens gradually near {time}s");
