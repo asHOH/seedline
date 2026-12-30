@@ -59,14 +59,13 @@ internal sealed partial class RunComparisonScreen
         Colors = [Background, new(peak)]
     };
 
-    private static (Color Prefix, Color Digits) SubminuteInk(double seconds, Color background, Color ink)
+    private static (Color Prefix, Color Digits) SubminuteInk(double seconds, Color linearTile, Color ink)
     {
-        var tile = background.SrgbToLinear();
         var full = ink.SrgbToLinear();
-        var contrast = (full.Luminance + .05f) / (tile.Luminance + .05f);
+        var contrast = (full.Luminance + .05f) / (linearTile.Luminance + .05f);
         var scale = .5f + .5f * Math.Min(1, (float)seconds / 10);
         // In linear RGB the contrast ratio interpolates from 1 (tile) to full contrast.
-        Color Scaled(float ratio) => tile.Lerp(full, (ratio * scale - 1) / (contrast - 1)).LinearToSrgb();
+        Color Scaled(float ratio) => linearTile.Lerp(full, (ratio * scale - 1) / (contrast - 1)).LinearToSrgb();
         return (Scaled(4.65f), seconds < 10 ? Scaled(contrast) : ink);
     }
 
@@ -77,11 +76,21 @@ internal sealed partial class RunComparisonScreen
         const int secondsSize = 13;
         var value = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
         var text = RunFormat.FloorDuration(seconds);
+        var linearTile = background.SrgbToLinear();
+        var shade = linearTile.Luminance + .05f;
+        var whiteContrast = 1.05f / shade;
+        var blackContrast = shade / .05f;
+        var outline = whiteContrast <= .5f * blackContrast;
         float width = 0;
         void AddPart(string part, int size, Color color, string field,
             HorizontalAlignment alignment = HorizontalAlignment.Left, int? fieldSize = null)
         {
             var label = Text(part, size, color, false);
+            if (outline)
+            {
+                label.AddThemeColorOverride("font_outline_color", Colors.Black);
+                label.AddThemeConstantOverride("outline_size", 3);
+            }
             label.HorizontalAlignment = alignment;
             var font = label.GetThemeFont("font");
             var baseline = (TimeLabelHeight - font.GetHeight(minutesSize)) / 2 + font.GetAscent(minutesSize);
@@ -99,7 +108,7 @@ internal sealed partial class RunComparisonScreen
             var fraction = text[0] == '<';
             var minutes = text[(fraction ? 1 : 0)..colon];
             var zero = minutes == "0";
-            var (prefix, digits) = zero ? SubminuteInk(seconds!.Value, background, ink) : (ink, ink);
+            var (prefix, digits) = zero ? SubminuteInk(seconds!.Value, linearTile, ink) : (ink, ink);
             if (fraction) AddPart("<", secondsSize, digits, "<", HorizontalAlignment.Right);
             // Reserve a full minute digit even for a smaller zero so the seconds stay aligned.
             AddPart(minutes, zero ? zeroSize : minutesSize, prefix, new string('0', minutes.Length),
@@ -115,17 +124,14 @@ internal sealed partial class RunComparisonScreen
     {
         if (seconds is not { } duration) return (Background, Muted);
 
-        // At 59% along either Oklab gradient, both white and black clear 4.5:1.
-        // Switch at a displayed 1:30, then approach the peak without clipping.
-        const double switchAt = 89.5;
-        const double switchHeat = .59;
-        var extra = duration - switchAt;
+        // Heat rises linearly until a displayed 1:30, then approaches the peak without clipping.
+        const double pivot = 89.5;
+        const double pivotHeat = .59;
+        var extra = duration - pivot;
         var heat = (float)(extra < 0
-            ? switchHeat * duration / switchAt
-            : switchHeat + (1 - switchHeat) * extra / (extra + referenceSeconds / 2));
-        var ink = extra < 0
-            ? ChartRunColors[side].Lerp(Colors.White, Math.Min(1, (float)(1.1 * duration / switchAt)))
-            : Colors.Black;
+            ? pivotHeat * duration / pivot
+            : pivotHeat + (1 - pivotHeat) * extra / (extra + referenceSeconds / 2));
+        var ink = ChartRunColors[side].Lerp(Colors.White, Math.Min(1, (float)(1.1 * duration / pivot)));
         return (TimeGradients[side].Sample(heat), ink);
     }
 
