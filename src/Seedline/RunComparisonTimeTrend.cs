@@ -79,7 +79,6 @@ internal sealed partial class RunComparisonScreen
         const int zeroSize = 11;
         const int secondsSize = 13;
         var value = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
-        var text = RunFormat.FloorDuration(seconds);
         float width = 0;
         void AddPart(string part, int size, Color color, string field,
             HorizontalAlignment alignment = HorizontalAlignment.Left, int? fieldSize = null)
@@ -95,20 +94,18 @@ internal sealed partial class RunComparisonScreen
             value.AddChild(label);
             width += label.Size.X;
         }
-        var colon = text.IndexOf(':');
-        if (colon < 0) AddPart(text, 16, ink, text, HorizontalAlignment.Center);
+        if (seconds is not double duration) AddPart("–", 16, ink, "–", HorizontalAlignment.Center);
         else
         {
-            var fraction = text[0] == '<';
-            var minutes = text[(fraction ? 1 : 0)..colon];
+            var (minutes, remainder, lessThan) = RunFormat.FloorDuration(duration);
             var zero = minutes == "0";
-            var (prefix, digits) = zero ? SubminuteInk(seconds!.Value, background.SrgbToLinear(), ink) : (ink, ink);
-            if (fraction) AddPart("<", secondsSize, digits, "<", HorizontalAlignment.Right);
+            var (prefix, digits) = zero ? SubminuteInk(duration, background.SrgbToLinear(), ink) : (ink, ink);
+            if (lessThan) AddPart("<", secondsSize, digits, "<", HorizontalAlignment.Right);
             // Reserve a full minute digit even for a smaller zero so the seconds stay aligned.
             AddPart(minutes, zero ? zeroSize : minutesSize, prefix, new string('0', minutes.Length),
-                HorizontalAlignment.Right, fraction ? zeroSize : minutesSize);
+                HorizontalAlignment.Right, lessThan ? zeroSize : minutesSize);
             AddPart(":", secondsSize, prefix, ":");
-            AddPart(text[(colon + 1)..], secondsSize, digits, "00");
+            AddPart(remainder, secondsSize, digits, "00");
         }
         value.Size = new(width, TimeLabelHeight);
         return value;
