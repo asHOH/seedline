@@ -1578,6 +1578,9 @@ public static partial class Probe
             }
             if (scenario == "wide-hp")
             {
+                // Leave room beside the elite for the collapsed panel only.
+                captureViewport!.Size2DOverride = new(1800, 1080);
+                await Delay(.3);
                 var node = WideHpRoom(screen);
                 await Hover(node, "hp-beside-node");
                 var box = Descendants(Tree.Root).OfType<RoomDetailsBox>().Single();
