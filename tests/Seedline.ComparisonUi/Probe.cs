@@ -610,6 +610,7 @@ public static partial class Probe
             }
             if (scenario == "hp-trend")
             {
+                Check(screen.FindChild("TimeTrend", true, false) == null, "untimed histories have no timer preview");
                 await CheckHpTrend(screen, picks);
                 Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "HP trends leave both histories unchanged");
                 await Finish(history, "hp-trend"); return;
@@ -1102,6 +1103,13 @@ public static partial class Probe
             picks.Single(c => c.Name == "LeftRun").Select(leftIndex);
             picks.Single(c => c.Name == "RightRun").Select(rightIndex);
             picks[0].Choose(leftIndex); await WaitForComparison(screen);
+            if (scenario == "time-trend")
+            {
+                await CheckTimeTrend(screen, picks.Single(p => p.Name == "RightRun"),
+                    Path.GetFileName(files.Min()) == "1797661074.run" && Path.GetFileName(files.Max()) == "1797661169.run");
+                Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "time preview leaves both histories unchanged");
+                await Finish(history, scenario); return;
+            }
             if (IsRoomProbe(scenario))
             {
                 var pair = files.Order(StringComparer.Ordinal).Select(f => JsonNode.Parse(before[f])!.AsObject()).ToArray();
@@ -1570,6 +1578,9 @@ public static partial class Probe
             }
             if (scenario == "wide-hp")
             {
+                // Leave room beside the elite for the collapsed panel only.
+                captureViewport!.Size2DOverride = new(1800, 1080);
+                await Delay(.3);
                 var node = WideHpRoom(screen);
                 await Hover(node, "hp-beside-node");
                 var box = Descendants(Tree.Root).OfType<RoomDetailsBox>().Single();
@@ -1928,6 +1939,7 @@ public static partial class Probe
             }
             if (scenario == "observations")
             {
+                await CheckPartialTimeTrend(screen);
                 var header = screen.FindChild("ComparisonMetadata", true, false)!.GetChildren().OfType<Label>().ToList();
                 var mode = header.Single(l => l.Text == "Standard");
                 var warning = header.Single(l => l.Text == "Seedline version mismatch (0.1.12, 0.1.10)");
@@ -2045,7 +2057,8 @@ public static partial class Probe
             Check(lower.Position.Y - upper.Position.Y < branchLower.Position.Y - branchUpper.Position.Y, "same unknown node outcomes sit closer than different map nodes");
             Check(branchLower.Position.Y - branchUpper.Position.Y < 52, "run rows are closer together");
             Check(all.OfType<NMapPointHistoryEntry>().All(c => c.Scale.X > .75f), "map icons enlarged");
-            Check(upper.Position.X - branchUpper.Position.X <= 68, "map columns use compact spacing");
+            Check(upper.Position.X - branchUpper.Position.X <= 56 &&
+                branchUpper.GetGlobalRect().End.X <= upper.GetGlobalRect().Position.X, "compact map columns do not overlap");
             var actTwo = all.OfType<Control>().Single(c => c.Name == "RouteAct1");
             var straight = Descendants(actTwo).OfType<Line2D>().Single(c => c.Name == "RouteEdge0_12");
             Check(straight.Points.All(p => Math.Abs(p.Y - straight.Points[0].Y) < .01f), "different resolutions of the same unknown node keep the route straight");

@@ -35,6 +35,11 @@ internal sealed class RoomRun
     internal long? FinalRunTimeSeconds { get; }
     internal int TotalFloors => MapPointHistory.Sum(a => a.Count);
     internal int Floor(int act, int point) => MapPointHistory.Take(act).Sum(a => a.Count) + point + 1;
+    internal bool IsFinalBoss(int floor, MapPointHistoryEntry point) =>
+        Win && floor == TotalFloors && point.Rooms.Any(r => r.RoomType == RoomType.Boss);
+
+    internal RunComparisonData.FloorTiming Timing(int floor, bool finalBoss) =>
+        RunComparisonData.FloorTimes(Records, floor, TotalFloors, finalBoss, IsFinished, FinalRunTimeSeconds);
 
     private RoomRun(
         IReadOnlyList<IReadOnlyList<MapPointHistoryEntry>> mapPointHistory,
@@ -240,7 +245,7 @@ internal sealed partial class RunComparisonScreen
             firstHeader.AddChild(pinButton);
         }
         var previous = run.MapPointHistory.SelectMany(a => a).Take(floor - 1).LastOrDefault()?.GetEntry(run.PlayerId);
-        var finalBoss = run.Win && lastFloor && point.Rooms.Any(r => r.RoomType == RoomType.Boss);
+        var finalBoss = run.IsFinalBoss(floor, point);
         var entry = snapshots.FirstOrDefault(c => c.Kind == "entry").Slots;
         var victory = snapshots.LastOrDefault(c => c.Kind == "victory").Slots;
         var fights = Enumerable.Range(0, point.Rooms.Count).SelectMany(i => AtRoom(records, "combat_hp_loss", act, index, i)).ToArray();
@@ -256,7 +261,7 @@ internal sealed partial class RunComparisonScreen
             .Select(item => item!)).ToArray();
         var potionChanges = entry != null && victory != null && (combatUses.Count > 0 || combatGrants.Length > 0)
             ? new HBoxContainer { Name = "PotionChanges", SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin } : null;
-        var checkpoints = CheckpointRows(snapshots, player, FloorTimes(run, floor, finalBoss), potionChanges != null, showReloads: combatRoom == null)
+        var checkpoints = CheckpointRows(snapshots, player, run.Timing(floor, finalBoss).Details(), potionChanges != null, showReloads: combatRoom == null)
             .ToLookup(row => row.Kind is "entry" or "floor", row => row.Line);
         var hpCell = RoomVitals(body, stats, previous, run.Ascension, point, checkpoints, potionChanges, offers);
         if (hpCell != null && fights.Length > 0) HpHistory(body, hpCell, fights, stats.HpHealed);

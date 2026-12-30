@@ -128,7 +128,7 @@ function Get-ComparisonFixture([string]$Scenario, [string]$FixtureDir, [string]$
             'decisions-wing','decisions-shop','entry-inventory','timing-entry' } { 'Current', "$replays/routes"; break }
         'decisions-branch' { 'Current', "$replays/branch"; break }
         'inventory-filter' { 'Current', "$replays/coverage/1798098014.run", "$replays/coverage/1798098197.run"; break }
-        'entry-offset' { 'Current', 'live-boots/histories'; break }
+        { $_ -in 'entry-offset','time-trend' } { 'Current', 'live-boots/histories'; break }
         { $_ -in 'hp-trend','double-boss','defeat-floor','room-spacing','history-picker-modes' } { 'Legacy', 'a9-a10/histories'; break }
         { $_ -in 'boots-compass','back-layout' } { 'Legacy', 'boots-compass/histories', 'boots-compass/alternate/1796563355.run'; break }
         'compass-ordinals' { 'Legacy', 'boots-compass/histories'; break }

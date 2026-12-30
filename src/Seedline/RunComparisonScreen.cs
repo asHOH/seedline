@@ -40,6 +40,7 @@ internal sealed partial class RunComparisonScreen
     private List<SavedRun> runs => catalog.Runs;
     private const int SingleRun = -1;
     private const int PageSideMargin = 40;
+    private const int RouteColumnSpacing = 56;
     private const int InventoryHeadingWidth = 104;
     private static string SingleRunLabel => Comparison("Single run");
     private readonly Label screenTitle = Text(Comparison("Run comparison"), 32, Gold);
@@ -59,7 +60,8 @@ internal sealed partial class RunComparisonScreen
     {
         Name = "ComparisonScroll",
         SizeFlagsVertical = Control.SizeFlags.ExpandFill,
-        HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+        // A wide pair of decks must not push the route and its preview buttons off a 4:3 screen.
+        HorizontalScrollMode = ScrollContainer.ScrollMode.Auto,
         VerticalScrollMode = ScrollContainer.ScrollMode.Reserve
     };
     private readonly VBoxContainer routes = Column(8);
@@ -328,8 +330,8 @@ internal sealed partial class RunComparisonScreen
             summary.Visible = false;
         }
         maps.Clear();
-        hpPreviews.Clear();
-        showingHp = false;
+        routePreviews.Clear();
+        routePreview = RoutePreview.None;
         items.Clear();
         activeMap = null;
         activeItem = null;
@@ -386,11 +388,12 @@ internal sealed partial class RunComparisonScreen
         yield return null;
         var slots = selection.Columns.Select(c => c.Length).DefaultIfEmpty().Max();
         var peakHp = Math.Max(1, Math.Max(PeakHp(a.Room), b == null ? 0 : PeakHp(b.Room)));
+        var times = TimeChartData.Create(a.Room, b?.Room);
         for (var act = 0; act < selection.Columns.Length; act++)
         {
             var title = act < a.History.Acts.Count ? SaveUtil.ActOrDeprecated(a.History.Acts[act]).Title.GetFormattedText() :
                 SaveUtil.ActOrDeprecated(b!.History.Acts[act]).Title.GetFormattedText();
-            Route(selection, act, title, slots, peakHp);
+            Route(selection, act, title, slots, peakHp, times);
             yield return null;
         }
     }
@@ -589,7 +592,31 @@ internal sealed partial class RunComparisonScreen
         return help;
     }
 
-    private void Route(HistorySelection selection, int act, string title, int slots, int peakHp)
+    private enum RoutePreview { None, Hp, Time }
+    private readonly List<Action<RoutePreview>> routePreviews = [];
+    private RoutePreview routePreview;
+
+    private void BindTrend(Control canvas, TextureButton button, RoutePreview trend)
+    {
+        canvas.AddChild(button);
+        void Show(RoutePreview next)
+        {
+            if (routePreview == next) return;
+            if (next != RoutePreview.None) ClearRoomDetails();
+            routePreview = next;
+            UpdateSelectionVisibility();
+            foreach (var preview in routePreviews) preview(next);
+        }
+        void Leave()
+        {
+            if (routePreview == trend) Show(RoutePreview.None);
+        }
+        button.MouseEntered += () => Show(trend);
+        button.MouseExited += Leave;
+        button.Hidden += Leave;
+    }
+
+    private void Route(HistorySelection selection, int act, string title, int slots, int peakHp, TimeChartData? times)
     {
         var a = selection.Left;
         var b = selection.Right;
@@ -616,18 +643,20 @@ internal sealed partial class RunComparisonScreen
         if (act == 0)
         {
             var heart = columns.Length > 0 ? ConfigureHpTrend(canvas) : null;
+            var timer = heart != null && times != null ? ConfigureTimeTrend(canvas) : null;
             var help = heart != null ? ConfigureRoomHelp(canvas) : null;
-            var preferredWidth = 182 + 54 + 68 * Math.Max(0, slots - 1);
+            var preferredWidth = 182 + 54 + RouteColumnSpacing * Math.Max(0, slots - 1);
             void FitRoutes()
             {
-                // Keep all acts centered and clear of both Back and the HP preview.
-                var inset = Math.Max(close.GetRect().End.X, PageSideMargin + (heart?.Size.X ?? 0)) + 12;
+                var toolsWidth = (heart?.Size.X ?? 0) + (timer == null ? 0 : timer.Size.X + 8);
+                var inset = Math.Max(close.GetRect().End.X, PageSideMargin + toolsWidth) + 12;
                 var width = Math.Min(preferredWidth, root.Size.X - 2 * inset);
                 routes.CustomMinimumSize = new(width, 0);
                 if (heart != null && help != null)
                 {
                     var gutter = (root.Size.X - width) / 2 - PageSideMargin;
                     heart.Position = new(canvas.Size.X + gutter - heart.Size.X, (layout.Height - heart.Size.Y) / 2);
+                    if (timer != null) timer.Position = heart.Position - new Vector2(timer.Size.X + 8, 0);
                     help.Position = new(heart.GetRect().GetCenter().X - help.Size.X / 2, heart.GetRect().End.Y + 8);
                 }
             }
@@ -759,35 +788,39 @@ internal sealed partial class RunComparisonScreen
             selectionFrame.MoveTo(bounds, col.HasA ? LeftOutline : RightOutline, col.HasB ? RightOutline : LeftOutline);
         }
         float? arrangedGap = null;
-        Control? chart = null;
-        void ShowHp(bool show)
+        var charts = new Dictionary<RoutePreview, Control>();
+        void ShowChart(RoutePreview preview)
         {
-            edges.Visible = !show;
-            foreach (var position in positions) position.Node.Visible = !show;
-            if (show && chart == null && arrangedGap is float gap)
+            var route = preview == RoutePreview.None;
+            edges.Visible = route;
+            foreach (var position in positions) position.Node.Visible = route;
+            if (!route && !charts.ContainsKey(preview) && arrangedGap is float gap)
             {
                 var icons = positions.ToDictionary(p => (p.Side, p.Slot), p => p.Node.GetNode<TextureRect>("%Icon").Texture);
-                chart = BuildHpChart(a, b, act, columns, icons, gap, layout);
+                var chart = preview == RoutePreview.Hp
+                    ? BuildHpChart(a, b, act, columns, icons, gap, layout)
+                    : BuildTimeChart(selection, act, icons, gap, layout.Height, times!);
+                charts.Add(preview, chart);
                 canvas.AddChild(chart);
             }
-            if (chart != null) chart.Visible = show;
+            foreach (var (kind, chart) in charts) chart.Visible = preview == kind;
         }
-        hpPreviews.Add(ShowHp);
+        routePreviews.Add(ShowChart);
         void Arrange()
         {
             if (!GodotObject.IsInstanceValid(canvas) || !canvas.IsInsideTree()) return;
-            var gap = Math.Min(68, (canvas.Size.X - 54) / Math.Max(1, slots - 1));
+            var gap = Math.Min(RouteColumnSpacing, (canvas.Size.X - 54) / Math.Max(1, slots - 1));
             var middleY = layout.Height / 2f;
             if (arrangedGap == gap) return;
             arrangedGap = gap;
             ClearChildren(edges);
-            if (chart != null)
+            foreach (var chart in charts.Values)
             {
                 canvas.RemoveChild(chart);
                 chart.QueueFree();
-                chart = null;
             }
-            if (showingHp) ShowHp(true);
+            charts.Clear();
+            if (routePreview != RoutePreview.None) ShowChart(routePreview);
             bool SharedPath(int i) => columns[i].Shared || columns[i].DifferentResolution;
             Vector2 Center(int side, int i, bool path = false) => new(27 + i * gap,
                 middleY + (singleRow || columns[i].Shared || path && SharedPath(i) ? 0 :

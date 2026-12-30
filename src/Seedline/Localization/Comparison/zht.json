@@ -119,6 +119,7 @@
   "Removal": "移除卡牌",
   "HP": "生命",
   "HP trend": "生命走勢",
+  "Time per floor": "每層用時",
   "Room controls": "房間操作",
   "[gold]Click[/gold] a room to see inventory on entry. Repeat to return.": "[gold]按一下[/gold]房間查看進入時的狀態。\n再按一下返回。",
   "[gold]Double-click[/gold] to pin room details. Repeat to unpin.": "[gold]按兩下[/gold]固定房間詳情。\n再按兩下取消固定。",

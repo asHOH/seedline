@@ -74,6 +74,20 @@ Hover the heart to the right of the route to trace exit HP. Numbers appear at th
 
 Colors show absolute HP up to 20, then how close you were to full health. In **Single run**, red fades through orange to green. With two runs, follow the yellow and blue lines. Equal vertical distances mean equal HP changes within a chart.
 
+### Time per floor
+
+Hover the timer beside the heart to see how long you spent on each floor. The left run is gold above the rooms and the right run is blue below. Where the routes split, the room icons follow the same order.
+
+Longer visits have brighter tiles. All acts and both runs share one scale. Changing the selected runs can affect how bright visits longer than **1:30** appear.
+
+Times show minutes and seconds, rounded to the nearest second. **0:05** means five seconds. A positive time that would round to **0:00** appears as **<0:01**. The maximum displayed time is **99:59**.
+
+A dash means the time is unknown. A blank means the run didn’t visit that room. The timer appears only when at least one floor has a recorded duration.
+
+Time runs from floor entry to the next floor or the end of the run, including rewards and pauses. For the last boss, the clock stops at victory if the run recorded that time. Some older runs exclude pauses.
+
+Reloading restores the clock to the saved time. If you abandon a run from the main menu, time after the last save doesn’t count.
+
 ## Decisions and rewards
 
 With two runs selected, choose the cards, flask or chest below the route. The character returns to **Inventory**. Each row compares both runs. On two-column tabs, read each column independently. Hover the symbol at the right edge for its meaning.

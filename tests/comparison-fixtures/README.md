@@ -115,6 +115,7 @@ The manual window starts minimized. It uses the final scenario’s language suff
   - `decisions-rooms` — inspect events, Ancients, shops, relics and rest sites.
 - `decisions-shop` — filter matching purchases with different stock on 4 and 15. Inspect Courier restocks on 37 and 36.
 - `wide-hp` — expand the upper elite on 31 and check pointer position and act alignment. Click its node twice to check missing entries and return to Final.
+- `time-trend` — inspect the heatmap and time labels, move to HP, swap runs and inspect a single run. For an override, use two histories on the same seed with floor times.
 - `decisions-branch` — preview Burning Pact on 11 and 19 without obscuring shared choices or highlights.
 - `run-sharing` — choose, reuse and change an export folder, then recover from a missing folder. Check transfer feedback and library controls. Compare the import with a different playthrough, then with the original. Use Play again from a profile with no history files. Import the first matching route after opening the map. The probe drives the Windows file and folder dialogs on a private desktop and checks the in-game picker with a controller. It simulates drops and captures the file manager request.
 
@@ -124,7 +125,7 @@ The manual window starts minimized. It uses the final scenario’s language suff
 |---|---|---|
 | History and selectors | `cross-profile`, `run-sharing` | `standard`, `localized`, `history-picker-modes`, `solo-only`, `solo-switch`, `solo-unmatched` |
 | Timing and compatibility | — | `observations`, `millisecond-replay`, `run-years`, `long-duration`, `build-warning` |
-| Room layout and HP | — | `hp-trend`, `wide-hp`, `double-boss`, `defeat-floor`, `room-spacing`, `back-layout`, `portrait-retry` |
+| Room layout and trends | `time-trend` | `hp-trend`, `wide-hp`, `double-boss`, `defeat-floor`, `room-spacing`, `back-layout`, `portrait-retry` |
 | Routes and inventory | `inventory-filter`, `relic-order`, `entry-inventory`, `entry-offset` | `boots-compass`, `boots-branch`, `natural-drift`, `counter-pair`, `inventory-overflow` |
 | Act maps | — | `act-map-legacy` and the Layout probes `act-map`, `act-map-fur-coat`, `act-map-shared-coat`, `act-map-extra-boss`, `act-map-overlap`, `act-map-underdocks`, `act-map-modifiers` |
 | Room numbering | `fight-ordinals`, `event-ordinals`, `unknown-ordinals` | `compass-ordinals` |

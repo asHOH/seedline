@@ -523,42 +523,103 @@ public sealed class ComparisonTests
             {"schema_version":1,"complete":false,"elapsed_ms":45000,
              "floor_times_ms":[1000,[5200,15700]]}
             """)!.AsObject();
-        Assert.Equal("0:04.2", RunComparisonData.FloorTimes(records, 1, 2, finalBoss: false, isFinished: false, finalRunTimeSeconds: null)["floor"]);
+        Assert.Equal("0:04.2", RunComparisonData.FloorTimes(records, 1, 2, finalBoss: false, isFinished: false, finalRunTimeSeconds: null).Details()["floor"]);
         var liveCurrent = RunComparisonData.FloorTimes(records, 2, 2, finalBoss: false, isFinished: false, finalRunTimeSeconds: null);
-        Assert.Equal("0:10.5", liveCurrent["entry"]);
-        Assert.False(liveCurrent.ContainsKey("victory"));
+        Assert.Equal("0:10.5", liveCurrent.Details()["entry"]);
+        Assert.False(liveCurrent.Details().ContainsKey("victory"));
+        Assert.Null(liveCurrent.TotalSeconds);
 
         var finishedLast = RunComparisonData.FloorTimes(records, 2, 2, finalBoss: false, isFinished: true, finalRunTimeSeconds: 45);
-        Assert.Equal("0:10.5", finishedLast["entry"]);
-        Assert.Equal("0:29.3", finishedLast["victory"]);
+        Assert.Equal("0:10.5", finishedLast.Details()["entry"]);
+        Assert.Equal("0:29.3", finishedLast.Details()["victory"]);
+        Assert.Equal(39.8, finishedLast.TotalSeconds);
 
         var finalBossSpans = RunComparisonData.FloorTimes(records, 2, 2, finalBoss: true, isFinished: true, finalRunTimeSeconds: 45);
-        Assert.Equal("0:10.5", finalBossSpans["entry"]);
-        Assert.False(finalBossSpans.ContainsKey("victory"));
+        Assert.Equal("0:10.5", finalBossSpans.Details()["entry"]);
+        Assert.False(finalBossSpans.Details().ContainsKey("victory"));
+        Assert.Equal(10.5, finalBossSpans.TotalSeconds);
 
         // Truncated floor_times on an earlier floor must not close against final run time.
         var truncatedEarlier = RunComparisonData.FloorTimes(records, 2, 3, finalBoss: false, isFinished: true, finalRunTimeSeconds: 45);
-        Assert.Equal("0:10.5", truncatedEarlier["entry"]);
-        Assert.False(truncatedEarlier.ContainsKey("victory"));
+        Assert.Equal("0:10.5", truncatedEarlier.Details()["entry"]);
+        Assert.False(truncatedEarlier.Details().ContainsKey("victory"));
+        Assert.Null(truncatedEarlier.TotalSeconds);
 
         records.Remove("elapsed_ms");
         var partialFinished = RunComparisonData.FloorTimes(records, 2, 2, finalBoss: false, isFinished: true, finalRunTimeSeconds: 45);
-        Assert.Equal("0:10.5", partialFinished["entry"]);
-        Assert.False(partialFinished.ContainsKey("victory"));
+        Assert.Equal("0:10.5", partialFinished.Details()["entry"]);
+        Assert.False(partialFinished.Details().ContainsKey("victory"));
+        Assert.Null(partialFinished.TotalSeconds);
+        Assert.Equal(10.5, RunComparisonData.FloorTimes(records, 2, 2, true, true, null).TotalSeconds);
 
         var deciseconds = JsonNode.Parse("""
             {"schema_version":1,"complete":true,"run_time_ds":250,"floor_times_ds":[100]}
             """)!.AsObject();
-        Assert.Equal("0:15.0", RunComparisonData.FloorTimes(deciseconds, 1, 1, finalBoss: false, isFinished: true, finalRunTimeSeconds: 25)["floor"]);
+        var legacy = RunComparisonData.FloorTimes(deciseconds, 1, 1, finalBoss: false, isFinished: true, finalRunTimeSeconds: 25);
+        Assert.Equal("0:15.0", legacy.Details()["floor"]);
+        Assert.Equal(15, legacy.TotalSeconds);
 
         var secondsOnly = JsonNode.Parse("""
             {"schema_version":1,"complete":false,"floor_times":[null,12]}
             """)!.AsObject();
-        Assert.Empty(RunComparisonData.FloorTimes(secondsOnly, 1, 2, finalBoss: false, isFinished: true, finalRunTimeSeconds: 30));
-        Assert.Empty(RunComparisonData.FloorTimes(secondsOnly, 2, 2, finalBoss: false, isFinished: false, finalRunTimeSeconds: 0));
-        Assert.Equal("0:18", RunComparisonData.FloorTimes(secondsOnly, 2, 2, finalBoss: false, isFinished: true, finalRunTimeSeconds: 30)["floor"]);
+        Assert.Empty(RunComparisonData.FloorTimes(secondsOnly, 1, 2, finalBoss: false, isFinished: true, finalRunTimeSeconds: 30).Details());
+        Assert.Empty(RunComparisonData.FloorTimes(secondsOnly, 2, 2, finalBoss: false, isFinished: false, finalRunTimeSeconds: 0).Details());
+        var old = RunComparisonData.FloorTimes(secondsOnly, 2, 2, finalBoss: false, isFinished: true, finalRunTimeSeconds: 30);
+        Assert.Equal("0:18", old.Details()["floor"]);
+        Assert.Equal(18, old.TotalSeconds);
 
         secondsOnly["schema_version"] = 2;
-        Assert.Empty(RunComparisonData.FloorTimes(secondsOnly, 2, 2, finalBoss: false, isFinished: true, finalRunTimeSeconds: 30));
+        Assert.Empty(RunComparisonData.FloorTimes(secondsOnly, 2, 2, finalBoss: false, isFinished: true, finalRunTimeSeconds: 30).Details());
     }
+
+    [Fact]
+    public void FloorTotalsUseUnroundedEndpointsOnOneClock()
+    {
+        var records = JsonNode.Parse("""
+            {"schema_version":1,"floor_times_ms":[[100,299],498,498,null,1000,900],"floor_times":[0,1,2,3,4,5]}
+            """)!.AsObject();
+        double? Seconds(int floor) => RunComparisonData.FloorTimes(records, floor, 6, false, true, 12).TotalSeconds;
+        Assert.Equal(.398, Seconds(1));
+        Assert.Equal(0, Seconds(2));
+        Assert.Null(Seconds(3));
+        Assert.Null(Seconds(4));
+        Assert.Null(Seconds(5));
+        Assert.Null(Seconds(6));
+    }
+
+    [Fact]
+    public void TimeChartSharesOnePercentileAcrossRunsAndIgnoresMissingFloors()
+    {
+        double?[] left = [1320, 110, .. Enumerable.Repeat<double?>(0, 17)];
+        double?[] right = [225, null, null];
+        static double? Reference(double?[] a, double?[] b) =>
+            TimeChartData.FromSeconds(a, b)?.ReferenceSeconds;
+
+        Assert.Null(Reference([null], []));
+        Assert.Equal(120, Reference(left, [null])); // Below 20 known visits, ignore the outlier.
+        Assert.Equal(225, Reference(left, right));
+        Assert.Equal(225, Reference(right, left));
+        Assert.Equal(110, Reference([.. left, .. right, .. Enumerable.Repeat<double?>(10, 20)], []));
+        Assert.Equal(90, Reference(Enumerable.Repeat<double?>(5, 49).ToArray(), []));
+    }
+
+    [Theory]
+    [InlineData(0d, "0", "00")]
+    [InlineData(.499, "0", "01", true)]
+    [InlineData(.5, "0", "01")]
+    [InlineData(1.702, "0", "02")]
+    [InlineData(5d, "0", "05")]
+    [InlineData(59.499, "0", "59")]
+    [InlineData(59.5, "1", "00")]
+    [InlineData(60d, "1", "00")]
+    [InlineData(599.499, "9", "59")]
+    [InlineData(599.5, "10", "00")]
+    [InlineData(5998.499, "99", "58")]
+    [InlineData(5999.499, "99", "59")]
+    [InlineData(5999.5, "99", "59")]
+    [InlineData(6001d, "99", "59")]
+    [InlineData(6060d, "99", "59")]
+    public void FloorDurationRoundsToWholeSecondsAndDistinguishesZero(double seconds, string minutes, string remainder,
+        bool lessThan = false) =>
+        Assert.Equal((minutes, remainder, lessThan), RunFormat.FloorDuration(seconds));
 }
