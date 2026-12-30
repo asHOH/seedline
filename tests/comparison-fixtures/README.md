@@ -109,7 +109,7 @@ The manual window starts minimized. It uses the final scenario’s language suff
 - `relic-order` — compare two Defect runs on `KDEW7576LBXZ`. Check Cracked Core before and after Touch of Orobas on floor 18. At entry 31 only the right run has Sword of Jade. The left gets it on 42. Check both replacements in Final.
   - These recordings used an isolated copy of the [generator](generation.md) with Defect, the Defect model and matching history validation. The stock generator and `fixture.mjs compare` require Ironclad. Each `.run.json` lists the model and selected actions.
 - `decisions` — run the full journey, including pins, tab transitions, scrolling, filtering, resizing and swapping runs. With the older run on the left, trace Potions floor 14 to Usage on 14, drop check on 19 and Stable Serum choice on 21. Swap and trace back. For changes confined to one area, use a shorter check on the same pair.
-  - `decisions-agreement` — compare the agreement tip before and after changing tabs, filtering and swapping runs.
+  - `decisions-tabs` — check highlights on unopened tabs and deferred inventory loading when filtering and swapping runs.
   - `decisions-cards` — inspect offers, upgraded cards and cross-act route highlights on floors 35 and 27.
   - `decisions-potions` — trace pickups and uses, shifted drops and replacements before swapping.
   - `decisions-rooms` — inspect events, Ancients, shops, relics and rest sites.
@@ -129,7 +129,7 @@ The manual window starts minimized. It uses the final scenario’s language suff
 | Act maps | — | `act-map-legacy` and the Layout probes `act-map`, `act-map-fur-coat`, `act-map-shared-coat`, `act-map-extra-boss`, `act-map-overlap`, `act-map-underdocks`, `act-map-modifiers` |
 | Room numbering | `fight-ordinals`, `event-ordinals`, `unknown-ordinals` | `compass-ordinals` |
 | Decisions | `decisions`, `decisions-branch`, `decisions-wing`, `decisions-shop`, `decisions-unclaimed` | `decisions-long`, `decisions-bridge` |
-| Focused decisions | `decisions-agreement`, `decisions-cards`, `decisions-potions`, `decisions-rooms` | — |
+| Focused decisions | `decisions-tabs`, `decisions-cards`, `decisions-potions`, `decisions-rooms` | — |
 | Rewards and cards | `reward-ordinals`, `dish-ordinals`, `permanent-ordinals`, `transform-ordinals`, `ancient-cards`, `candy-gem` | `reward-inspection` |
 | Potions | `potion-checks`, `potion-effects`, `potion-discard`, `potion-cards`, `potion-grants` | — |
 | Replay and prompts | `replay-entry`, `replay-profiles`, `extended-profiles` (12 slots), `blocked-replay`, `active-replay`, `reset-prompts` | `seeded-opt-out`, `vanilla-seed`, `content-notice` |

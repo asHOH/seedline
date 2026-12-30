@@ -6,7 +6,6 @@ internal sealed partial class DecisionComparison
 {
     internal const string RanwidOptions = "RANWID_THE_ELDER.pages.INITIAL.options.";
     internal const string FuturePotionOption = "THE_FUTURE_OF_POTIONS.pages.INITIAL.options.POTION";
-    private const string BridgeOvercome = "SLIPPERY_BRIDGE.pages.INITIAL.options.OVERCOME";
 
     internal static (JsonObject Item, bool KnownState)? RanwidPayment(string key, string id, CheckpointInventory? entry)
     {
@@ -58,8 +57,6 @@ internal sealed partial class DecisionComparison
                 Subject: subject, Forced: options.Count - locked.Count <= 1)
             {
                 RepeatingEvent = repeating ? visit.Source : null,
-                BridgeCardId = visit.Source == "EVENT.SLIPPERY_BRIDGE" ?
-                    choices.FirstOrDefault(c => c.Id == BridgeOvercome).Argument : null,
                 OptionArgument = index is int chosen ? choices[chosen].Argument : null
             };
             branch += "/" + picked.Key;
@@ -140,7 +137,7 @@ internal sealed partial class DecisionComparison
             choice = visit.Rooms.Count == 1 && Prompts is [.., { Unknown: false, Picks: [var pick, ..] } last] &&
                 (Prompts.Length == 1 || visit.Source == "EVENT.DOLL_ROOM" ||
                     pick.Id.StartsWith("TINKER_TIME.pages.CHOOSE_RIDER.options.", StringComparison.Ordinal) ||
-                    pick.Id is BridgeOvercome
+                    pick.Id is "SLIPPERY_BRIDGE.pages.INITIAL.options.OVERCOME"
                     or "COLOSSAL_FLOWER.pages.REACH_DEEPER_2.options.POLLINOUS_CORE"
                     or "TRIAL.pages.MERCHANT.options.INNOCENT" or "TRIAL.pages.MERCHANT.options.GUILTY"
                     or "TRIAL.pages.NOBLE.options.INNOCENT"
@@ -281,7 +278,7 @@ internal sealed partial class DecisionComparison
                 if (card is JsonObject value)
                 {
                     var removed = comparison.Item(value);
-                    var payment = Option == BridgeOvercome &&
+                    var payment = Option == "SLIPPERY_BRIDGE.pages.INITIAL.options.OVERCOME" &&
                         choice?.OptionArgument == removed.Id ||
                         visit.Source == "EVENT.WAR_HISTORIAN_REPY" && choice != null && removed.Id == "CARD.LANTERN_KEY";
                     Record("cards_removed", new("remove/" + removed.Key, removed.Caption, Faces: removed.Faces,

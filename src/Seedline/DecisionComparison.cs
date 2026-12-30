@@ -107,7 +107,6 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         JsonObject[]? BeltItems = null, Observation[]? Standalone = null)
     {
         internal Observation? IndependentDiscards { get; init; }
-        internal int? BaseGold { get; init; }
         internal Value[] Actions => Picks.Length == 0 ? Results ?? [] : Picks;
         internal JsonObject? CardOffer { get; init; }
         internal Value? UnopenedSkip { get; init; }
@@ -120,7 +119,6 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         internal string? ClaimStatus { get; init; }
         internal string? RelicSource { get; init; }
         internal string? OptionArgument { get; init; }
-        internal string? BridgeCardId { get; init; }
         internal Value[]? RelicPayout { get; init; }
         internal TicketPayout? Ticket { get; init; }
         internal string? RepeatingEvent { get; init; }
@@ -193,13 +191,11 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         }
     }
 
-    internal Report Compare(JsonObject left, JsonObject right, RunComparisonPair pair,
+    internal Line[] Compare(JsonObject left, JsonObject right, RunComparisonPair pair,
         RunComparisonData.RouteColumn[][] columns)
     {
         var a = History.Read(left, pair.LeftRecords);
         var b = History.Read(right, pair.RightRecords);
-        var tally = new AgreementTally(a, b, pair.Rewards);
-        tally.CountDraws();
         var rows = new List<Line>();
         if (!a.Complete || !b.Complete)
             rows.Add(new(Section.Coverage, Difference.Unknown, null, a.Complete ? "" : name("Incomplete history"),
@@ -219,18 +215,12 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
             var second = y[key].ToArray();
             if (first is [var l] && second is [var r])
             {
-                if (l.BaseGold is int firstGold && r.BaseGold is int secondGold) tally.Gold(firstGold, secondGold);
                 if (key.Section == Section.PotionRewards) potions.Compare(l, r);
-                else ComparePair(rows.Add, l, r, tally);
+                else ComparePair(rows.Add, l, r);
                 continue;
             }
             // An ambiguous match, absent coverage or interrupted choice cannot prove an extra opportunity.
             var unknown = first.Length > 1 || second.Length > 1 || !a.Complete || !b.Complete;
-            if (!unknown)
-            {
-                if (first is [var onlyLeft] && onlyLeft.Floor <= endB) tally.Unpaired(onlyLeft);
-                if (second is [var onlyRight] && onlyRight.Floor <= endA) tally.Unpaired(onlyRight);
-            }
             foreach (var (observation, onLeft) in first.Select(o => (o, true)).Concat(second.Select(o => (o, false))))
                 foreach (var side in observation.Standalone ?? [observation])
                 {
@@ -247,7 +237,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         a.Potions.Link(rows, left: true);
         b.Potions.Link(rows, left: false);
         var ordered = rows.OrderBy(r => r.Section).ThenBy(r => Math.Min(r.LeftFloor ?? int.MaxValue, r.RightFloor ?? int.MaxValue)).ToArray();
-        return new(KeepRerollsTogether(ordered), tally.Summary(RouteAgreement.Measure(left, right, columns)));
+        return KeepRerollsTogether(ordered);
     }
 
     internal readonly record struct RerollLink(int From, int To, bool Left, bool Right, bool Separate);
@@ -588,22 +578,18 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         return row.Subject == null || IsPotion(row.Section) ? text : $"{row.Subject} · {text}";
     }
 
-    // A bundle is one option. Ignore card and option order, not multiplicity or bundle boundaries.
-    private static IEnumerable<string> BundleKeys(IEnumerable<JsonNode[]> groups, Func<JsonNode, string> key) =>
-        groups.Select(group => string.Join("/", group.Select(key).Order(StringComparer.Ordinal))).Order(StringComparer.Ordinal);
-
-    private static IEnumerable<string> BaseCardOptions(Value[] menu) => BundleKeys(
-        menu.Select(v => v.Faces).OfType<JsonNode[]>(), card => ItemState(card, baseCard: true).ToJsonString());
-
     private static Difference CardOfferChoice(Value[] left, Value[] right, Value[] leftOnly, Value[] rightOnly, bool shared)
     {
+        // A bundle is one pick. Ignore the order of its cards, not their multiplicity.
+        static IEnumerable<string> Bundles(Value[] picks) => picks.Select(p => string.Join("/",
+            p.Faces!.Select(f => ItemState(f, baseCard: true).ToJsonString()).Order(StringComparer.Ordinal))).Order(StringComparer.Ordinal);
         static bool AllChanged(Value[] picks, Value[] changed) =>
             picks.All(p => p.Faces != null) && Changes(picks, changed).Left.Length == 0;
         static IEnumerable<string> Ids(Value[] picks) =>
             picks.SelectMany(p => p.Faces ?? []).Select(f => (string)f["id"]!);
 
         // Picking different versions that were available in both menus still only partly agrees.
-        if (AllChanged(left, leftOnly) && AllChanged(right, rightOnly) && BaseCardOptions(left).SequenceEqual(BaseCardOptions(right)))
+        if (AllChanged(left, leftOnly) && AllChanged(right, rightOnly) && Bundles(left).SequenceEqual(Bundles(right)))
             return Difference.Match;
         return shared || Ids(left).Intersect(Ids(right)).Any() ? Difference.Partial : Difference.Choice;
     }
@@ -617,7 +603,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         return row.Section is Section.Relics or Section.Rewards && row.Picks is [{ Id: "take" }];
     }
 
-    private void ComparePair(Action<Line> emit, Observation a, Observation b, AgreementTally? tally = null)
+    private void ComparePair(Action<Line> emit, Observation a, Observation b)
     {
         Value[]? leftOutcomes = null, rightOutcomes = null;
         void Add(Difference kind, string left, string right, Value[]? showLeft = null, Value[]? showRight = null,
@@ -649,7 +635,6 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
             var changedOffer = m.Any(o => !IsRelicAction(o.Id)) || n.Any(o => !IsRelicAction(o.Id));
             var sameChoice = x.Length + y.Length == 0 || MatchesSkip(choicesA, choicesB, b.HasCardRelic) ||
                 MatchesSkip(choicesB, choicesA, a.HasCardRelic);
-            tally!.Cards(a, b, changedOffer, sameChoice, m, n);
             // Other unclaimed menus establish only that no card was taken.
             static Difference AgainstUnclaimed(Value[] other) =>
                 other.Any(p => p.Faces != null) ? Difference.Result : Difference.Unknown;
@@ -661,7 +646,6 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
             Add(kind, Describe(a), Describe(b), offerChoice: choice);
             return;
         }
-        if (IsEvent(a.Section) && m.Length + n.Length == 0) tally!.Prompt(a, b, x.Length + y.Length == 0);
         if (a.Forced && b.Forced && m.Length + n.Length == 0) return;
         // Keep the prompt with its consequences, including when only the outcome differs.
         var changedOutcome = false;

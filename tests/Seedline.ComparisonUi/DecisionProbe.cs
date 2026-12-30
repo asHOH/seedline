@@ -16,7 +16,7 @@ public static partial class Probe
         private readonly Control screen;
         private readonly string scenario;
         private readonly string fixture;
-        private readonly Button agreement, state, filter;
+        private readonly Button state, filter;
         private readonly Label feedback;
         private readonly Control heart;
         private readonly ScrollContainer inventory;
@@ -30,14 +30,13 @@ public static partial class Probe
             this.scenario = scenario;
             // Focused scenarios use the same recordings and expectations as decisions.
             fixture = scenario is "decisions-branch" or "decisions-long" ? scenario : "decisions";
-            agreement = (Button)At("RunAgreement");
             state = (Button)At("InventoryTab");
             filter = (Button)At("DecisionFilter");
             feedback = (Label)At("DecisionFeedback");
             heart = At("HpTrend");
             inventory = (ScrollContainer)At("ComparisonScroll");
             tabs = [state, .. pages.Select(Tab)];
-            controls = [agreement, .. tabs, filter];
+            controls = [.. tabs, filter];
             list = Page("Cards");
         }
 
@@ -67,8 +66,8 @@ public static partial class Probe
             await WaitForComparison(screen);
             switch (scenario)
             {
-                case "decisions-agreement":
-                    await CheckAgreement();
+                case "decisions-tabs":
+                    await CheckTabLoading();
                     break;
                 case "decisions-cards":
                     await SwitchTo("Cards");
@@ -99,10 +98,8 @@ public static partial class Probe
             }
         }
 
-        private async Task CheckAgreement()
+        private async Task CheckTabLoading()
         {
-            var original = await ReadAgreement("agreement");
-            await CheckBreakdown(original);
             await SwitchTo("Cards");
             Hover("MapHover0_0_11");
             await Delay(.1);
@@ -123,7 +120,7 @@ public static partial class Probe
             Check(((RunPicker)At("RightRun")).Selected == first && filter.ButtonPressed && Tab("Potions").ButtonPressed &&
                 PageRows("Potions").Length > 0 && Page("Cards").GetChildCount() == 0 && Page("Rooms").GetChildCount() == 0,
                 "swapping the filtered pair builds only the selected Potions tab");
-            await CheckSwappedAgreement(original);
+            await Screenshot("decisions-tabs-swapped");
             Hover("MapHover0_0_4");
             await Delay(.1);
             Check(Tab("Cards").SelfModulate != Colors.White && Page("Cards").GetChildCount() == 0,
@@ -133,62 +130,7 @@ public static partial class Probe
             Check(!Rows().Any(r => Is(r, "Match")), "swapping the filtered pair keeps matches hidden on every tab");
             await Select("InventoryTab");
             Check(Inventory().Length > 0 && filter.ButtonPressed, "the swapped inventory builds on return with the filter active");
-        }
-
-        private async Task CheckBreakdown(string original)
-        {
-            var compact = original.Replace("  ", " ");
-            bool Shows(string label, string value) => compact.Contains(NoticeText.Comparison(label) + " " + value);
-            Check(Shows("Coverage", "57/79") && Shows("Card coverage", "20/26") && Shows("Exact offers", "18/20") &&
-                Shows("Base card overlap", "100%") && Shows("Items and gold", "37/37"),
-                "reward coverage, exact offers and option overlap distinguish extra offers from upgrades");
-            Check(Shows("Decisions", "19/23") && Shows("Take or skip", "17/18") &&
-                Shows("Same pick", "12/15") && Shows("Events/Ancients", "5/5"),
-                "equivalent offers distinguish passing, card selection and event choices");
-            string[] labels = ["Upgrades only", "Enchantments only", "Cards or quantities", "Relic state", "Gold amount", "Other"];
-            Check(original.Contains(NoticeText.Comparison(labels[0]) + "  2") &&
-                labels.Skip(1).All(key => !original.Contains(NoticeText.Comparison(key))),
-                "the two changed offers show only the upgrade subtotal");
-
-            // Exercise the tallest tip without editing the recordings.
-            var text = await ReadAgreement("agreement-breakdown",
-                new(new(new(22, 33), new(17, 22), .581), new(12, 94), new(19, 23), 1, new(11, 12, 13, 14, 15),
-                    new(new(10, 48), .845, 10, 12), new(new(8, 9), new(5, 6), new(12, 14))));
-            Check(text.Contains(NoticeText.Comparison("Unchecked") + " 81") &&
-                labels.Select((key, i) => NoticeText.Comparison(key) + "  " + (i + 11)).All(text.Contains),
-                "every unchecked subtotal is shown with its own count");
-        }
-
-        private async Task CheckSwappedAgreement(string originalAgreement) =>
-            Check(await ReadAgreement("agreement-swapped") == originalAgreement,
-                "swapping runs, filtering and changing tabs preserve the full-pair agreement");
-
-        private async Task<string> ReadAgreement(string shot, DecisionComparison.Agreement? sample = null)
-        {
-            if (sample == null) Hover("RunAgreement");
-            else RunComparisonScreen.ShowAgreementTip(agreement, sample);
-            await Screenshot(shot);
-            var panel = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
-            var text = panel.GetNode<RichTextLabel>("%Description").GetParsedText();
-            Check(agreement.AccessibilityName == NoticeText.Comparison("Run agreement") && agreement.TooltipText == "" &&
-                new[] { "Route", "Node mix", "In order", "Rewards", "Coverage", "Card coverage", "Exact offers",
-                    "Base card overlap", "Items and gold", "Decisions", "Take or skip", "Same pick", "Events/Ancients" }
-                    .All(key => text.Contains(NoticeText.Comparison(key))) &&
-                (fixture != "decisions" || text.StartsWith($"{NoticeText.Comparison("Route")}  {58.1:0.#}%") &&
-                    text.Contains("22/33") && text.Contains("17/22")) &&
-                (LongPair || text.Contains(NoticeText.Comparison("Unexplained")) && text.Contains(NoticeText.Comparison("Unchecked"))) &&
-                text.Count(c => c == '%') == 13 && screen.GetGlobalRect().Encloses(panel.GetGlobalRect()) &&
-                !panel.GetGlobalRect().Intersects(agreement.GetGlobalRect()), "the native agreement tip shows all scores beside its trigger");
-            if (sample == null)
-            {
-                Check(panel.GetGlobalRect().Position.Y >= At("FrozenRoutes").GetGlobalRect().End.Y,
-                    "the agreement tip leaves the route visible");
-                Move(new(20, 20));
-            }
-            else NHoverTipSet.Remove(agreement);
-            await Delay(.2);
-            Check(!Tips().Any(), "leaving agreement clears its tip");
-            return text;
+            await Screenshot("decisions-tabs-inventory");
         }
 
         private async Task Select(string name)
@@ -458,7 +400,6 @@ public static partial class Probe
             var bar = At("ComparisonBar").GetGlobalRect();
             var positions = controls.Select(b => b.GetGlobalRect()).ToArray();
             CheckBar(bar, positions);
-            var originalAgreement = await ReadAgreement("agreement");
             await CheckFilterTip("inventory-filter-tip", inventorySelected: true);
             var final = Inventory();
             var totals = Totals();
@@ -484,7 +425,7 @@ public static partial class Probe
             else DoubleClick(boss);
             await Delay(.3);
             Check(!screen.HasNode("PinnedRooms") && On(), "rooms can still be unpinned while decisions are open");
-            await CheckToolFocus(originalAgreement, bar);
+            await CheckToolFocus(bar);
 
             var bottom = list.GetGlobalRect().End.Y;
             var rows = Rows();
@@ -579,7 +520,7 @@ public static partial class Probe
             CheckMapHighlights(Descendants(screen).ToArray(), "Map0_0_6", "dfb35c", ("Map1_0_4", "67c7d8"));
             ToggleCards();
             await Delay(.3);
-            await CheckSwappedPair(picks, originalAgreement, filteredFinal, totals);
+            await CheckSwappedPair(picks, filteredFinal, totals);
         }
 
         private void CheckBar(Rect2 bar, Rect2[] positions)
@@ -589,7 +530,7 @@ public static partial class Probe
                 positions.Zip(positions.Skip(1)).All(p => p.First.End.X <= p.Second.Position.X) &&
                 Math.Abs((positions[0].Position.X + positions[^1].End.X) / 2 - screen.GetGlobalRect().GetCenter().X) <= 1 &&
                 heart.GetGlobalRect().End.Y < bar.Position.Y && At("FrozenRoutes").GetGlobalRect().End.Y <= bar.Position.Y,
-                "agreement, the four tabs and the filter form one centered row below the route");
+                "the four tabs and the filter form one centered row below the route");
             Check(state.Icon == ((Button)At("LeftRun")).Icon && tabs.All(t => t.ButtonPressed == (t == state) && t.Size == state.Size) &&
                 !filter.Disabled && !filter.ButtonPressed && filter.Size.X == filter.Size.Y,
                 "the shared character selects Inventory with an enabled square funnel");
@@ -653,18 +594,14 @@ public static partial class Probe
                 "the hover-only HP chart appears before decisions and keeps the game pointer");
             await HoverTab(Tab("Cards"), "Cards");
             Check(!list.Visible && inventory.Visible && !At("HpChart0").Visible, "hover alone does not open the list");
-            foreach (var tool in new[] { agreement, filter })
-            {
-                Tab("Cards").GrabFocus();
-                Move(tool.GetGlobalRect().GetCenter());
-                await Delay(.2);
-                Check(Tips().Any(), $"{tool.Name} shows its tip before activating the focused tab");
-                foreach (var down in new[] { true, false })
-                    PointerViewport.PushInput(new InputEventAction { Action = MegaInput.select, Pressed = down }, true);
-                await Delay(.4);
-                Check(On() && feedback.IsVisibleInTree() && !Tips().Any(), $"activating Cards clears {tool.Name} under a stationary pointer");
-                if (tool == agreement) await Select("InventoryTab");
-            }
+            Tab("Cards").GrabFocus();
+            Hover("DecisionFilter");
+            await Delay(.2);
+            Check(Tips().Any(), "the filter shows its tip before activating the focused tab");
+            foreach (var down in new[] { true, false })
+                PointerViewport.PushInput(new InputEventAction { Action = MegaInput.select, Pressed = down }, true);
+            await Delay(.4);
+            Check(On() && feedback.IsVisibleInTree() && !Tips().Any(), "activating Cards clears the filter tip under a stationary pointer");
             Check(filter.IsVisibleInTree() && !filter.ButtonPressed &&
                 At("FrozenRoutes").GetGlobalRect() == route && screen.GetNode("PinnedRooms/RoomPanel0") == pin,
                 "the list replaces inventories without moving the route or losing the pin");
@@ -725,7 +662,7 @@ public static partial class Probe
             Click(At("PinRoom0").GetGlobalRect().GetCenter());
         }
 
-        private async Task CheckToolFocus(string originalAgreement, Rect2 bar)
+        private async Task CheckToolFocus(Rect2 bar)
         {
             await CheckFilterTip("decisions-filter-hover");
             Move(new(20, 20));
@@ -734,10 +671,10 @@ public static partial class Probe
             {
                 control.GrabFocus();
                 await Delay(.2);
-                Check(control.HasFocus() && (control == filter || control == agreement
+                Check(control.HasFocus() && (control == filter
                     ? Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0).GetNode<RichTextLabel>("%Description").GetParsedText() ==
-                        (control == filter ? filter.AccessibilityName : originalAgreement)
-                    : !Tips().Any()), $"{control.Name} takes focus and only the two tools show tips");
+                        filter.AccessibilityName
+                    : !Tips().Any()), $"{control.Name} takes focus and only the filter shows a tip");
             }
             Check(feedback.IsVisibleInTree() && feedback.GetGlobalRect() == caption &&
                 !Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0).GetGlobalRect().Intersects(caption),
@@ -909,7 +846,7 @@ public static partial class Probe
                 "turning off the filter restores all rows in their original tabs, columns and order");
         }
 
-        private async Task CheckSwappedPair(RunPicker[] picks, string originalAgreement, string[] filteredFinal, string[] totals)
+        private async Task CheckSwappedPair(RunPicker[] picks, string[] filteredFinal, string[] totals)
         {
             var original = captureViewport!.Size2DOverride;
             captureViewport.Size2DOverride = new(original.X + 400, original.Y);
@@ -943,7 +880,6 @@ public static partial class Probe
             Click(At("SwapRuns").GetGlobalRect().GetCenter());
             await WaitForComparison(screen);
             await Screenshot("decisions-swapped");
-            await CheckSwappedAgreement(originalAgreement);
             CheckPotionTables();
             CheckTabArc(Tab("Potions"), true);
             if (fixture == "decisions") await CheckSwappedPotionLinks(screen, Page("Potions"));

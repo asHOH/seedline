@@ -599,7 +599,7 @@ public static partial class Probe
                 await Finish(history, "ancient-cards"); return;
             }
             if (scenario is "decisions" or "decisions-branch" or "decisions-long" or "decisions-bridge" or "decisions-wing" or "decisions-shop" or
-                "decisions-agreement" or "decisions-cards" or "decisions-potions" or "decisions-rooms")
+                "decisions-tabs" or "decisions-cards" or "decisions-potions" or "decisions-rooms")
             {
                 if (scenario == "decisions-wing") await CheckWing(screen, Local("Sacrifice", "献祭", "獻祭"));
                 else if (scenario == "decisions-bridge") await CheckBridgeFilter(screen);
@@ -3403,7 +3403,7 @@ public static partial class Probe
 
         var columns = Enumerable.Range(0, drift.History.MapPointHistory.Count)
             .Select(act => RunComparisonData.RouteColumns(drift.View, drift.View, act)).ToArray();
-        var lines = new DecisionComparison(RunComparisonScreen.DecisionName).Compare(drift.Json, drift.Json, new(Records(true), Records(false)), columns).Lines
+        var lines = new DecisionComparison(RunComparisonScreen.DecisionName).Compare(drift.Json, drift.Json, new(Records(true), Records(false)), columns)
             .Where(l => l.Section == DecisionComparison.Section.Cards).ToArray();
         var floors = drift.Room.MapPointHistory.SelectMany(act => act).ToArray();
         VBoxContainer Sample(float x)

@@ -124,7 +124,7 @@ function Get-ComparisonFixture([string]$Scenario, [string]$FixtureDir, [string]$
         { $_ -eq 'decisions-wing' -and !$FixtureDir } {
             'Current', "$replays/routes/1797618458.run", "$replays/coverage/1797861591.run"; break
         }
-        { $_ -in 'decisions','decisions-agreement','decisions-cards','decisions-potions','decisions-rooms',
+        { $_ -in 'decisions','decisions-tabs','decisions-cards','decisions-potions','decisions-rooms',
             'decisions-wing','decisions-shop','entry-inventory','timing-entry' } { 'Current', "$replays/routes"; break }
         'decisions-branch' { 'Current', "$replays/branch"; break }
         'inventory-filter' { 'Current', "$replays/coverage/1798098014.run", "$replays/coverage/1798098197.run"; break }

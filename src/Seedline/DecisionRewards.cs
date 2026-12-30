@@ -226,17 +226,16 @@ internal sealed partial class DecisionComparison
                 {
                     // Collected gold is already in the room details. Keep it for comparisons with another reward.
                     var amount = (int)items[0]!["value"]!;
-                    var addressed = RewardAddress.ReadPurpose(address, draw: false) is "gold reward" or "chest gold";
-                    var key = addressed ? "gold/" + address : $"gold/{visit.Source}/{offer["source"]}";
+                    var key = RewardAddress.ReadPurpose(address, draw: false) is "gold reward" or "chest gold"
+                        ? "gold/" + address : $"gold/{visit.Source}/{offer["source"]}";
                     var gold = new Value(amount.ToString(), $"{amount} {name("Gold")}");
                     if (kind == "grant")
                     {
                         var taken = RunComparisonOffer.ForItem(offer, 0).Taken;
                         yield return new(Section.Rewards, key, floor, [], Results: [gold],
-                            Unknown: !taken, GoldTaken: taken, Room: (int)offer["at"]![2]!)
-                        { BaseGold = addressed && taken ? amount : null };
+                            Unknown: !taken, GoldTaken: taken, Room: (int)offer["at"]![2]!);
                     }
-                    else yield return Claim(visit, offer, key, gold) with { BaseGold = addressed ? amount : null };
+                    else yield return Claim(visit, offer, key, gold);
                 }
                 else if (kind == "grant")
                 {
@@ -296,13 +295,16 @@ internal sealed partial class DecisionComparison
             }
         }
 
-        static string? Draw(JsonObject offer) => DrawEntry(offer) is { } address &&
-            IsRewardDraw(offer["items"]![0]!, address) ? address : null;
+        static string? Draw(JsonObject offer)
+        {
+            if (DrawEntry(offer) is not { } address) return null;
+            return ((string?)offer["items"]![0]!["type"], RewardAddress.ReadPurpose(address, draw: true)) switch
+            {
+                ("relic", "relic identity") or ("potion", "potion identity") or ("card", "permanent card identity") => address,
+                _ => null
+            };
+        }
     }
-
-    private static bool IsRewardDraw(JsonNode item, string address) =>
-        ((string?)item["type"], RewardAddress.ReadPurpose(address, draw: true)) is
-            ("relic", "relic identity") or ("potion", "potion identity") or ("card", "permanent card identity");
 
     private static string? DrawEntry(JsonObject offer) =>
         offer["items"] is JsonArray { Count: 1 } items && items[0]?["entry"] is JsonValue entry &&

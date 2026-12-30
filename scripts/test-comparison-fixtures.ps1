@@ -91,7 +91,7 @@ $hostScenarios = 'inspection','replay-entry','replay-profiles','extended-profile
     'live-partner-resume','live-route-colors','live-partner-modes','live-map','live-grant','live-landmarks','live-shop','live-map-act2'
 $layoutScenarios = 'act-map','act-map-fur-coat','act-map-shared-coat','act-map-extra-boss','act-map-overlap',
     'act-map-underdocks','act-map-modifiers'
-$decisionPages = 'decisions-agreement','decisions-cards','decisions-potions','decisions-rooms'
+$decisionPages = 'decisions-tabs','decisions-cards','decisions-potions','decisions-rooms'
 $historyScenarios = $decisionPages + @('observations','build-warning','compass-ordinals','hp-trend','double-boss','defeat-floor','room-spacing',
     'decisions','decisions-branch','decisions-long','decisions-bridge','decisions-wing','decisions-shop','decisions-unclaimed',
     'reward-inspection','reward-ordinals','permanent-ordinals','transform-ordinals','dish-ordinals','potion-grants',

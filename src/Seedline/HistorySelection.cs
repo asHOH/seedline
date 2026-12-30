@@ -10,7 +10,7 @@ internal sealed class HistorySelection
     internal SavedRun? Right { get; }
     internal RunComparisonData.RouteColumn[][] Columns { get; }
     internal RewardFloorLinks? RewardFloors { get; }
-    internal Lazy<DecisionComparison.Report>? Decisions { get; }
+    internal Lazy<DecisionComparison.Line[]>? Decisions { get; }
     private readonly ILookup<(int Act, int Point), string>[] matches;
 
     internal HistorySelection(SavedRun left, SavedRun? right, DecisionComparison reader)

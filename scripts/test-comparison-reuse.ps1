@@ -63,7 +63,7 @@ try {
         catch { continue }
         throw 'Accepted an empty or missing completion.'
     }
-    foreach ($scenario in 'decisions-shop','decisions-agreement','decisions-cards','decisions-potions','decisions-rooms') {
+    foreach ($scenario in 'decisions-shop','decisions-tabs','decisions-cards','decisions-potions','decisions-rooms') {
         $setupOnly = $passed.Replace('cross-profile', $scenario) | ConvertFrom-Json
         try { Assert-ComparisonResult $setupOnly $dir $scenario eng; throw "Accepted setup alone for $scenario." }
         catch { if ($_.Exception.Message -notlike "Missing * screenshot for $scenario.") { throw } }

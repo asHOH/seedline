@@ -4,14 +4,12 @@ using static Seedline.DecisionComparison;
 
 namespace Seedline.Tests;
 
-public partial class DecisionComparisonTests
+public class DecisionComparisonTests
 {
     private static JsonObject[] Runs(string set) => Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, set), "*.run")
         .Order().Select(path => JsonNode.Parse(File.ReadAllText(path))!.AsObject()).ToArray();
 
-    private static Line[] Compare(JsonObject a, JsonObject b, Func<string, string>? name = null) => Read(a, b, name).Lines;
-
-    private static Report Read(JsonObject a, JsonObject b, Func<string, string>? name = null)
+    private static Line[] Compare(JsonObject a, JsonObject b, Func<string, string>? name = null)
     {
         static JsonObject? Records(JsonObject run) =>
             RunComparisonOffer.WithEventPickup(run, run["seedline_comparison"] as JsonObject);
@@ -723,7 +721,6 @@ public partial class DecisionComparisonTests
                 "entry":"[\"relic identity\",\"generic\",\"Rare\",3]"}],"actions":[{"order":1,"items":[0],"result":"success"}]}]}}
             """)!.AsObject();
         var featured = Assert.Single(Compare(run, run.DeepClone().AsObject()));
-        Assert.Equal(default, Measure(run, run.DeepClone().AsObject()).Rewards);
         Assert.Equal("RELIC.A", (string?)Assert.Single(Picked(featured.LeftDetail).Parts).Item!["id"]);
         Assert.Null(featured.LeftDetail.Outcomes);
         var offers = run["seedline_comparison"]!["offers"]!;
@@ -740,7 +737,6 @@ public partial class DecisionComparisonTests
         offers[1]!["parent"]!["item"] = 1;
         offers[1]!["items"]![0]!["entry"] = """["relic identity","generic","Common",3]""";
         var blind = Assert.Single(Compare(run, run.DeepClone().AsObject()), r => r.Section == Section.Relics);
-        Assert.Equal(new Rate(1, 1), Measure(run, run.DeepClone().AsObject()).Rewards);
         Assert.True(blind is { Difference: Difference.Match, Left: "RELIC.A", LeftDetail.RelicSource: "EVENT.WELCOME_TO_WONGOS" });
     }
 
@@ -1066,47 +1062,6 @@ public partial class DecisionComparisonTests
         var slots = MenuSlots(split.LeftDetail.Menus![0], split.RightDetail.Menus![0]);
         Assert.False(slots[0].Shared);
         Assert.True(slots[1].Shared);
-        Assert.Equal(default, Measure(run, plain).Decisions);
-        Assert.Equal(new Rate(1, 1), Measure(run, run.DeepClone().AsObject()).Decisions);
-    }
-
-    [Fact]
-    public void BridgeComparesTheOfferedCardEvenWhenHoldingOn()
-    {
-        static JsonObject Bridge(bool overcome, params int[] levels)
-        {
-            var run = Fire(0, "");
-            var point = run["map_point_history"]![0]![0]!;
-            point["rooms"]![0] = JsonNode.Parse("""{"room_type":"event","model_id":"EVENT.SLIPPERY_BRIDGE"}""");
-            var records = run["seedline_comparison"]!.AsObject();
-            records["event_menus"] = JsonNode.Parse("""
-                [{"at":[0,0,0],"options":[["SLIPPERY_BRIDGE.pages.INITIAL.options.OVERCOME","CARD.ANGER"],
-                 "SLIPPERY_BRIDGE.pages.INITIAL.options.HOLD_ON_0"],"chosen":1}]
-                """);
-            if (overcome)
-            {
-                records["event_menus"]![0]!["chosen"] = 0;
-                point["player_stats"]![0]!["cards_removed"] = JsonNode.Parse("""[{"id":"CARD.ANGER","current_upgrade_level":1}]""");
-            }
-            if (levels.Length > 0)
-                new CheckpointInventories(records).Record(1, "entry", levels.Select((level, i) =>
-                    new JsonObject { ["id"] = "CARD.ANGER", ["current_upgrade_level"] = level, ["floor_added_to_deck"] = i }), [], new());
-            return run;
-        }
-
-        var hold = Bridge(false, 1, 1);
-        Assert.Equal(new Rate(1, 1), Measure(hold, Bridge(false, 1)).Decisions);
-        Assert.Equal(new Rate(0, 1), Measure(hold, Bridge(true, 0, 1)).Decisions);
-        Assert.Equal(default, Measure(hold, Bridge(false, 0)).Decisions);
-        Assert.Equal(default, Measure(hold, Bridge(false, 0, 1)).Decisions);
-        Assert.Equal(default, Measure(Bridge(false), Bridge(false)).Decisions);
-
-        // The later removal doesn't identify the copy offered before Hold On.
-        var repeated = Bridge(true, 0, 1);
-        var prompts = repeated["seedline_comparison"]!["event_menus"]!.AsArray();
-        prompts[0]!["options"]![1] = "SLIPPERY_BRIDGE.pages.HOLD_ON_0.options.HOLD_ON_1";
-        prompts.Insert(0, hold["seedline_comparison"]!["event_menus"]![0]!.DeepClone());
-        Assert.Equal(new Rate(1, 1), Measure(repeated, repeated.DeepClone().AsObject()).Decisions);
     }
 
     [Fact]
@@ -1993,7 +1948,6 @@ public partial class DecisionComparisonTests
         var removal = Assert.Single(Differences(run, other));
         Assert.Equal(Difference.Partial, removal.Difference);
         Assert.Contains("− CARD.STRIKE_IRONCLAD+", removal.Left);
-        Assert.Equal(default, Measure(run, other).Decisions);
 
         stats.AsObject().Remove("cards_removed");
         point["rooms"]![0]!["model_id"] = "EVENT.TRIAL";
@@ -2005,7 +1959,6 @@ public partial class DecisionComparisonTests
         other = run.DeepClone().AsObject();
         stats["upgraded_cards"]![0] = "CARD.TAUNT";
         Assert.Equal(Difference.Partial, Assert.Single(Differences(run, other)).Difference);
-        Assert.Equal(new Rate(1, 1), Measure(run, other).Decisions);
     }
 
     [Theory]
@@ -2044,7 +1997,6 @@ public partial class DecisionComparisonTests
         var result = Assert.Single(Compare(run, other));
         Assert.True(result is { Section: Section.Events, Difference: Difference.Result, ResultAfterMatch: true });
         Assert.Equal("↑ CARD.C+", Assert.Single(result.LeftDetail.Outcomes!).Text);
-        Assert.Equal(new Rate(1, 1), Measure(run, other).Decisions);
     }
 
     [Theory]
@@ -4095,10 +4047,8 @@ public partial class DecisionComparisonTests
         grant["at"]![1] = 1;
         grant["items"]![0]!.AsObject().Remove("original");
         grant["items"]![0]!["value"]!["floor_added_to_deck"] = 2;
-        Assert.Equal(new Rate(1, 1), Measure(a, b).Rewards);
         Assert.DoesNotContain(Compare(a, b), r => r.Left.Contains("STOKE") || r.Right.Contains("STOKE"));
         grant["items"]![0]!["value"]!["current_upgrade_level"] = 1;
-        Assert.Equal(new Rate(0, 1), Measure(a, b).Rewards);
         var row = Assert.Single(Compare(a, b), r => r.Left == "CARD.STOKE");
         Assert.True(row is { Section: Section.Rewards, Difference: Difference.Result, LeftFloor: 1, RightFloor: 2, Right: "CARD.STOKE+" });
         Assert.Equal(1, (int?)Assert.Single(row.RightDetail.Parts!).Item!["current_upgrade_level"]);
