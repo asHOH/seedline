@@ -3585,18 +3585,18 @@ public static partial class Probe
             CheckSplit();
             CheckHeat(0);
             // The Compass runs have only short visits. Render the longer cases between captures.
-            Control SampleTile(int column, double time, int side = 0, double reference = 110)
+            Control PlaceTile(int column, TimeChartData chart, int side, int floor)
             {
-                var sample = RunComparisonScreen.TimeTile($"Sample{side}_{column}", time, side, 52, reference);
+                var sample = RunComparisonScreen.TimeTile($"Sample{side}_{column}", chart, side, floor, 52);
                 sample.Position = At($"TimeTile{side}_0_{column}").Position;
                 At("TimeChart0").AddChild(sample);
                 return sample;
             }
+            Control SampleTile(int column, double time, int side = 0, double reference = 110) =>
+                PlaceTile(column, new([time, 3600], [time, 3600], reference), side, 1);
             // Compare unquantized shades so subsecond differences survive pixel rounding.
             double[] times = [0, .4, .5, 1, 5, 9.5, 10, 14, 30, 43, 59, 59.49, 59.5, 60, 61, 69, 70, 89, 89.49, 89.5, 90, 91,
                 110, 114, 114.9, 115, 147, 225, 240, 1320];
-            // White has half the contrast of black when (L + .05)² = 2 × 1.05 × .05.
-            var outlineAt = Math.Sqrt(2 * 1.05 * .05);
             var gold = new Dictionary<double, float>();
             foreach (var side in new[] { 0, 1 })
             {
@@ -3644,48 +3644,62 @@ public static partial class Probe
                     Check(time == 0 ? tile == ComparisonUi.Background : tile.Luminance > previous.Luminance,
                         $"side {side} at {time}s has gradual heat");
                     Check((time < 10 || (time < 89.5 ? light >= 4.5f * shade : ink == Colors.White)) &&
-                        labels.All(l => shade < outlineAt
-                            ? l.GetThemeConstant("outline_size") == 0
-                            : l.GetThemeConstant("outline_size") > 0 && l.GetThemeColor("font_outline_color") == Colors.Black),
-                        $"side {side} at {time}s keeps light digits and outlines only where black has twice white's contrast");
+                        labels.All(l => l.GetThemeConstant("outline_size") == 0),
+                        $"side {side} at {time}s keeps non-maximum times light and unoutlined");
                     previous = tile;
                     sample.Free();
                 }
             }
-            var slower = SampleTile(0, 147, reference: 300);
-            Check(gold[147] >= outlineAt && ((StyleBoxFlat)slower.GetThemeStylebox("panel")).BgColor.SrgbToLinear().Luminance + .05f < outlineAt &&
-                slower.GetChild(0).GetChildren().OfType<Label>().All(l => l.GetThemeConstant("outline_size") == 0),
-                "the same long visit has a dimmer tile and loses its outline alongside slower floors");
+            var slower = SampleTile(0, 147, reference: 225);
+            Check(((StyleBoxFlat)slower.GetThemeStylebox("panel")).BgColor.SrgbToLinear().Luminance + .05f < gold[147],
+                "the same long visit is dimmer alongside slower floors");
             slower.Free();
+            void CheckInk(TimeChartData chart, int side, int floor, Color expected)
+            {
+                var sample = PlaceTile(0, chart, side, floor);
+                Check(sample.GetChild(0).GetChildren().OfType<Label>().All(l =>
+                    l.GetThemeColor("font_color") == expected && l.GetThemeConstant("outline_size") == 0),
+                    $"side {side} floor {floor} ({TimeText(sample.GetChild(0))}) uses {expected} without an outline");
+                sample.Free();
+            }
+            // The first three values display as 3:45, but only two tie for the longest visit.
+            var tied = TimeChartData.FromSeconds([224.9, 225, 225, null], [225, 300])!;
+            CheckInk(tied, 0, 1, Colors.White);
+            CheckInk(tied, 0, 2, Colors.Black);
+            CheckInk(tied, 0, 3, Colors.Black);
+            CheckInk(tied, 0, 4, ComparisonUi.Muted);
+            CheckInk(tied, 1, 1, Colors.White);
+            CheckInk(tied, 1, 2, Colors.Black);
+            // At 89.3s black has more contrast on gold but white still wins on blue.
+            var crossover = TimeChartData.FromSeconds([89.3], [89.3])!;
+            CheckInk(crossover, 0, 1, Colors.Black);
+            CheckInk(crossover, 1, 1, Colors.White);
+            CheckInk(TimeChartData.FromSeconds([90], [])!, 0, 1, Colors.Black);
             var fiveSeconds = SampleTile(0, 5);
             var one = SampleTile(1, 100);
             var fraction = SampleTile(3, .4);
             var three = SampleTile(1, 225, 1);
             var eleven = SampleTile(4, 700);
             var longTile = SampleTile(7, 1319.7);
-            var wide = SampleTile(6, 3600);
-            double[] steps = [0, 5, 10, 90, 100, 114, 115, 225];
-            var boundary = (from side in new[] { 0, 1 }
-                            from i in Enumerable.Range(0, steps.Length)
-                            select (Time: steps[i], Tile: SampleTile(8 + i, steps[i], side))).ToArray();
+            double?[] steps = [0, 5, 10, 90, 100, 114, 115];
+            var pair = new TimeChartData([.. steps, 3600], [.. steps, 300], 110);
+            var paired = (from side in new[] { 0, 1 }
+                          from i in Enumerable.Range(0, steps.Length + 1)
+                          select (Index: i, Tile: PlaceTile(8 + i, pair, side, i + 1))).ToArray();
             await Screenshot("time-trend-samples");
             using var snapshot = PointerViewport.GetTexture().GetImage();
-            foreach (var (time, tile) in boundary)
+            foreach (var (index, tile) in paired)
             {
-                // A nonzero outline size can still render without a visible stroke at these font sizes.
-                if (time >= 90)
+                if (index < steps.Length && steps[index] < 90) continue;
+                var y = tile.GetGlobalRect().GetCenter().Y;
+                var background = ((StyleBoxFlat)tile.GetThemeStylebox("panel")).BgColor;
+                foreach (var part in tile.GetChild(0).GetChildren().OfType<Label>())
                 {
-                    var y = tile.GetGlobalRect().GetCenter().Y;
-                    var background = ((StyleBoxFlat)tile.GetThemeStylebox("panel")).BgColor;
-                    foreach (var part in tile.GetChild(0).GetChildren().OfType<Label>())
-                    {
-                        var field = part.GetGlobalRect();
-                        var blackEdge = Enumerable.Range(0, (int)field.Size.X).Any(dx => Enumerable.Range(-7, 15)
-                            .Any(dy => Pixel(snapshot, new Vector2(field.Position.X + dx, y + dy)).Luminance < .75f * background.Luminance));
-                        Check(blackEdge == (time >= 115), $"{tile.Name} at {time}s outlines '{part.Text}' only past the contrast threshold");
-                    }
+                    var field = part.GetGlobalRect();
+                    var darkPixels = Enumerable.Range(0, (int)field.Size.X).Any(dx => Enumerable.Range(-7, 15)
+                        .Any(dy => Pixel(snapshot, new Vector2(field.Position.X + dx, y + dy)).Luminance < .75f * background.Luminance));
+                    Check(darkPixels == (index == steps.Length), $"{tile.Name} has dark pixels in '{part.Text}' only for its run's longest time");
                 }
-                tile.Free();
             }
             // The label boxes touched even when the narrow 1 left a large gap before the colon.
             int MinuteEnd(Control sample)
@@ -3716,7 +3730,7 @@ public static partial class Probe
                 Offset(fiveSeconds, 1) == Offset(one, 1) && Offset(fiveSeconds, 2) == Offset(one, 2),
                 "0:05 uses a smaller zero and aligns its colon, seconds size and baseline with longer times");
             Check(TimeText(fraction.GetChild(0)) == "<0:01", "a positive subsecond visit stays distinct from 0:00");
-            foreach (var sample in new[] { fiveSeconds, fraction, one, three, eleven, longTile, wide })
+            foreach (var sample in new[] { fiveSeconds, fraction, one, three, eleven, longTile }.Concat(paired.Select(p => p.Tile)))
             {
                 var value = sample.GetChild<Control>(0);
                 var fields = value.GetChildren().OfType<Label>().Select(l => l.GetRect()).ToArray();
@@ -3743,6 +3757,9 @@ public static partial class Probe
             var other = Pixel(image, At($"TimeTile{side}_0_0").GetGlobalRect().GetCenter() + new Vector2(-edge, -6));
             // At low heat the blue backdrop can still dominate a gold tile.
             var tint = tile - ComparisonUi.Background;
+            var digits = At($"TimeValue{side}_2_14").GetChild<Label>(2).GetThemeColor("font_color");
+            Check(side == 0 ? digits.R > digits.B : digits.B > digits.R,
+                "a run whose longest visit is only 14 seconds keeps the usual run tint");
             Check((side == 0 ? tint.R > tint.B : tint.B > tint.R) &&
                 tile == Pixel(image, center + new Vector2(-edge, -6)) &&
                 tile == Pixel(image, center + new Vector2(edge, 6)),

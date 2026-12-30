@@ -6,6 +6,10 @@ namespace Seedline;
 
 internal sealed record TimeChartData(double?[] Left, double?[] Right, double ReferenceSeconds)
 {
+    private readonly double?[] _longest = [Left.Max(), Right.Max()];
+
+    internal bool IsLongest(int side, double seconds) => seconds == _longest[side];
+
     internal static TimeChartData? Create(RoomRun a, RoomRun? b)
     {
         static double?[] Seconds(RoomRun run) => run.MapPointHistory.SelectMany(act => act)
@@ -76,21 +80,11 @@ internal sealed partial class RunComparisonScreen
         const int secondsSize = 13;
         var value = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
         var text = RunFormat.FloorDuration(seconds);
-        var linearTile = background.SrgbToLinear();
-        var shade = linearTile.Luminance + .05f;
-        var whiteContrast = 1.05f / shade;
-        var blackContrast = shade / .05f;
-        var outline = whiteContrast <= .5f * blackContrast;
         float width = 0;
         void AddPart(string part, int size, Color color, string field,
             HorizontalAlignment alignment = HorizontalAlignment.Left, int? fieldSize = null)
         {
             var label = Text(part, size, color, false);
-            if (outline)
-            {
-                label.AddThemeColorOverride("font_outline_color", Colors.Black);
-                label.AddThemeConstantOverride("outline_size", 3);
-            }
             label.HorizontalAlignment = alignment;
             var font = label.GetThemeFont("font");
             var baseline = (TimeLabelHeight - font.GetHeight(minutesSize)) / 2 + font.GetAscent(minutesSize);
@@ -108,7 +102,7 @@ internal sealed partial class RunComparisonScreen
             var fraction = text[0] == '<';
             var minutes = text[(fraction ? 1 : 0)..colon];
             var zero = minutes == "0";
-            var (prefix, digits) = zero ? SubminuteInk(seconds!.Value, linearTile, ink) : (ink, ink);
+            var (prefix, digits) = zero ? SubminuteInk(seconds!.Value, background.SrgbToLinear(), ink) : (ink, ink);
             if (fraction) AddPart("<", secondsSize, digits, "<", HorizontalAlignment.Right);
             // Reserve a full minute digit even for a smaller zero so the seconds stay aligned.
             AddPart(minutes, zero ? zeroSize : minutesSize, prefix, new string('0', minutes.Length),
@@ -120,7 +114,7 @@ internal sealed partial class RunComparisonScreen
         return value;
     }
 
-    private static (Color Tile, Color Ink) TimeColors(double? seconds, int side, double referenceSeconds)
+    private static (Color Tile, Color Ink) TimeColors(double? seconds, int side, TimeChartData times)
     {
         if (seconds is not { } duration) return (Background, Muted);
 
@@ -130,14 +124,23 @@ internal sealed partial class RunComparisonScreen
         var extra = duration - pivot;
         var heat = (float)(extra < 0
             ? pivotHeat * duration / pivot
-            : pivotHeat + (1 - pivotHeat) * extra / (extra + referenceSeconds / 2));
+            : pivotHeat + (1 - pivotHeat) * extra / (extra + times.ReferenceSeconds / 2));
+        var tile = TimeGradients[side].Sample(heat);
+        if (times.IsLongest(side, duration))
+        {
+            var shade = tile.SrgbToLinear().Luminance + .05f;
+            var blackContrast = shade / .05f;
+            var whiteContrast = 1.05f / shade;
+            if (blackContrast >= whiteContrast) return (tile, Colors.Black);
+        }
         var ink = ChartRunColors[side].Lerp(Colors.White, Math.Min(1, (float)(1.1 * duration / pivot)));
-        return (TimeGradients[side].Sample(heat), ink);
+        return (tile, ink);
     }
 
-    internal static Control TimeTile(string name, double? seconds, int side, float width, double referenceSeconds)
+    internal static Control TimeTile(string name, TimeChartData times, int side, int floor, float width)
     {
-        var (background, ink) = TimeColors(seconds, side, referenceSeconds);
+        var seconds = (side == 0 ? times.Left : times.Right)[floor - 1];
+        var (background, ink) = TimeColors(seconds, side, times);
         var tile = new Panel
         {
             Name = $"TimeTile{name}",
@@ -165,7 +168,7 @@ internal sealed partial class RunComparisonScreen
         foreach (var column in selection.Columns[act])
         {
             var x = 27 + column.Index * gap;
-            void Plot(int side, RoomRun run, int index, double?[] durations)
+            void Plot(int side, RoomRun run, int index)
             {
                 var name = $"{side}_{act}_{column.Index}";
                 var direction = side == 0 ? -1 : 1;
@@ -178,13 +181,13 @@ internal sealed partial class RunComparisonScreen
                     icon.Position = new Vector2(x, middle + offset) - Vector2.One * TimeRoomSize / 2;
                     layer.AddChild(icon);
                 }
-                var tile = TimeTile(name, durations[run.Floor(act, index) - 1], side, Math.Min(52, gap - 4), times.ReferenceSeconds);
+                var tile = TimeTile(name, times, side, run.Floor(act, index), Math.Min(52, gap - 4));
                 var y = middle + (solo ? -11 : direction * 36);
                 tile.Position = new Vector2(x, y) - tile.Size / 2;
                 layer.AddChild(tile);
             }
-            if (column.A is int left) Plot(0, selection.Left.Room, left, times.Left);
-            if (column.B is int right) Plot(1, selection.Right!.Room, right, times.Right);
+            if (column.A is int left) Plot(0, selection.Left.Room, left);
+            if (column.B is int right) Plot(1, selection.Right!.Room, right);
         }
         return layer;
     }
