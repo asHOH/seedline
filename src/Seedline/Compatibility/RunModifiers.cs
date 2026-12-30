@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Modifiers;
 using MegaCrit.Sts2.Core.Saves.Runs;
 
 namespace Seedline;
@@ -33,8 +32,8 @@ internal static class RunModifiers
         try
         {
             var model = ModifierModel.FromSerializable(modifier);
-            if (model.Id != modifier.Id || model is CharacterCards cards &&
-                ModelDb.GetByIdOrNull<CharacterModel>(cards.CharacterModel) == null)
+            if (model.Id != modifier.Id || model.Id.Entry == "CHARACTER_CARDS" &&
+                ModelDb.GetByIdOrNull<CharacterModel>(GameModels.Property<ModelId>(model, "CharacterModel")) == null)
                 throw new InvalidDataException($"Missing model for replay modifier {modifier.Id}.");
             return model;
         }
