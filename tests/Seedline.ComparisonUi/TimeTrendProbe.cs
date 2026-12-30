@@ -21,6 +21,21 @@ public static partial class Probe
         Move(new(20, 20));
     }
 
+    private static void CheckDoubleBossTimes()
+    {
+        var run = LocalHistories().Single(r => r.History.StartTime == 1797661074);
+        var records = run.Records!.DeepClone().AsObject();
+        // The recording ends at victory. Give the copy a later end so the two cutoffs differ.
+        records["elapsed_ms"] = 160_000L;
+        double?[] Times() => TimeChartData.Create(RoomRun.FromHistory(run.History, records), null)!.Left;
+        var times = Times();
+        Check(times[^2] == 13.596 && times[^1] == 9.624,
+            "the first boss includes rewards and only the final boss stops at victory");
+        var floors = records["floor_times_ms"]!.AsArray();
+        floors[^1] = floors[^1]![0]!.GetValue<long>();
+        Check(Times()[^1] == 13.119, "the last boss uses run end when the victory time is missing");
+    }
+
     private static async Task CheckTimeTrend(Control screen, RunPicker partner, bool compassPair)
     {
         Control At(string name) => (Control)screen.FindChild(name, true, false)!;
@@ -75,6 +90,7 @@ public static partial class Probe
         }
         if (compassPair)
         {
+            CheckDoubleBossTimes();
             CheckSplit();
             CheckHeat(0);
             // The Compass runs have only short visits. Render the longer cases between captures.
