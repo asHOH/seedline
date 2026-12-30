@@ -141,7 +141,6 @@ internal sealed partial class RunComparisonScreen
         var solo = selection.Right == null;
         var middle = layout.Height / 2f;
         var size = layout.IconSize;
-        const int tileGap = 2;
         foreach (var column in selection.Columns[act])
         {
             var x = 27 + column.Index * gap;
@@ -154,12 +153,12 @@ internal sealed partial class RunComparisonScreen
                 {
                     var point = run.MapPointHistory[act][index];
                     var icon = ChartRoom(icons[(side, column.Index)], size, solo ? null : side, point, column.Shared);
-                    var offset = solo ? (tile.Size.Y + tileGap) / 2 : column.Shared ? 0 : direction * size / 2f;
+                    var offset = solo ? tile.Size.Y / 2 : column.Shared ? 0 : direction * size / 2f;
                     icon.Name = $"TimeRoom{name}";
                     icon.Position = new Vector2(x, middle + offset) - Vector2.One * size / 2;
                     layer.AddChild(icon);
                 }
-                var y = middle + (solo ? -(size + tileGap) / 2f : direction * (size + tileGap + tile.Size.Y / 2));
+                var y = middle + (solo ? -size / 2f : direction * (size + tile.Size.Y / 2));
                 tile.Position = new Vector2(x, y) - tile.Size / 2;
                 layer.AddChild(tile);
             }
