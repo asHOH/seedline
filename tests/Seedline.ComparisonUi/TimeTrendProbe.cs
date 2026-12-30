@@ -76,8 +76,9 @@ public static partial class Probe
         {
             var upper = At($"TimeTile0_{act}_{column}").GetGlobalRect();
             var lower = At($"TimeTile1_{act}_{column}").GetGlobalRect();
-            var middle = At($"RouteAct{act}").GetGlobalRect().GetCenter().Y;
-            Check(upper.GetCenter().X == lower.GetCenter().X && upper.End.Y < middle && lower.Position.Y > middle &&
+            var row = At($"RouteAct{act}").GetGlobalRect();
+            Check(row.Encloses(upper) && row.Encloses(lower) && upper.GetCenter().X == lower.GetCenter().X &&
+                upper.End.Y < row.GetCenter().Y && lower.Position.Y > row.GetCenter().Y &&
                 At($"TimeValue0_{act}_{column}").GetGlobalRect().GetCenter().IsEqualApprox(upper.GetCenter()) &&
                 At($"TimeValue1_{act}_{column}").GetGlobalRect().GetCenter().IsEqualApprox(lower.GetCenter()),
                 $"both times stay centered on aligned tiles in column {act}_{column}");
@@ -99,6 +100,9 @@ public static partial class Probe
         if (compassPair)
         {
             CheckDoubleBossTimes();
+            var tiles = At("TimeTile0_0_0").GetGlobalRect().Merge(At("TimeTile1_0_0").GetGlobalRect());
+            Check(At("TimeRoom0_0_0").GetGlobalRect().GetCenter().IsEqualApprox(tiles.GetCenter()),
+                "a shared room stays centered between its two times");
             CheckSplit();
             CheckHeat(0);
             // The Compass runs have only short visits. Render the longer cases between captures.
@@ -305,6 +309,15 @@ public static partial class Probe
         Check(At("TimeTrend").SelfModulate == Colors.White && At("HpTrend").SelfModulate == highlight,
             "moving to the heart transfers the same highlight");
         Check(Shown("HpChart0") && !Shown("TimeChart0"), "moving directly to HP replaces the timer chart");
+        void CheckRoomSize(string room) =>
+            Check(At($"TimeRoom{room}").GetGlobalRect().Size == At($"HpRoom{room}").GetGlobalRect().Size,
+                $"room {room} is the same size on the time and HP charts");
+        CheckRoomSize("0_0_0");
+        if (compassPair)
+        {
+            CheckRoomSize("0_1_2");
+            CheckRoomSize("1_1_2");
+        }
         Click(At("SwapRuns").GetGlobalRect().GetCenter());
         await WaitForComparison(screen);
         Hover("TimeTrend");
@@ -362,6 +375,7 @@ public static partial class Probe
         Hover("TimeTrend");
         await Screenshot("time-trend-single");
         Check(Shown("TimeTile0_0_0") && !Shown("TimeValue1_0_0") &&
+            At("TimeTile0_0_0").GlobalPosition.Y >= At("RouteAct0").GlobalPosition.Y &&
             At("TimeTile0_0_0").GetGlobalRect().End.Y <= At("TimeRoom0_0_0").GlobalPosition.Y &&
             At("TimeRoom0_0_0").GetGlobalRect().End.Y <= At("RouteAct0").GetGlobalRect().End.Y,
             "single-run preview plots only one series and keeps the icon inside the act");
@@ -369,6 +383,10 @@ public static partial class Probe
         Move(new(20, 20));
         await Delay(.2);
         Check(!Shown("TimeChart0") && Shown("Map0_0_0"), "leaving the timer restores the route");
+        Hover("HpTrend");
+        await Screenshot("time-trend-hp-single");
+        CheckRoomSize("0_0_0");
+        Move(new(20, 20));
     }
 
     private static void CheckTimeLabelFit(Control screen)

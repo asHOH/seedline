@@ -816,7 +816,7 @@ internal sealed partial class RunComparisonScreen
                 var icons = positions.ToDictionary(p => (p.Side, p.Slot), p => p.Node.GetNode<TextureRect>("%Icon").Texture);
                 var chart = preview == RoutePreview.Hp
                     ? BuildHpChart(a, b, act, columns, icons, gap, layout)
-                    : BuildTimeChart(selection, act, icons, gap, layout.Height, times!);
+                    : BuildTimeChart(selection, act, icons, gap, layout, times!);
                 charts.Add(preview, chart);
                 canvas.AddChild(chart);
             }

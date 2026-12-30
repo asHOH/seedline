@@ -30,7 +30,6 @@ internal sealed record TimeChartData(double?[] Left, double?[] Right, double Ref
 
 internal sealed partial class RunComparisonScreen
 {
-    private const int TimeRoomSize = 19;
     private const int TimeLabelHeight = 20;
 
     // The gold and blue peaks have the same relative luminance.
@@ -136,11 +135,13 @@ internal sealed partial class RunComparisonScreen
     }
 
     private static Control BuildTimeChart(HistorySelection selection, int act,
-        Dictionary<(int Side, int Slot), Texture2D> icons, float gap, int height, TimeChartData times)
+        Dictionary<(int Side, int Slot), Texture2D> icons, float gap, HpChartLayout layout, TimeChartData times)
     {
         var layer = new Control { Name = $"TimeChart{act}", MouseFilter = Control.MouseFilterEnum.Ignore };
         var solo = selection.Right == null;
-        var middle = height / 2f;
+        var middle = layout.Height / 2f;
+        var size = layout.IconSize;
+        const int tileGap = 2;
         foreach (var column in selection.Columns[act])
         {
             var x = 27 + column.Index * gap;
@@ -148,17 +149,17 @@ internal sealed partial class RunComparisonScreen
             {
                 var name = $"{side}_{act}_{column.Index}";
                 var direction = side == 0 ? -1 : 1;
+                var tile = TimeTile(name, times, side, run.Floor(act, index), Math.Min(52, gap - 4));
                 if (!column.Shared || side == 0)
                 {
                     var point = run.MapPointHistory[act][index];
-                    var icon = ChartRoom(icons[(side, column.Index)], TimeRoomSize, solo ? null : side, point, column.Shared);
-                    var offset = solo ? 17 : column.Shared ? 0 : direction * 10;
+                    var icon = ChartRoom(icons[(side, column.Index)], size, solo ? null : side, point, column.Shared);
+                    var offset = solo ? (tile.Size.Y + tileGap) / 2 : column.Shared ? 0 : direction * size / 2f;
                     icon.Name = $"TimeRoom{name}";
-                    icon.Position = new Vector2(x, middle + offset) - Vector2.One * TimeRoomSize / 2;
+                    icon.Position = new Vector2(x, middle + offset) - Vector2.One * size / 2;
                     layer.AddChild(icon);
                 }
-                var tile = TimeTile(name, times, side, run.Floor(act, index), Math.Min(52, gap - 4));
-                var y = middle + (solo ? -11 : direction * 36);
+                var y = middle + (solo ? -(size + tileGap) / 2f : direction * (size + tileGap + tile.Size.Y / 2));
                 tile.Position = new Vector2(x, y) - tile.Size / 2;
                 layer.AddChild(tile);
             }
