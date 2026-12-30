@@ -59,14 +59,15 @@ internal sealed partial class RunComparisonScreen
         Colors = [Background, new(peak)]
     };
 
-    private static Color ZeroMinuteInk(Color background, Color ink)
+    private static (Color Prefix, Color Digits) SubminuteInk(double seconds, Color background, Color ink)
     {
-        // In linear RGB, luminance interpolates by the same fraction as the color.
-        const float contrast = 4.65f;
         var tile = background.SrgbToLinear();
         var full = ink.SrgbToLinear();
-        var weight = (contrast - 1) * (tile.Luminance + .05f) / (full.Luminance - tile.Luminance);
-        return tile.Lerp(full, weight).LinearToSrgb();
+        var contrast = (full.Luminance + .05f) / (tile.Luminance + .05f);
+        var scale = .5f + .5f * Math.Min(1, (float)seconds / 10);
+        // In linear RGB the contrast ratio interpolates from 1 (tile) to full contrast.
+        Color Scaled(float ratio) => tile.Lerp(full, (ratio * scale - 1) / (contrast - 1)).LinearToSrgb();
+        return (Scaled(4.65f), seconds < 10 ? Scaled(contrast) : ink);
     }
 
     private static Control TimeValue(double? seconds, Color background, Color ink)
@@ -96,15 +97,15 @@ internal sealed partial class RunComparisonScreen
         else
         {
             var fraction = text[0] == '<';
-            if (fraction) AddPart("<", secondsSize, ink, "<", HorizontalAlignment.Right);
             var minutes = text[(fraction ? 1 : 0)..colon];
             var zero = minutes == "0";
-            var prefix = zero ? ZeroMinuteInk(background, ink) : ink;
+            var (prefix, digits) = zero ? SubminuteInk(seconds!.Value, background, ink) : (ink, ink);
+            if (fraction) AddPart("<", secondsSize, digits, "<", HorizontalAlignment.Right);
             // Reserve a full minute digit even for a smaller zero so the seconds stay aligned.
             AddPart(minutes, zero ? zeroSize : minutesSize, prefix, new string('0', minutes.Length),
                 HorizontalAlignment.Right, fraction ? zeroSize : minutesSize);
             AddPart(":", secondsSize, prefix, ":");
-            AddPart(text[(colon + 1)..], secondsSize, ink, "00");
+            AddPart(text[(colon + 1)..], secondsSize, digits, "00");
         }
         value.Size = new(width, TimeLabelHeight);
         return value;

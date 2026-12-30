@@ -3593,7 +3593,7 @@ public static partial class Probe
                 return sample;
             }
             // Compare unquantized shades so subsecond differences survive pixel rounding.
-            double[] times = [0, .4, .5, 1, 14, 30, 43, 59, 59.49, 59.5, 60, 61, 69, 70, 89, 89.49, 89.5, 90, 91, 110, 147, 225, 240, 1320];
+            double[] times = [0, .4, .5, 1, 5, 9.5, 10, 14, 30, 43, 59, 59.49, 59.5, 60, 61, 69, 70, 89, 89.49, 89.5, 90, 91, 110, 147, 225, 240, 1320];
             var gold = new Dictionary<double, float>();
             foreach (var side in new[] { 0, 1 })
             {
@@ -3610,11 +3610,17 @@ public static partial class Probe
                     {
                         var prefix = labels[^2].GetThemeColor("font_color");
                         var prefixLight = prefix.SrgbToLinear().Luminance + .05f;
+                        var scale = time < 10 ? .5 + .05 * time : 1;
+                        var tint = new Color(side == 0 ? "ffcd59" : "6bd5ff");
+                        var full = tint.Lerp(Colors.White, (float)(1.1 * time / 89.5));
+                        var fullContrast = (full.SrgbToLinear().Luminance + .05f) / shade;
+                        Check(Math.Abs(light / shade - fullContrast * scale) < .01f,
+                            $"side {side} at {time}s uses {scale} times the usual seconds contrast");
                         Check(labels[^3].Text == "0" && labels[^2].Text == ":" &&
                             labels[^3].GetThemeColor("font_color") == prefix &&
-                            Math.Abs(prefixLight / shade - 4.65f) < .01f && prefixLight < light &&
+                            Math.Abs(prefixLight / shade - 4.65f * scale) < .01f && prefixLight < light &&
                             labels[..^3].All(l => l.GetThemeColor("font_color") == ink),
-                            $"side {side} at {time}s softens only the zero-minute prefix at consistent contrast");
+                            $"side {side} at {time}s scales the muted zero-minute prefix with the seconds");
                     }
                     else Check(labels.All(l => l.GetThemeColor("font_color") == ink),
                         $"side {side} at {time}s keeps the whole time at full contrast");
