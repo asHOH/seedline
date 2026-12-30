@@ -3,7 +3,6 @@ using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs.History;
 using static Seedline.ComparisonUi;
-using static Seedline.NoticeText;
 
 namespace Seedline;
 
@@ -104,26 +103,6 @@ internal sealed partial class RunComparisonScreen
             icon.SelfModulate = neutral ? Colors.White : ChartRunColors[run];
         }
         return icon;
-    }
-
-    private TextureButton ConfigureHpTrend(Control canvas)
-    {
-        var hpTrend = new TextureButton
-        {
-            Name = "HpTrend",
-            AccessibilityName = Comparison("HP trend"),
-            FocusMode = Control.FocusModeEnum.None,
-            Size = new(44, 44)
-        };
-        static Texture2D Heart(string fill) => SvgIcon(
-            $"<path fill='#{fill}' stroke-width='2' d='M16 28C13 25 2 19 2 11C2 3 12 2 16 8C20 2 30 3 30 11C30 19 19 25 16 28Z'/>" +
-            "<path stroke='#ffaaa1' stroke-width='2' d='M7 12Q7 8 11 9'/>", Neutral, 44);
-        hpTrend.TextureNormal = Heart("cf3947");
-        hpTrend.TextureHover = Heart("ff5258");
-        hpTrend.TextureClickMask = new();
-        hpTrend.TextureClickMask.CreateFromImageAlpha(hpTrend.TextureNormal.GetImage());
-        BindTrend(canvas, hpTrend, RoutePreview.Hp);
-        return hpTrend;
     }
 
     private static int PeakHp(RoomRun run) => run.MapPointHistory.SelectMany(points => points)

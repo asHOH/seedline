@@ -1,6 +1,5 @@
 using Godot;
 using static Seedline.ComparisonUi;
-using static Seedline.NoticeText;
 
 namespace Seedline;
 
@@ -31,25 +30,6 @@ internal sealed record TimeChartData(double?[] Left, double?[] Right, double Ref
 
 internal sealed partial class RunComparisonScreen
 {
-    private TextureButton ConfigureTimeTrend(Control canvas)
-    {
-        var timer = new TextureButton
-        {
-            Name = "TimeTrend",
-            AccessibilityName = Comparison("Time per floor"),
-            FocusMode = Control.FocusModeEnum.None,
-            Size = new(44, 44),
-            TextureNormal = GD.Load<Texture2D>("res://images/atlases/ui_atlas.sprites/top_bar/timer_icon.tres"),
-            IgnoreTextureSize = true,
-            StretchMode = TextureButton.StretchModeEnum.KeepAspectCentered,
-            SelfModulate = Muted
-        };
-        timer.MouseEntered += () => timer.SelfModulate = Colors.White;
-        timer.MouseExited += () => timer.SelfModulate = Muted;
-        BindTrend(canvas, timer, RoutePreview.Time);
-        return timer;
-    }
-
     private const int TimeRoomSize = 19;
     private const int TimeLabelHeight = 20;
 

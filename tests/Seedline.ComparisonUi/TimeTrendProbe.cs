@@ -55,8 +55,14 @@ public static partial class Probe
         var scroll = (ScrollContainer)At("ComparisonScroll");
         var inventory = scroll.GetGlobalRect();
         Check(!scroll.GetHScrollBar().Visible, "both inventories fit the standard width");
+        await Screenshot("time-trend-rest");
+        Check(At("TimeTrend").SelfModulate == Colors.White && At("HpTrend").SelfModulate == Colors.White,
+            "both trend icons use their original colors at rest");
         Hover("TimeTrend");
         await Screenshot("time-trend");
+        var highlight = At("TimeTrend").SelfModulate;
+        Check(highlight.R > 1 && highlight.G > 1 && highlight.B > 1 && At("HpTrend").SelfModulate == Colors.White,
+            "only the timer brightens on hover");
         // The first floor rounds to 2s on both Compass runs. Floor seven has distinct labels.
         var slot = compassPair ? 6 : 0;
         string Sample(int side) => TimeText(At($"TimeValue{side}_0_{slot}"));
@@ -285,7 +291,9 @@ public static partial class Probe
                 "there is no guide line between rooms");
         }
         Hover("HpTrend");
-        await Delay(.2);
+        await Screenshot("time-trend-hp");
+        Check(At("TimeTrend").SelfModulate == Colors.White && At("HpTrend").SelfModulate == highlight,
+            "moving to the heart transfers the same highlight");
         Check(Shown("HpChart0") && !Shown("TimeChart0"), "moving directly to HP replaces the timer chart");
         Click(At("SwapRuns").GetGlobalRect().GetCenter());
         await WaitForComparison(screen);

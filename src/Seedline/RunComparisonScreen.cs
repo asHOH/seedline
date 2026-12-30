@@ -596,8 +596,21 @@ internal sealed partial class RunComparisonScreen
     private readonly List<Action<RoutePreview>> routePreviews = [];
     private RoutePreview routePreview;
 
-    private void BindTrend(Control canvas, TextureButton button, RoutePreview trend)
+    private TextureButton ConfigureTrend(Control canvas, RoutePreview trend)
     {
+        var hp = trend == RoutePreview.Hp;
+        var button = new TextureButton
+        {
+            Name = hp ? "HpTrend" : "TimeTrend",
+            AccessibilityName = hp ? Comparison("HP trend") : Comparison("Time per floor"),
+            FocusMode = Control.FocusModeEnum.None,
+            Size = new(44, 44),
+            TextureNormal = hp ? HeartTextures.Value.Full :
+                GD.Load<Texture2D>("res://images/atlases/ui_atlas.sprites/top_bar/timer_icon.tres"),
+            TextureClickMask = hp ? HeartMask.Value : null,
+            IgnoreTextureSize = true,
+            StretchMode = TextureButton.StretchModeEnum.KeepAspectCentered
+        };
         canvas.AddChild(button);
         void Show(RoutePreview next)
         {
@@ -609,11 +622,17 @@ internal sealed partial class RunComparisonScreen
         }
         void Leave()
         {
+            button.SelfModulate = Colors.White;
             if (routePreview == trend) Show(RoutePreview.None);
         }
-        button.MouseEntered += () => Show(trend);
+        button.MouseEntered += () =>
+        {
+            button.SelfModulate = new Color(1.35f, 1.35f, 1.35f);
+            Show(trend);
+        };
         button.MouseExited += Leave;
         button.Hidden += Leave;
+        return button;
     }
 
     private void Route(HistorySelection selection, int act, string title, int slots, int peakHp, TimeChartData? times)
@@ -642,8 +661,8 @@ internal sealed partial class RunComparisonScreen
         canvas.AddChild(edges);
         if (act == 0)
         {
-            var heart = columns.Length > 0 ? ConfigureHpTrend(canvas) : null;
-            var timer = heart != null && times != null ? ConfigureTimeTrend(canvas) : null;
+            var heart = columns.Length > 0 ? ConfigureTrend(canvas, RoutePreview.Hp) : null;
+            var timer = heart != null && times != null ? ConfigureTrend(canvas, RoutePreview.Time) : null;
             var help = heart != null ? ConfigureRoomHelp(canvas) : null;
             var preferredWidth = 182 + 54 + RouteColumnSpacing * Math.Max(0, slots - 1);
             void FitRoutes()

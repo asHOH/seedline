@@ -454,12 +454,24 @@ internal sealed partial class RunComparisonScreen
         return (full, fill);
     });
 
+    private static readonly Lazy<Bitmap> HeartMask = new(() =>
+    {
+        // Godot cannot crop a compressed atlas directly. Read it once for the hover mask.
+        var heart = HeartTextures.Value.Full;
+        using var atlas = heart.Atlas.GetImage();
+        if (atlas.IsCompressed()) atlas.Decompress();
+        using var image = atlas.GetRegion((Rect2I)heart.Region);
+        var mask = new Bitmap();
+        mask.CreateFromImageAlpha(image);
+        return mask;
+    });
+
     private static double HeartFillHeight(int hp, int maxHp)
     {
         if (hp <= 0 || maxHp <= 0) return 0;
         if (hp >= maxHp) return 1;
         // Cumulative red pixels from the tip up, excluding the shadow. Keep the atlas readback
-        // in the UI probe so opening a room never has to decompress the full UI atlas.
+        // out of the fill calculation so opening a room never has to decompress the full UI atlas.
         ReadOnlySpan<ushort> area =
         [
             0, 3, 9, 17, 27, 39, 54, 72, 92, 115, 141, 171, 204, 240, 279, 322, 368, 416, 467, 522,
