@@ -138,6 +138,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
     private sealed record Visit(int Act, int Point, int Floor, string Type, string Source, JsonNode Stats,
         JsonObject[] Offers, JsonObject[] Menus, bool Ancient, JsonArray Rooms, JsonObject[] Fights)
     {
+        internal string[] PickedRelics { get; } = (Stats["relic_choices"] as JsonArray ?? [])
+            .Where(r => (bool?)r!["was_picked"] == true).Select(r => (string)r!["choice"]!).ToArray();
         internal int HopperRoom { get; } = Rooms.ToList().FindIndex(r => (r?["monster_ids"] as JsonArray)?
             .Any(id => (string?)id == "MONSTER.THIEVING_HOPPER") == true);
     }
@@ -749,8 +751,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         foreach (var visit in run.Visits)
         {
             // A Driftwood replacement has no Reroll button, but its owner still has Driftwood.
-            if (visit.Stats["relic_choices"] is JsonArray relics && relics.Any(r => (bool?)r!["was_picked"] == true &&
-                (string?)r["choice"] is "RELIC.DRIFTWOOD" or "RELIC.PAELS_WING")) hasCardRelic = true;
+            hasCardRelic |= visit.PickedRelics.Any(id => id is "RELIC.DRIFTWOOD" or "RELIC.PAELS_WING");
             if (visit.Type == "rest_site")
                 foreach (var row in RestActions(run, visit, campfires[visit])) yield return row;
             if (visit.Type == "shop" || visit.Offers.Any(o => (string?)o["kind"] == "fake_merchant"))
