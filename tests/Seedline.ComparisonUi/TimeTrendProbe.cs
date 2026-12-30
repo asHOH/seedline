@@ -300,18 +300,27 @@ public static partial class Probe
             CheckSplit();
             CheckHeat(1);
         }
-        var values = Descendants(screen).OfType<Control>().Where(c => c.Name.ToString().StartsWith("TimeValue")).ToArray();
-        var rows = values.Select(v => v.GetGlobalRect()).GroupBy(r => r.GetCenter().Y);
-        Check(values.Length > 0 && values.All(v => v.Size.X > 0 &&
-                v.GetChildren().OfType<Label>().Sum(l => l.GetCombinedMinimumSize().X) <= v.Size.X &&
-                v.GetParent<Control>().GetGlobalRect().Encloses(v.GetGlobalRect())) &&
-            rows.All(row =>
-            {
-                var ordered = row.OrderBy(r => r.Position.X).ToArray();
-                return ordered.Zip(ordered.Skip(1)).All(pair =>
-                    Math.Max(pair.First.Size.X, pair.Second.Size.X) < pair.Second.GetCenter().X - pair.First.GetCenter().X);
-            }), "each whole time label fits between adjacent column centers on the narrow route");
-        Move(new(20, 20));
+        CheckTimeLabelFit(screen);
+        if (compassPair)
+        {
+            // The decks scroll at 4:3, but all 18 route columns still fit at their preferred spacing.
+            float Gap() => At("TimeTile0_0_1").GlobalPosition.X - At("TimeTile0_0_0").GlobalPosition.X;
+            var gap = Gap();
+            captureViewport.Size2DOverride = new(1440, 1260);
+            await Delay(.3);
+            CheckTimer();
+            Hover("TimeTrend");
+            await Screenshot("time-trend-compressed");
+            Check(Shown("TimeTile0_0_16") && !Shown("Map0_0_16") && Gap() < gap,
+                "narrowing the route shows the time chart with tighter column spacing");
+            CheckTimeLabelFit(screen);
+            var lastTileX = At("TimeTile0_0_16").GetGlobalRect().GetCenter().X;
+            Move(new(20, 20));
+            await WaitForDraw("restored route", () => Shown("Map0_0_16"));
+            Check(Math.Abs(At("Map0_0_16").GetGlobalRect().GetCenter().X - lastTileX) < 1,
+                "the last Act 1 time stays centered over its room after compression");
+        }
+        else Move(new(20, 20));
         captureViewport.Size2DOverride = originalSize;
         partner.Choose(-1);
         await WaitForComparison(screen);
@@ -326,5 +335,20 @@ public static partial class Probe
         Move(new(20, 20));
         await Delay(.2);
         Check(!Shown("TimeChart0") && Shown("Map0_0_0"), "leaving the timer restores the route");
+    }
+
+    private static void CheckTimeLabelFit(Control screen)
+    {
+        var values = Descendants(screen).OfType<Control>().Where(c => c.Name.ToString().StartsWith("TimeValue")).ToArray();
+        var rows = values.Select(v => v.GetGlobalRect()).GroupBy(r => r.GetCenter().Y);
+        Check(values.Length > 0 && values.All(v => v.Size.X > 0 &&
+                v.GetChildren().OfType<Label>().Sum(l => l.GetCombinedMinimumSize().X) <= v.Size.X &&
+                v.GetParent<Control>().GetGlobalRect().Encloses(v.GetGlobalRect())) &&
+            rows.All(row =>
+            {
+                var ordered = row.OrderBy(r => r.Position.X).ToArray();
+                return ordered.Zip(ordered.Skip(1)).All(pair =>
+                    Math.Max(pair.First.Size.X, pair.Second.Size.X) < pair.Second.GetCenter().X - pair.First.GetCenter().X);
+            }), "each whole time label fits between adjacent column centers on the narrow route");
     }
 }
