@@ -1293,6 +1293,33 @@ public class DecisionComparisonTests
         Assert.Equal(2, Compare(grouped, separate).Count(r => r.Section == Section.PotionRewards && r.Difference == Difference.Choice));
     }
 
+    [Fact]
+    public void SozuBlocksMatchSkipsEvenWhenTheDrawsAreOfferedSeparatelyWithoutEffectSteps()
+    {
+        var (grouped, separate) = SplitPotionRewards();
+        var choices = JsonNode.Parse("""[{"choice":"RELIC.SOZU","was_picked":false}]""")!;
+        grouped["map_point_history"]![0]![2]!["player_stats"]![0]!["relic_choices"] = choices;
+        foreach (var run in new[] { grouped, separate })
+        {
+            var records = run["seedline_comparison"]!;
+            foreach (var offer in records["offers"]!.AsArray())
+                offer!["actions"]![0]!["result"] = run == grouped ? "failed" : "skipped";
+            foreach (var belt in records["potion_belts"]!.AsArray())
+                if (belt is JsonArray { Count: 3 }) belt[2] = new JsonArray("POTION.C", "POTION.D");
+        }
+
+        Line[] Draws() => Compare(grouped, separate).Where(r => r.Section == Section.PotionRewards).ToArray();
+        Assert.Equal([Difference.Unknown, Difference.Unknown], Draws().Select(row => row.Difference));
+        choices[0]!["was_picked"] = true;
+        var draws = Draws();
+        Assert.Equal([1, 2], draws.Select(row => row.RightFloor));
+        Assert.All(draws, row => Assert.True(row is
+        {
+            Difference: Difference.Match, LeftFloor: 4,
+            LeftDetail.Potions: [{ Verb: "Blocked" }], RightDetail.Potions: [{ Verb: "Skip" }]
+        }));
+    }
+
     private static (JsonObject Grouped, JsonObject Separate) SplitPotionRewards()
     {
         var separate = DropRun("11");
@@ -2898,6 +2925,37 @@ public class DecisionComparisonTests
     }
 
     [Fact]
+    public void EctoplasmMakesSubsequentManualGoldClaimsCompareAsPasses()
+    {
+        var clicked = Fire(6, "HEAL");
+        clicked["map_point_history"]![0]![1]!["player_stats"]![0]!["relic_choices"] =
+            JsonNode.Parse("""[{"choice":"RELIC.ECTOPLASM","was_picked":true}]""");
+        var offers = clicked["seedline_comparison"]!["offers"]!.AsArray();
+        foreach (var point in new[] { 0, 2 })
+            offers.Add(JsonNode.Parse($$"""
+                {"kind":"reward","source":"GoldReward.OnSelect","at":[0,{{point}},0],"state":"closed","address":"G{{point}}",
+                 "items":[{"type":"gold","value":14}],"actions":[{"order":{{point}},"items":[0],"result":"success"}]}
+                """));
+        var other = clicked.DeepClone().AsObject();
+        var rewards = other["seedline_comparison"]!["offers"]!.AsArray();
+        foreach (var reward in rewards) reward!["actions"] = new JsonArray();
+        Line[] Gold() => Compare(clicked, other).Where(r => r.Section == Section.Rewards).ToArray();
+        Assert.True(Gold() is [{ Difference: Difference.Choice, LeftFloor: 1 }]);
+
+        other["map_point_history"]![0]![1]!["player_stats"]![0]!["relic_choices"]![0]!["was_picked"] = false;
+        rewards[1]!["actions"] = offers[1]!["actions"]!.DeepClone();
+        var row = Assert.Single(Gold(), r => r.LeftFloor == 3);
+        Assert.True(row is { Difference: Difference.Choice, LeftDetail.Status: "Blocked", RightDetail.Status: null });
+        Assert.False(row.LeftDetail.Menus![0][0].Picked);
+        Assert.True(row.RightDetail.Menus![0][0].Picked);
+        rewards[1]!["items"]![0]!["value"] = 12;
+        Assert.True(Assert.Single(Gold(), r => r.LeftFloor == 3) is
+            { Difference: Difference.Offer, OfferChoice: null, Left: "14 Gold · Blocked", Right: "12 Gold" });
+        rewards.RemoveAt(1);
+        Assert.True(Assert.Single(Gold(), r => r.LeftFloor == 3) is { Difference: Difference.Extra, LeftDetail.Status: "Blocked" });
+    }
+
+    [Fact]
     public void GoldShowsOnlyChangedAmountsOrClaims()
     {
         var run = Runs("branch")[0];
@@ -4450,7 +4508,7 @@ public class DecisionComparisonTests
     }
 
     [Fact]
-    public void PotionPlacementIsIrrelevantButCountsCapacityAndRecordedBlocksStillMatter()
+    public void PotionPlacementIsIrrelevantButCountsAndCapacityStillMatter()
     {
         var a = Fire(6, "HEAL");
         var records = a["seedline_comparison"]!;
@@ -4485,10 +4543,19 @@ public class DecisionComparisonTests
         var stats = b["map_point_history"]![0]![0]!["player_stats"]![0]!;
         stats["potion_choices"] = JsonNode.Parse("""[{"choice":"POTION.ATTACK_POTION","was_picked":false}]""");
         Assert.True(Assert.Single(Differences(a, b)) is { RightDetail.Potions: [{ Verb: "Skip", Text: "POTION.ATTACK_POTION" }] });
+        var skipped = b.DeepClone().AsObject();
         stats["potion_choices"] = null;
         other["sequence_steps"] = JsonNode.Parse("""[[1,"[\"potion effect\",\"ATTACK_POTION\"]",3,4,"blocked","advanced"]]""");
-        Assert.True(Assert.Single(Differences(a, b)) is { RightDetail.Potions: [{ Verb: "Blocked", Text: "POTION.ATTACK_POTION" }] });
-        Assert.DoesNotContain(Compare(b, b.DeepClone().AsObject()), r => IsPotion(r.Section) && r.Difference == Difference.Match);
+        Assert.True(Assert.Single(Differences(a, b)) is
+            { Difference: Difference.Choice, RightDetail.Potions: [{ Verb: "Blocked", Text: "POTION.ATTACK_POTION" }] });
+        other["offers"]![0]!["actions"] = JsonNode.Parse("""[{"order":1,"items":[0],"result":"failed"}]""");
+        var match = Assert.Single(Compare(skipped, b), r => r.Section == Section.PotionRewards);
+        Assert.True(match is
+        {
+            Difference: Difference.Match, LeftDetail.Potions: [{ Verb: "Skip" }], RightDetail.Potions: [{ Verb: "Blocked" }]
+        });
+        Assert.False(SharedActivity(match));
+        Assert.Equal(Difference.Match, Assert.Single(Compare(b, b.DeepClone().AsObject()), r => IsPotion(r.Section)).Difference);
     }
 
     [Fact]

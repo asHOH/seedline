@@ -104,6 +104,8 @@ With two runs selected, choose the cards, flask or chest below the route. The ch
 
 The [Differences only](#route-and-inventory) funnel hides matching rows. Different offers stay visible even when the choices match. A match stays with a related difference in a shop or linked potion group.
 
+If Sozu blocks a potion or Ectoplasm blocks gold, **Blocked** counts as a skip.
+
 - Hover a row to locate its rooms. Hover a floor or room icon to inspect that visit. A shared icon previews both. Hover a route node to highlight visible matches and other tabs with matching rows under the current filter.
 - Hover an item to preview it. Click a card or relic for details and use the arrows to browse that row. Hovering can reveal a relic’s description even if your profile hasn’t discovered it. Click a potion for its rarity and tips.
 - Gold and cyan outlines mark picks unique to each side. Silver marks a shared pick. Unchosen options are dimmed. A gray trash can marks removal or discard. An arrow connects an item to its replacement or what you received in exchange.

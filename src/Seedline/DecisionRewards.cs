@@ -9,6 +9,8 @@ internal sealed partial class DecisionComparison
     {
         var belts = RunComparisonData.BeltsByFloor(run.Records);
         var combatsSincePael = 0;
+        var sozu = false;
+        var ectoplasm = false;
         foreach (var visit in run.Visits)
         {
             var floor = visit.Floor;
@@ -82,7 +84,7 @@ internal sealed partial class DecisionComparison
                 var uncertainUses = totalsOnlyHere && totals.Count > 0;
                 var remaining = discards.ToList();
                 var belt = Pickup(run, visit, potions, purchases, before, after, totalsOnlyHere ? [] : outside,
-                    remaining, steps, unknown, uncertainUses);
+                    remaining, steps, unknown, uncertainUses, sozu);
                 if (belt.Independent) belt = AssignPotionDraws(run, links, potions, belt);
                 var independent = Discards(remaining.Select(Label).ToArray());
                 // A loss may stand for a discard only when this belt row is actually displayed.
@@ -235,7 +237,7 @@ internal sealed partial class DecisionComparison
                         yield return new(Section.Rewards, key, floor, [], Results: [gold],
                             Unknown: !taken, GoldTaken: taken, Room: (int)offer["at"]![2]!);
                     }
-                    else yield return Claim(visit, offer, key, gold);
+                    else yield return Claim(visit, offer, key, gold, ectoplasm);
                 }
                 else if (kind == "grant")
                 {
@@ -269,6 +271,9 @@ internal sealed partial class DecisionComparison
                 }
             }
             combatsSincePael += battles.Count;
+            // Darv's Ancient relics cannot be traded. Native picks also cover histories without inventories.
+            sozu |= visit.PickedRelics.Contains("RELIC.SOZU");
+            ectoplasm |= visit.PickedRelics.Contains("RELIC.ECTOPLASM");
             var pickups = UnrepresentedRelics(visit);
             if (events != null)
             {
@@ -356,8 +361,8 @@ internal sealed partial class DecisionComparison
     // Subtract recorded acquisitions once per copy before considering room-only evidence.
     private Value[] UnrepresentedRelics(Visit visit)
     {
-        if (visit.Stats["relic_choices"] is not JsonArray choices) return [];
-        var picked = choices.Where(c => (bool?)c!["was_picked"] == true).Select(c => (string)c!["choice"]!).ToList();
+        if (visit.PickedRelics.Length == 0) return [];
+        var picked = visit.PickedRelics.ToList();
         foreach (var offer in visit.Offers)
             foreach (var (i, _) in RunComparisonOffer.AcquiredItems(offer))
             {
@@ -397,17 +402,18 @@ internal sealed partial class DecisionComparison
         { RelicSource = name("RELIC.TOY_BOX") };
     }
 
-    private Observation Claim(Visit visit, JsonObject offer, string key, Value value)
+    private Observation Claim(Visit visit, JsonObject offer, string key, Value value, bool ectoplasm = false)
     {
         var state = RunComparisonOffer.ForItem(offer, 0);
-        var status = ClaimStatus(state);
+        var taken = state.Taken && !ectoplasm;
+        var status = state.Taken && ectoplasm ? name("Blocked") : ClaimStatus(state);
         var suffix = status == null ? null : $" · {status}";
-        var choice = new Value(state.Taken ? "take" : "pass", value.Text, Faces: value.Faces, Suffix: suffix);
+        var choice = new Value(taken ? "take" : "pass", value.Text, Faces: value.Faces, Suffix: suffix);
         var gold = (string?)offer["items"]![0]!["type"] == "gold";
         return new(gold ? Section.Rewards : Section.Relics, key, visit.Floor, [choice], [value],
             Unknown: state.State is "failed" or "unresolved",
             ResultOnly: (string?)offer["kind"] == "grant",
-            GoldTaken: gold ? state.Taken : null,
+            GoldTaken: gold ? taken : null,
             Room: (int)offer["at"]![2]!)
         { ClaimStatus = status, RelicSource = !gold && RelicSource(offer) is { } source ? name(source) : null };
     }
@@ -461,7 +467,7 @@ internal sealed partial class DecisionComparison
         {
             // Identical rewards offered together are interchangeable. Compare
             // pickups before skips without changing the recorded draw or click.
-            var actions = copies.Select(k => run.PotionActions[k]).OrderBy(a => a.Verb == "Skip").ToArray();
+            var actions = copies.Select(k => run.PotionActions[k]).OrderByDescending(a => a.Verb == "Gained").ToArray();
             foreach (var (key, action) in copies.Zip(actions))
             {
                 run.PotionActions[key] = action;
@@ -474,7 +480,8 @@ internal sealed partial class DecisionComparison
     }
 
     private BeltChange Pickup(History run, Visit visit, JsonObject[] offers, Value[] purchases,
-        JsonArray? before, JsonArray? after, List<string> outside, List<string> discards, RoomSequenceStep[] steps, bool unknown, bool uncertainUses)
+        JsonArray? before, JsonArray? after, List<string> outside, List<string> discards, RoomSequenceStep[] steps,
+        bool unknown, bool uncertainUses, bool sozu)
     {
         // A refusal can be confirmed even without a later belt checkpoint.
         string Outcome(JsonObject offer)
@@ -482,7 +489,8 @@ internal sealed partial class DecisionComparison
             var outcome = RunComparisonOffer.ForItem(offer, 0);
             if (outcome.Taken) return "Gained";
             var step = RoomSequenceStep.UnclaimedPotion(steps, visit.Offers, offer)?.Action;
-            if (step == "blocked") return "Blocked";
+            // Sozu vetoes procurement before the belt capacity check, even for potions without effect steps.
+            if (step == "blocked" || sozu && outcome.State == "failed") return "Blocked";
             if (step == "skip" || RunComparisonOffer.RefusedPotion(offer, visit.Offers,
                 visit.Stats["potion_choices"] as JsonArray, visit.Type == "shop", run.Complete)) return "Skip";
             return outcome.State switch { "skipped" => "Left", "failed" => "Failed", _ => "Unknown" };
@@ -510,7 +518,7 @@ internal sealed partial class DecisionComparison
         // draw can stand alone only if the belt accounts for every accepted copy.
         var simple = choices.Length > 1 && run.Complete && !unknown && !uncertainUses &&
             outside.Count == 0 && grants.Length == 0 &&
-            choices.All(c => c.verb is "Gained" or "Skip");
+            choices.All(c => c.verb is "Gained" or "Skip" or "Blocked");
         var carried = before.OfType<JsonValue>().Select(v => (string)v!).Concat(grants)
             .Concat(purchases.Select(v => v.Id)).Where(id => !outside.Remove(id));
         var (removed, added) = Changes(carried.Select(Label).ToArray(),
@@ -555,8 +563,7 @@ internal sealed partial class DecisionComparison
                 shown.Add(key);
                 continue;
             }
-            if (verb == "Blocked") delta.Add(new("blocked/" + item.Id, item.Text));
-            if (verb is "Skip" or "Left") claim = verb;
+            if (verb is "Skip" or "Blocked" or "Left") claim = verb;
             if (verb == "Unknown") continue;
             shown.Add(key);
             actions.Add((verb, item));

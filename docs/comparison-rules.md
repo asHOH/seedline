@@ -40,6 +40,8 @@ One decision resolves one independent opportunity, including required targets. T
 
 Use the final resolution of each offer. A closed, untaken offer is unclaimed. An interrupted choice is unresolved. Neither proves a skip. Keep observed actions when options or causes are unknown. Ambiguity or incomplete coverage cannot establish an extra opportunity.
 
+Grade a blocked reward pickup as a skip and keep **Blocked** as its label. After the recorded relic pickup, this covers failed potion pickups under Sozu and manual gold claims under Ectoplasm. A linked potion effect marked `blocked` also confirms a block. Do not infer a block from a full belt or zero net gold.
+
 Compare choices within a changed offer for resolved card pickers, event and Ancient prompts with known required targets, and two confirmed manual pickups of gold or relics. Leave the mark empty for forced actions, automatic grants or insufficient evidence.
 
 Show each comparison once, ordered within its section by the earlier floor. Keep pairs across acts and different run lengths. Suppress unpaired opportunities beyond the other run’s end. Report incomplete recording once across the decision tabs. Distinguish an empty tab from a filter hiding every row.
@@ -110,7 +112,7 @@ Pair [shared draws](../design/DESIGN.md#generation-sharing) by original sequence
 
 - **Relics.** A chest and an elite can deliver the same draw. Compare item state and collection separately. A claim can match an automatic grant. Keep Dig’s result in relics, purchases with shops and trades with events. A room-only acquisition without draw evidence remains unknown.
 - **Toy Box.** Pair the whole reward with Toy Box from the same Ancient instead of pairing its wax relics with individual draws. For equal offers, compare the pickup sequence as one choice. A different order is a disagreement even if both runs took every relic.
-- **Gold.** Count random rewards run-wide, separately for normal fights and elites. Pair chest gold by nonempty chest number. Compare base amount and collection separately from net gold. Show differences and uncertain claims. Omit collected, unpaired gold. Chest gold is automatic.
+- **Gold.** Count random rewards run-wide, separately for normal fights and elites. Pair chest gold by nonempty chest number. Compare base amount and collection separately from net gold. Show differences and uncertain claims. Omit unpaired gold graded as taken. Chest gold is automatic.
 - **Cards.** Pair random transformations and direct additions by draw when identifiable. Preserve the selected original and any unpaired mapping. Show the resulting level after upgrades and downgrades. If Dingy Dagger’s level cannot be recovered from entry and room changes, preview one upgrade or the base card for a downgrade.
 - **Dowsing Rod.** Pair Dowsing’s recorded transformation into Abundance across rooms. Compare the resulting card state as an automatic outcome on the completion floors.
 - **Pael’s Tooth.** Compare the selected cards at Pael. Pair the upgraded returns by combat number after Pael, including event fights. A return is an automatic result. Keep the original draw and inventory pairing.
@@ -128,7 +130,7 @@ Separate the **check** for a drop, the **draw** that identifies it and the **dec
 
 **Retention.** Compare the victory belt with the next entry, or entry to next entry outside combat when changes can be isolated. Pair each reward phase once by fight or event and equivalent offers. Count copies and capacity, ignoring slot placement and unchanged carried potions. Exclude direct grants and purchases from free pickups.
 
-When whole phases cannot pair, compare a lone shared reward by draw. Split a group only when every offer was taken or explicitly declined and the accepted copies explain the belt. Allow one confirmed discard if a full belt forced it for the only pickup. Show that discard with the pickup when possible, otherwise separately. A potion used in combat before the victory checkpoint does not affect this check.
+When whole phases cannot pair, compare a lone shared reward by draw. Split a group only when every offer was taken, explicitly declined or blocked and the accepted copies explain the belt. Allow one confirmed discard if a full belt forced it for the only pickup. Show that discard with the pickup when possible, otherwise separately. A potion used in combat before the victory checkpoint does not affect this check.
 
 For identical potions offered together, assign pickups before skips in draw order. Keep separate visits distinct. Leave the recorded actions and draw addresses unchanged.
 
