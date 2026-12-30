@@ -51,7 +51,7 @@ internal sealed partial class RunComparisonScreen
 
     private static Control TimeValue(double? seconds, Color color)
     {
-        const int minutesSize = 16;
+        const int minutesSize = 17;
         const int secondsSize = 13;
         var value = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
         var text = RunFormat.FloorDuration(seconds);
@@ -76,7 +76,7 @@ internal sealed partial class RunComparisonScreen
             AddPart(text[..colon], minutesSize, HorizontalAlignment.Right, new string('0', colon));
             AddPart(text[colon..], secondsSize, HorizontalAlignment.Left, ":00");
         }
-        else AddPart(text, minutesSize, HorizontalAlignment.Center, text);
+        else AddPart(text, 16, HorizontalAlignment.Center, text);
         value.Size = new(width, TimeLabelHeight);
         return value;
     }
