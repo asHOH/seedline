@@ -303,6 +303,7 @@ public static partial class Probe
         await Screenshot("time-trend-swapped");
         Check(Sample(0) == second && Sample(1) == first, "swapping exchanges the two time labels");
         if (compassPair) CheckHeat(1);
+        await CheckRoomHelp(screen, "time-trend-help", replay: true);
         var originalSize = captureViewport!.Size2DOverride;
         captureViewport.Size2DOverride = new(1680, 1260);
         await Delay(.3);

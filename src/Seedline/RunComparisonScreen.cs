@@ -572,7 +572,6 @@ internal sealed partial class RunComparisonScreen
             Name = "RoomHelp",
             AccessibilityName = Comparison("Room controls"),
             FocusMode = Control.FocusModeEnum.None,
-            MouseDefaultCursorShape = Control.CursorShape.Help,
             Size = new(36, 36),
             TextureNormal = Question(Muted),
             TextureHover = Question(Colors.White)

@@ -3497,6 +3497,8 @@ public static partial class Probe
         var help = (Control)screen.FindChild("RoomHelp", true, false)!;
         Move(help.GetGlobalRect().GetCenter());
         await Screenshot(shot);
+        Check(PointerViewport.GuiGetHoveredControl() == help && help.GetCursorShape() == Control.CursorShape.Arrow,
+            "room help keeps the normal game pointer");
         var panel = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
         var description = panel.GetNode<RichTextLabel>("%Description").GetParsedText();
         string[] instructions =
