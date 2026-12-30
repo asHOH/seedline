@@ -97,13 +97,12 @@ internal sealed partial class RunComparisonScreen
         if (seconds is not double duration) AddPart("–", 16, ink, "–", HorizontalAlignment.Center);
         else
         {
-            var (minutes, remainder, lessThan) = RunFormat.FloorDuration(duration);
+            var (minutes, remainder) = RunFormat.FloorDuration(duration);
             var zero = minutes == "0";
             var (prefix, digits) = zero ? SubminuteInk(duration, background.SrgbToLinear(), ink) : (ink, ink);
-            if (lessThan) AddPart("<", secondsSize, digits, "<", HorizontalAlignment.Right);
             // Reserve a full minute digit even for a smaller zero so the seconds stay aligned.
             AddPart(minutes, zero ? zeroSize : minutesSize, prefix, new string('0', minutes.Length),
-                HorizontalAlignment.Right, lessThan ? zeroSize : minutesSize);
+                HorizontalAlignment.Right, minutesSize);
             AddPart(":", secondsSize, prefix, ":");
             AddPart(remainder, secondsSize, digits, "00");
         }

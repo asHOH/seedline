@@ -605,7 +605,7 @@ public sealed class ComparisonTests
 
     [Theory]
     [InlineData(0d, "0", "00")]
-    [InlineData(.499, "0", "01", true)]
+    [InlineData(.499, "0", "00")]
     [InlineData(.5, "0", "01")]
     [InlineData(1.702, "0", "02")]
     [InlineData(5d, "0", "05")]
@@ -619,7 +619,6 @@ public sealed class ComparisonTests
     [InlineData(5999.5, "99", "59")]
     [InlineData(6001d, "99", "59")]
     [InlineData(6060d, "99", "59")]
-    public void FloorDurationRoundsToWholeSecondsAndDistinguishesZero(double seconds, string minutes, string remainder,
-        bool lessThan = false) =>
-        Assert.Equal((minutes, remainder, lessThan), RunFormat.FloorDuration(seconds));
+    public void FloorDurationRoundsToWholeSeconds(double seconds, string minutes, string remainder) =>
+        Assert.Equal((minutes, remainder), RunFormat.FloorDuration(seconds));
 }

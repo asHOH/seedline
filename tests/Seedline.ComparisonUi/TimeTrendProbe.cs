@@ -128,10 +128,9 @@ public static partial class Probe
                         var fullContrast = (full.SrgbToLinear().Luminance + .05f) / shade;
                         Check(Math.Abs(light / shade - fullContrast * scale) < .01f,
                             $"side {side} at {time}s uses {scale} times the usual seconds contrast");
-                        Check(labels[^3].Text == "0" && labels[^2].Text == ":" &&
-                            labels[^3].GetThemeColor("font_color") == prefix &&
-                            Math.Abs(prefixLight / shade - 4.65f * scale) < .01f && prefixLight < light &&
-                            labels[..^3].All(l => l.GetThemeColor("font_color") == ink),
+                        Check(labels.Length == 3 && labels[0].Text == "0" && labels[1].Text == ":" &&
+                            labels[0].GetThemeColor("font_color") == prefix &&
+                            Math.Abs(prefixLight / shade - 4.65f * scale) < .01f && prefixLight < light,
                             $"side {side} at {time}s scales the muted zero-minute prefix with the seconds");
                     }
                     else Check(labels.All(l => l.GetThemeColor("font_color") == ink),
@@ -245,7 +244,7 @@ public static partial class Probe
                 new[] { minutes, longColon, zeroMinutes, colon, seconds }.All(l => Math.Abs(Baseline(l) - Baseline(suffix)) <= 1) &&
                 Offset(fiveSeconds, 1) == Offset(one, 1) && Offset(fiveSeconds, 2) == Offset(one, 2),
                 "0:05 uses a smaller zero and aligns its colon, seconds size and baseline with longer times");
-            Check(TimeText(fraction.GetChild(0)) == "<0:01", "a positive subsecond visit stays distinct from 0:00");
+            Check(TimeText(fraction.GetChild(0)) == "0:00", "0.4 seconds rounds to 0:00");
             foreach (var sample in new[] { fiveSeconds, fraction, one, three, eleven, longTile }.Concat(paired.Select(p => p.Tile)))
             {
                 var value = sample.GetChild<Control>(0);

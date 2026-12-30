@@ -33,11 +33,10 @@ internal static class RunFormat
 
     internal static string ReloadLabel(int count) => count == 0 ? "NoSL" : $"SL {count}";
 
-    internal static (string Minutes, string Seconds, bool LessThan) FloorDuration(double seconds)
+    internal static (string Minutes, string Seconds) FloorDuration(double seconds)
     {
         var whole = (int)Math.Min(99 * 60 + 59, Math.Round(seconds, MidpointRounding.AwayFromZero));
-        if (whole == 0 && seconds > 0) return ("0", "01", true);
-        return ((whole / 60).ToString(), (whole % 60).ToString("00"), false);
+        return ((whole / 60).ToString(), (whole % 60).ToString("00"));
     }
 
     internal static string RunDuration(SavedRun run)
