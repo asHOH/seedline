@@ -3593,7 +3593,7 @@ public static partial class Probe
                 return sample;
             }
             // Compare unquantized shades so subsecond differences survive pixel rounding.
-            double[] times = [0, .4, 1, 14, 30, 43, 59, 60, 61, 69, 70, 89, 89.49, 89.5, 90, 91, 110, 147, 225, 240, 1320];
+            double[] times = [0, .4, .5, 1, 14, 30, 43, 59, 59.49, 59.5, 60, 61, 69, 70, 89, 89.49, 89.5, 90, 91, 110, 147, 225, 240, 1320];
             var gold = new Dictionary<double, float>();
             foreach (var side in new[] { 0, 1 })
             {
@@ -3603,9 +3603,24 @@ public static partial class Probe
                     var sample = SampleTile(0, time, side);
                     var tile = ((StyleBoxFlat)sample.GetThemeStylebox("panel")).BgColor;
                     var labels = sample.GetChild(0).GetChildren().OfType<Label>().ToArray();
-                    var ink = labels[0].GetThemeColor("font_color");
+                    var ink = labels[^1].GetThemeColor("font_color");
                     var light = ink.SrgbToLinear().Luminance + .05f;
                     var shade = tile.SrgbToLinear().Luminance + .05f;
+                    if (time < 59.5)
+                    {
+                        var prefix = labels[^2].GetThemeColor("font_color");
+                        var prefixLight = prefix.SrgbToLinear().Luminance + .05f;
+                        Check(labels[^3].Text == "0" && labels[^2].Text == ":" &&
+                            labels[^3].GetThemeColor("font_color") == prefix &&
+                            Math.Abs(prefixLight / shade - 4.65f) < .01f && prefixLight < light &&
+                            labels[..^3].All(l => l.GetThemeColor("font_color") == ink),
+                            $"side {side} at {time}s softens only the zero-minute prefix at consistent contrast");
+                    }
+                    else Check(labels.All(l => l.GetThemeColor("font_color") == ink),
+                        $"side {side} at {time}s keeps the whole time at full contrast");
+                    if (time is 59.49 or 59.5)
+                        Check(TimeText(sample.GetChild(0)) == (time < 59.5 ? "0:59" : "1:00"),
+                            $"side {side} styles the rounded minute at {time}s");
                     if (side == 0) gold[time] = shade;
                     else Check(Math.Abs(gold[time] - shade) < .003f, $"both rows match in brightness at {time}s");
                     if (time is 60 or 61 or 70 or 89.5 or 90 or 91)
@@ -3614,7 +3629,7 @@ public static partial class Probe
                     Check((time == 0 ? tile == ComparisonUi.Background : tile.Luminance > previous.Luminance) &&
                         (light > shade) == (time < 89.5) &&
                         Math.Max(light, shade) >= 4.5f * Math.Min(light, shade) &&
-                        labels.All(l => l.GetThemeColor("font_color") == ink && l.GetThemeConstant("outline_size") == 0),
+                        labels.All(l => l.GetThemeConstant("outline_size") == 0),
                         $"side {side} at {time}s has gradual heat and contrasting, unoutlined digits that switch at 1:30");
                     previous = tile;
                     sample.Free();
@@ -3648,26 +3663,29 @@ public static partial class Probe
                 ends.Max() - ends.Min() <= 1, "1:40, 3:45 and 11:40 end the minute digits equally close to the colon");
             var mixed = longTile.GetChild<Control>(0);
             var minutes = mixed.GetChild<Label>(0);
-            var suffix = mixed.GetChild<Label>(1);
+            var longColon = mixed.GetChild<Label>(1);
+            var suffix = mixed.GetChild<Label>(2);
             var zeroMinutes = fiveSeconds.GetChild(0).GetChild<Label>(0);
-            var seconds = fiveSeconds.GetChild(0).GetChild<Label>(1);
+            var colon = fiveSeconds.GetChild(0).GetChild<Label>(1);
+            var seconds = fiveSeconds.GetChild(0).GetChild<Label>(2);
             static int SizeOf(Label l) => l.GetThemeFontSize("font_size");
             static float Baseline(Label l) => l.Position.Y + l.GetThemeFont("font").GetAscent(SizeOf(l));
-            Check(zeroMinutes.Text == "0" && seconds.Text == ":05" && minutes.Text == "22" && suffix.Text == ":00" &&
-                SizeOf(zeroMinutes) == SizeOf(minutes) && SizeOf(seconds) == SizeOf(suffix) && SizeOf(minutes) > SizeOf(suffix) &&
-                Math.Abs(Baseline(minutes) - Baseline(suffix)) <= 1 && Math.Abs(Baseline(zeroMinutes) - Baseline(seconds)) <= 1 &&
-                Math.Abs(Baseline(seconds) - Baseline(suffix)) <= 1 &&
-                seconds.GlobalPosition.X - fiveSeconds.GlobalPosition.X ==
-                    one.GetChild(0).GetChild<Label>(1).GlobalPosition.X - one.GlobalPosition.X,
-                "0:05 and 1:40 align their colons and keep the same sizes and baseline as 22:00");
+            static float Offset(Control tile, int part) => tile.GetChild(0).GetChild<Label>(part).GlobalPosition.X - tile.GlobalPosition.X;
+            Check(zeroMinutes.Text == "0" && colon.Text == ":" && seconds.Text == "05" &&
+                minutes.Text == "22" && longColon.Text == ":" && suffix.Text == "00" &&
+                SizeOf(zeroMinutes) < SizeOf(seconds) && SizeOf(minutes) > SizeOf(suffix) &&
+                new[] { colon, longColon, seconds }.All(l => SizeOf(l) == SizeOf(suffix)) &&
+                new[] { minutes, longColon, zeroMinutes, colon, seconds }.All(l => Math.Abs(Baseline(l) - Baseline(suffix)) <= 1) &&
+                Offset(fiveSeconds, 1) == Offset(one, 1) && Offset(fiveSeconds, 2) == Offset(one, 2),
+                "0:05 uses a smaller zero and aligns its colon, seconds size and baseline with longer times");
             Check(TimeText(fraction.GetChild(0)) == "<0:01", "a positive subsecond visit stays distinct from 0:00");
             foreach (var sample in new[] { fiveSeconds, fraction, one, three, eleven, longTile, wide })
             {
                 var value = sample.GetChild<Control>(0);
-                var left = value.GetChild<Label>(0).GetRect();
-                var right = value.GetChild<Label>(1).GetRect();
-                Check(left.End.X == right.Position.X && right.End.X == value.Size.X,
-                    $"{TimeText(value)} fits its fields after layout ({left}, {right}, {value.Size})");
+                var fields = value.GetChildren().OfType<Label>().Select(l => l.GetRect()).ToArray();
+                Check(fields.Zip(fields.Skip(1)).All(pair => pair.First.End.X == pair.Second.Position.X) &&
+                    fields[^1].End.X == value.Size.X,
+                    $"{TimeText(value)} fits its fields after layout ({string.Join(", ", fields)}, {value.Size})");
                 sample.Free();
             }
             Check(At("TimeValue0_0_0").GlobalPosition.Y == At("TimeValue0_0_6").GlobalPosition.Y &&

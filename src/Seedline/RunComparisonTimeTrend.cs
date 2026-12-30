@@ -49,14 +49,26 @@ internal sealed partial class RunComparisonScreen
     private const int TimeRoomSize = 19;
     private const int TimeLabelHeight = 20;
 
-    private static Control TimeValue(double? seconds, Color color)
+    private static Color ZeroMinuteInk(Color background, Color ink)
+    {
+        // In linear RGB, luminance interpolates by the same fraction as the color.
+        const float contrast = 4.65f;
+        var tile = background.SrgbToLinear();
+        var full = ink.SrgbToLinear();
+        var weight = (contrast - 1) * (tile.Luminance + .05f) / (full.Luminance - tile.Luminance);
+        return tile.Lerp(full, weight).LinearToSrgb();
+    }
+
+    private static Control TimeValue(double? seconds, Color background, Color ink)
     {
         const int minutesSize = 17;
+        const int zeroSize = 11;
         const int secondsSize = 13;
         var value = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
         var text = RunFormat.FloorDuration(seconds);
         float width = 0;
-        void AddPart(string part, int size, HorizontalAlignment alignment, string field)
+        void AddPart(string part, int size, Color color, string field,
+            HorizontalAlignment alignment = HorizontalAlignment.Left, int? fieldSize = null)
         {
             var label = Text(part, size, color, false);
             label.HorizontalAlignment = alignment;
@@ -64,19 +76,26 @@ internal sealed partial class RunComparisonScreen
             var baseline = (TimeLabelHeight - font.GetHeight(minutesSize)) / 2 + font.GetAscent(minutesSize);
             label.Position = new(width, baseline - font.GetAscent(size));
             // Measure the final font before entering the tree. Label keeps the last glyph's spacing.
-            var bounds = font.GetStringSize(field, fontSize: size);
+            var bounds = font.GetStringSize(field, fontSize: fieldSize ?? size);
             label.Size = new(bounds.X + font.GetSpacing(TextServer.SpacingType.Glyph), bounds.Y);
             value.AddChild(label);
             width += label.Size.X;
         }
         var colon = text.IndexOf(':');
-        if (colon >= 0)
+        if (colon < 0) AddPart(text, 16, ink, text, HorizontalAlignment.Center);
+        else
         {
-            // Reserve the widest figures, then align both parts toward the colon.
-            AddPart(text[..colon], minutesSize, HorizontalAlignment.Right, new string('0', colon));
-            AddPart(text[colon..], secondsSize, HorizontalAlignment.Left, ":00");
+            var fraction = text[0] == '<';
+            if (fraction) AddPart("<", secondsSize, ink, "<", HorizontalAlignment.Right);
+            var minutes = text[(fraction ? 1 : 0)..colon];
+            var zero = minutes == "0";
+            var prefix = zero ? ZeroMinuteInk(background, ink) : ink;
+            // Reserve a full minute digit even for a smaller zero so the seconds stay aligned.
+            AddPart(minutes, zero ? zeroSize : minutesSize, prefix, new string('0', minutes.Length),
+                HorizontalAlignment.Right, fraction ? zeroSize : minutesSize);
+            AddPart(":", secondsSize, prefix, ":");
+            AddPart(text[(colon + 1)..], secondsSize, ink, "00");
         }
-        else AddPart(text, 16, HorizontalAlignment.Center, text);
         value.Size = new(width, TimeLabelHeight);
         return value;
     }
@@ -113,7 +132,7 @@ internal sealed partial class RunComparisonScreen
         style.SetCornerRadiusAll(4);
         tile.AddThemeStyleboxOverride("panel", style);
 
-        var label = TimeValue(seconds, ink);
+        var label = TimeValue(seconds, background, ink);
         label.Name = $"TimeValue{name}";
         label.Scale = Vector2.One * Math.Min(1, (width - 3) / label.Size.X);
         label.Position = (tile.Size - label.Size * label.Scale) / 2;
