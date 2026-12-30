@@ -50,8 +50,8 @@ public static partial class Probe
                 "the timer and heart share a 44 by 44 hover area");
             Check(At("TimeTrend").AccessibilityName == NoticeText.Comparison("Time per floor") &&
                 timer.Position.X >= At("RouteAct0").GetGlobalRect().End.X + 11 &&
-                timer.End.X < heart.Position.X && timer.GetCenter().Y == heart.GetCenter().Y,
-                "the timer sits beside the heart and clear of the route");
+                timer.End.X == heart.Position.X && timer.GetCenter().Y == heart.GetCenter().Y,
+                "the timer touches the heart's hover area and stays clear of the route");
         }
         CheckTimer();
         var scroll = (ScrollContainer)At("ComparisonScroll");
@@ -291,6 +291,14 @@ public static partial class Probe
             var gap = At("TimeRoom0_0_0").GetGlobalRect().GetCenter() + new Vector2(19, 0);
             Check(Pixel(image, gap).ToHtml(false) == ComparisonUi.Background.ToHtml(false),
                 "there is no guide line between rooms");
+        }
+        var heart = At("HpTrend").GetGlobalRect();
+        foreach (var dx in new[] { -1, 0, -1 })
+        {
+            Move(new(heart.Position.X + dx, heart.GetCenter().Y));
+            await Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            Check(!Shown("Map0_0_0") && Shown(dx < 0 ? "TimeChart0" : "HpChart0"),
+                "crossing the shared button edge in either direction keeps a chart visible");
         }
         Hover("HpTrend");
         await Screenshot("time-trend-hp");

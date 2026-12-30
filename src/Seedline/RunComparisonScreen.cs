@@ -665,7 +665,7 @@ internal sealed partial class RunComparisonScreen
             var preferredWidth = 182 + 54 + RouteColumnSpacing * Math.Max(0, slots - 1);
             void FitRoutes()
             {
-                var toolsWidth = (heart?.Size.X ?? 0) + (timer == null ? 0 : timer.Size.X + 8);
+                var toolsWidth = (heart?.Size.X ?? 0) + (timer?.Size.X ?? 0);
                 var inset = Math.Max(close.GetRect().End.X, PageSideMargin + toolsWidth) + 12;
                 var width = Math.Min(preferredWidth, root.Size.X - 2 * inset);
                 routes.CustomMinimumSize = new(width, 0);
@@ -673,7 +673,7 @@ internal sealed partial class RunComparisonScreen
                 {
                     var gutter = (root.Size.X - width) / 2 - PageSideMargin;
                     heart.Position = new(canvas.Size.X + gutter - heart.Size.X, (layout.Height - heart.Size.Y) / 2);
-                    if (timer != null) timer.Position = heart.Position - new Vector2(timer.Size.X + 8, 0);
+                    if (timer != null) timer.Position = heart.Position - new Vector2(timer.Size.X, 0);
                     help.Position = new(heart.GetRect().GetCenter().X - help.Size.X / 2, heart.GetRect().End.Y + 8);
                 }
             }
