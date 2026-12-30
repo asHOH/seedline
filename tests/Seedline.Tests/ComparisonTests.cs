@@ -613,8 +613,11 @@ public sealed class ComparisonTests
     [InlineData(59.499, "0:59")]
     [InlineData(59.5, "1:00")]
     [InlineData(60d, "1:00")]
-    [InlineData(5999.5, "100:00")]
-    [InlineData(6001d, "100:01")]
+    [InlineData(5998.499, "99:58")]
+    [InlineData(5999.499, "99:59")]
+    [InlineData(5999.5, "99:59")]
+    [InlineData(6001d, "99:59")]
+    [InlineData(6060d, "99:59")]
     public void FloorDurationRoundsToWholeSecondsAndDistinguishesZero(double? seconds, string expected) =>
         Assert.Equal(expected, RunFormat.FloorDuration(seconds));
 }

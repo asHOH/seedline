@@ -90,7 +90,7 @@ Hover the timer beside the heart to see how long you spent on each floor. The le
 
 Longer visits have brighter tiles. All acts and both runs share one scale. Changing the selected runs can affect how bright visits longer than **1:30** appear.
 
-Times show minutes and seconds, rounded to the nearest second. **0:05** means five seconds. A positive time that would round to **0:00** appears as **<0:01**.
+Times show minutes and seconds, rounded to the nearest second. **0:05** means five seconds. A positive time that would round to **0:00** appears as **<0:01**. The maximum displayed time is **99:59**.
 
 Time runs from floor entry to the next floor or the end of the run, including rewards and pauses. For the last boss, the clock stops at victory if the run recorded that time. Some older runs exclude pauses. A dash means the time is unknown. A blank means the run didn’t visit that room. The timer appears only when at least one floor has a recorded duration.
 

@@ -38,6 +38,7 @@ internal static class RunFormat
         if (seconds == null) return "–";
         var whole = (long)Math.Round(seconds.Value, MidpointRounding.AwayFromZero);
         if (whole == 0 && seconds > 0) return "<0:01";
+        if (whole >= 100 * 60) return "99:59";
         return $"{whole / 60}:{whole % 60:00}";
     }
 

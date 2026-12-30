@@ -3670,6 +3670,9 @@ public static partial class Probe
             CheckInk(tied, 0, 4, ComparisonUi.Muted);
             CheckInk(tied, 1, 1, Colors.White);
             CheckInk(tied, 1, 2, Colors.Black);
+            var capped = TimeChartData.FromSeconds([6000, 6060], [])!;
+            CheckInk(capped, 0, 1, Colors.White);
+            CheckInk(capped, 0, 2, Colors.Black);
             // At 89.3s black has more contrast on gold but white still wins on blue.
             var crossover = TimeChartData.FromSeconds([89.3], [89.3])!;
             CheckInk(crossover, 0, 1, Colors.Black);
@@ -3682,23 +3685,27 @@ public static partial class Probe
             var eleven = SampleTile(4, 700);
             var longTile = SampleTile(7, 1319.7);
             double?[] steps = [0, 5, 10, 90, 100, 114, 115];
-            var pair = new TimeChartData([.. steps, 3600], [.. steps, 300], 110);
+            var pair = new TimeChartData([.. steps, 3600, 6060], [.. steps, 300, 5999], 110);
             var paired = (from side in new[] { 0, 1 }
-                          from i in Enumerable.Range(0, steps.Length + 1)
+                          from i in Enumerable.Range(0, pair.Left.Length)
                           select (Index: i, Tile: PlaceTile(8 + i, pair, side, i + 1))).ToArray();
             await Screenshot("time-trend-samples");
             using var snapshot = PointerViewport.GetTexture().GetImage();
             foreach (var (index, tile) in paired)
             {
                 if (index < steps.Length && steps[index] < 90) continue;
+                var value = tile.GetChild<Control>(0);
+                if (index == pair.Left.Length - 1)
+                    Check(TimeText(value) == "99:59" && value.Scale == Vector2.One,
+                        $"{tile.Name} displays 99:59 at full size");
                 var y = tile.GetGlobalRect().GetCenter().Y;
                 var background = ((StyleBoxFlat)tile.GetThemeStylebox("panel")).BgColor;
-                foreach (var part in tile.GetChild(0).GetChildren().OfType<Label>())
+                foreach (var part in value.GetChildren().OfType<Label>())
                 {
                     var field = part.GetGlobalRect();
                     var darkPixels = Enumerable.Range(0, (int)field.Size.X).Any(dx => Enumerable.Range(-7, 15)
                         .Any(dy => Pixel(snapshot, new Vector2(field.Position.X + dx, y + dy)).Luminance < .75f * background.Luminance));
-                    Check(darkPixels == (index == steps.Length), $"{tile.Name} has dark pixels in '{part.Text}' only for its run's longest time");
+                    Check(darkPixels == (index == pair.Left.Length - 1), $"{tile.Name} has dark pixels in '{part.Text}' only for its run's longest time");
                 }
             }
             // The label boxes touched even when the narrow 1 left a large gap before the colon.
