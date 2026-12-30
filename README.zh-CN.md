@@ -40,6 +40,7 @@ Seedline 将无关的随机效果分开。例如，一场战斗中多洗一次�
 
 - **[分享对局](docs/history-comparison.md#share-runs)** — 导出对局时会附带可用的存档点，也可导入好友的对局进行路线对比或复盘。导入的对局不计入个人历史和统计。
 - **细看 / 对比** — 打开已结束且超过第一层的 Seedline 对局，可选择**单局查看**，或从各存档及导入的对局中选择[符合条件的同种对局](docs/history-comparison.md#partner-selection)进行对比。点击任一侧可更换对局。
+- **路线** — 将鼠标悬停在爱心图标上可查看[生命走势](docs/history-comparison.md#hp-trends)，悬停在计时器图标上可查看[每层用时](docs/history-comparison.md#time-per-floor)。
 - **[决策对比](docs/history-comparison.md#decisions-and-rewards)（实验性）** — 选中两局后，可切换**卡牌**、**药水**和**房间与奖励**，对比选项、选择和结果。这三页与[状态](docs/history-comparison.md#route-and-inventory)页（牌组和遗物）共用**只看差异**开关。
 - **房间详情** — 左击房间查看进入时的牌组和遗物，双击固定详情。在此处或对局历史中右击房间，可从该房间的存档点开始复盘。
 - **[复盘](docs/history-comparison.md#play-again)** — 从头复盘时，可选择**不保存**，也可指定一个存档保留复盘局。
