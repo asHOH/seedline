@@ -2950,7 +2950,7 @@ public class DecisionComparisonTests
         Assert.True(row.RightDetail.Menus![0][0].Picked);
         rewards[1]!["items"]![0]!["value"] = 12;
         Assert.True(Assert.Single(Gold(), r => r.LeftFloor == 3) is
-            { Difference: Difference.Offer, OfferChoice: null, Left: "14 Gold · Blocked", Right: "12 Gold" });
+        { Difference: Difference.Offer, OfferChoice: null, Left: "14 Gold · Blocked", Right: "12 Gold" });
         rewards.RemoveAt(1);
         Assert.True(Assert.Single(Gold(), r => r.LeftFloor == 3) is { Difference: Difference.Extra, LeftDetail.Status: "Blocked" });
     }
@@ -4547,7 +4547,7 @@ public class DecisionComparisonTests
         stats["potion_choices"] = null;
         other["sequence_steps"] = JsonNode.Parse("""[[1,"[\"potion effect\",\"ATTACK_POTION\"]",3,4,"blocked","advanced"]]""");
         Assert.True(Assert.Single(Differences(a, b)) is
-            { Difference: Difference.Choice, RightDetail.Potions: [{ Verb: "Blocked", Text: "POTION.ATTACK_POTION" }] });
+        { Difference: Difference.Choice, RightDetail.Potions: [{ Verb: "Blocked", Text: "POTION.ATTACK_POTION" }] });
         other["offers"]![0]!["actions"] = JsonNode.Parse("""[{"order":1,"items":[0],"result":"failed"}]""");
         var match = Assert.Single(Compare(skipped, b), r => r.Section == Section.PotionRewards);
         Assert.True(match is
