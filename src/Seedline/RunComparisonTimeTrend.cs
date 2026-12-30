@@ -76,7 +76,7 @@ internal sealed partial class RunComparisonScreen
             AddPart(text[..colon], minutesSize, HorizontalAlignment.Right, new string('0', colon));
             AddPart(text[colon..], secondsSize, HorizontalAlignment.Left, ":00");
         }
-        else AddPart(text, seconds == null ? minutesSize : secondsSize, HorizontalAlignment.Center, text);
+        else AddPart(text, minutesSize, HorizontalAlignment.Center, text);
         value.Size = new(width, TimeLabelHeight);
         return value;
     }

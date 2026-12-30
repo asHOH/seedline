@@ -1943,7 +1943,7 @@ public static partial class Probe
                 Check(TimeText(unknown.GetChild(0)) == "–" && unknown.Material == null &&
                     ((StyleBoxFlat)unknown.GetThemeStylebox("panel")).BgColor == ComparisonUi.Background,
                     "unknown floor times have no heat");
-                Check(TimeText(zero.GetChild(0)) == "0" && zero.Material == null &&
+                Check(TimeText(zero.GetChild(0)) == "0:00" && zero.Material == null &&
                     ((StyleBoxFlat)zero.GetThemeStylebox("panel")).BgColor == ComparisonUi.Background &&
                     zero.GetChild(0).GetChild<Label>(0).GetThemeColor("font_color") != ComparisonUi.Muted,
                     "a recorded zero retains colored digits without heat");
@@ -3624,7 +3624,9 @@ public static partial class Probe
             Check(((StyleBoxFlat)slower.GetThemeStylebox("panel")).BgColor.SrgbToLinear().Luminance + .05f < gold[147],
                 "the same long visit is dimmer alongside slower floors");
             slower.Free();
+            var fiveSeconds = SampleTile(0, 5);
             var one = SampleTile(1, 100);
+            var fraction = SampleTile(3, .4);
             var three = SampleTile(1, 225, 1);
             var eleven = SampleTile(4, 700);
             var longTile = SampleTile(7, 1319.7);
@@ -3647,14 +3649,19 @@ public static partial class Probe
             var mixed = longTile.GetChild<Control>(0);
             var minutes = mixed.GetChild<Label>(0);
             var suffix = mixed.GetChild<Label>(1);
-            var bare = At("TimeValue0_0_0").GetChild<Label>(0);
+            var zeroMinutes = fiveSeconds.GetChild(0).GetChild<Label>(0);
+            var seconds = fiveSeconds.GetChild(0).GetChild<Label>(1);
             static int SizeOf(Label l) => l.GetThemeFontSize("font_size");
             static float Baseline(Label l) => l.Position.Y + l.GetThemeFont("font").GetAscent(SizeOf(l));
-            Check(minutes.Text == "22" && suffix.Text == ":00" && SizeOf(minutes) > SizeOf(suffix) &&
-                SizeOf(suffix) == SizeOf(bare) && Math.Abs(Baseline(minutes) - Baseline(suffix)) <= 1 &&
-                Math.Abs(Baseline(bare) - Baseline(suffix)) <= 1,
-                "bare seconds and the colon and seconds after minutes share a smaller size and a common baseline");
-            foreach (var sample in new[] { one, three, eleven, longTile, wide })
+            Check(zeroMinutes.Text == "0" && seconds.Text == ":05" && minutes.Text == "22" && suffix.Text == ":00" &&
+                SizeOf(zeroMinutes) == SizeOf(minutes) && SizeOf(seconds) == SizeOf(suffix) && SizeOf(minutes) > SizeOf(suffix) &&
+                Math.Abs(Baseline(minutes) - Baseline(suffix)) <= 1 && Math.Abs(Baseline(zeroMinutes) - Baseline(seconds)) <= 1 &&
+                Math.Abs(Baseline(seconds) - Baseline(suffix)) <= 1 &&
+                seconds.GlobalPosition.X - fiveSeconds.GlobalPosition.X ==
+                    one.GetChild(0).GetChild<Label>(1).GlobalPosition.X - one.GlobalPosition.X,
+                "0:05 and 1:40 align their colons and keep the same sizes and baseline as 22:00");
+            Check(TimeText(fraction.GetChild(0)) == "<0:01", "a positive subsecond visit stays distinct from 0:00");
+            foreach (var sample in new[] { fiveSeconds, fraction, one, three, eleven, longTile, wide })
             {
                 var value = sample.GetChild<Control>(0);
                 var left = value.GetChild<Label>(0).GetRect();
@@ -3668,7 +3675,7 @@ public static partial class Probe
                 "short and long times share aligned rows");
             Check(!Shown("TimeTile1_1_14") && !Shown("TimeTile1_1_15"), "skipped floors have no heat tiles");
             Check(!Shown("TimeValue1_1_14") && !Shown("TimeValue1_1_15") &&
-                TimeText(At("TimeValue1_1_16")) == "1" && TimeText(At("TimeValue1_1_17")) == "11",
+                TimeText(At("TimeValue1_1_16")) == "0:01" && TimeText(At("TimeValue1_1_17")) == "0:11",
                 "the shorter act skips both Compass gaps and keeps its own rest and boss times");
         }
         void CheckHeat(int side)

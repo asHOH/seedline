@@ -37,8 +37,8 @@ internal static class RunFormat
     {
         if (seconds == null) return "–";
         var whole = (long)Math.Round(seconds.Value, MidpointRounding.AwayFromZero);
-        if (whole == 0 && seconds > 0) return "<1";
-        return whole < 60 ? whole.ToString(CultureInfo.InvariantCulture) : $"{whole / 60}:{whole % 60:00}";
+        if (whole == 0 && seconds > 0) return "<0:01";
+        return $"{whole / 60}:{whole % 60:00}";
     }
 
     internal static string RunDuration(SavedRun run)
