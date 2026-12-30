@@ -92,7 +92,11 @@ Longer visits have brighter tiles. All acts and both runs share one scale. Chang
 
 Times show minutes and seconds, rounded to the nearest second. **0:05** means five seconds. A positive time that would round to **0:00** appears as **<0:01**. The maximum displayed time is **99:59**.
 
-Time runs from floor entry to the next floor or the end of the run, including rewards and pauses. For the last boss, the clock stops at victory if the run recorded that time. Some older runs exclude pauses. A dash means the time is unknown. A blank means the run didn’t visit that room. The timer appears only when at least one floor has a recorded duration.
+A dash means the time is unknown. A blank means the run didn’t visit that room. The timer appears only when at least one floor has a recorded duration.
+
+Time runs from floor entry to the next floor or the end of the run, including rewards and pauses. For the last boss, the clock stops at victory if the run recorded that time. Some older runs exclude pauses.
+
+Reloading restores the clock to the saved time. If you abandon a run from the main menu, time after the last save doesn’t count.
 
 ## Decisions and rewards
 
