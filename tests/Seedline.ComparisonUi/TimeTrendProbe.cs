@@ -46,6 +46,8 @@ public static partial class Probe
             CheckHeartPlacement(screen);
             var timer = At("TimeTrend").GetGlobalRect();
             var heart = At("HpTrend").GetGlobalRect();
+            Check(At("TimeTrend").Size == new Vector2(44, 44) && At("HpTrend").Size == At("TimeTrend").Size,
+                "the timer and heart share a 44 by 44 hover area");
             Check(At("TimeTrend").AccessibilityName == NoticeText.Comparison("Time per floor") &&
                 timer.Position.X >= At("RouteAct0").GetGlobalRect().End.X + 11 &&
                 timer.End.X < heart.Position.X && timer.GetCenter().Y == heart.GetCenter().Y,
@@ -58,7 +60,7 @@ public static partial class Probe
         await Screenshot("time-trend-rest");
         Check(At("TimeTrend").SelfModulate == Colors.White && At("HpTrend").SelfModulate == Colors.White,
             "both trend icons use their original colors at rest");
-        Hover("TimeTrend");
+        Move(At("TimeTrend").GlobalPosition + Vector2.One);
         await Screenshot("time-trend");
         var highlight = At("TimeTrend").SelfModulate;
         Check(highlight.R > 1 && highlight.G > 1 && highlight.B > 1 && At("HpTrend").SelfModulate == Colors.White,

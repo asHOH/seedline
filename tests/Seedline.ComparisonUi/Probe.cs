@@ -3544,15 +3544,14 @@ public static partial class Probe
         var sprite = GD.Load<AtlasTexture>("res://images/atlases/ui_atlas.sprites/top_bar/top_bar_heart.tres");
         Check(icon.TextureNormal is AtlasTexture heart && heart.Atlas == sprite.Atlas && heart.Region == sprite.Region,
             "the HP preview uses the game's top-bar heart");
-        // Test a transparent corner inside the sprite, not the padding above it.
-        Move(icon.GlobalPosition + new Vector2(3, 34));
-        await Delay(.2);
-        Check(!Shown("HpChart0") && icon.SelfModulate == Colors.White,
-            "the heart excludes transparent corners from its hover area");
+        Move(icon.GlobalPosition - Vector2.One);
         await Screenshot("hp-trend-rest");
-        Move(icon.GetGlobalRect().GetCenter());
+        Check(!Shown("HpChart0") && icon.SelfModulate == Colors.White,
+            "the heart stays at rest outside its button");
+        Move(icon.GlobalPosition + new Vector2(3, 34));
         await Screenshot("hp-trend-chart");
-        Check(icon.SelfModulate.R > 1, "the heart brightens even without a timer");
+        Check(Shown("HpChart0") && icon.SelfModulate.R > 1,
+            "hovering a transparent corner of the heart button brightens it and shows the HP chart");
         var paired = RunComparisonScreen.LayoutHpChart(null, act: 0, peak: 125);
         Check(!paired.Overlaps(42, 102) && paired.Overlaps(42, 101),
             "touching icons for separate rooms stay apart, one HP closer they overlap");

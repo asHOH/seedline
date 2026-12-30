@@ -607,7 +607,6 @@ internal sealed partial class RunComparisonScreen
             Size = new(44, 44),
             TextureNormal = hp ? HeartTextures.Value.Full :
                 GD.Load<Texture2D>("res://images/atlases/ui_atlas.sprites/top_bar/timer_icon.tres"),
-            TextureClickMask = hp ? HeartMask.Value : null,
             IgnoreTextureSize = true,
             StretchMode = TextureButton.StretchModeEnum.KeepAspectCentered
         };
