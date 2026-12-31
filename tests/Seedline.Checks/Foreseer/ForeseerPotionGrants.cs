@@ -36,21 +36,26 @@ public static partial class Checks
             PotionRewards.Draw(player, "generic", pool, uniform: true);
             for (var i = 0; i < 3; i++) PotionRewards.Draw(player, "generic", pool);
 
-            var original = player.Potions.ToArray();
+            var original = player.PotionSlots.ToArray();
             var before = ForeseerState(run);
+            var batches = Batches.Count;
             string?[] tips = [];
             WithForeseerOption("FairModeEnabled", false, () =>
             {
-                var predict = AccessTools.Method(ForeseerType("OutOfCombat.RelicPickupPrediction"), "GetHoverTips");
-                var result = (IReadOnlyList<IHoverTip>)predict.Invoke(null, [player, relic])!;
+                var result = ForeseerTips("OutOfCombat.RelicPickupPrediction", player, relic);
                 tips = result.OfType<HoverTip>().Select(t => t.Title).ToArray();
             });
-            Assert(tips.Length == expected && before.SequenceEqual(ForeseerState(run)) && player.Potions.SequenceEqual(original),
+            Assert(Batches.Count == batches + 1 && Batches[^1].Attempts == (relic is AlchemicalCoffer ? 4 : 2),
+                $"{relic.Id} completes every acquisition attempt, including rejected grants");
+            var batch = Batches[^1];
+            Assert(tips.Length == expected && before.SequenceEqual(ForeseerState(run)) && player.PotionSlots.SequenceEqual(original),
                 $"{relic.Id} previews {expected} grants without changing live state");
 
             var preview = new PotionRewards.Preview(RunCheckpoints.Require(run));
             var unfiltered = preview.Copy();
-            Assert(unfiltered.PickReward(pool) == unfiltered.PickReward(pool), "the next two ordinary rewards repeat");
+            var first = unfiltered.PickReward(pool);
+            Assert(first == unfiltered.PickReward(pool) && first != unfiltered.PickReward(pool),
+                "the next two ordinary rewards repeat and the third differs");
             var attempts = new List<PotionModel>();
             // Reject the first attempt, then accept exactly the grants that gameplay will allow.
             preview.ProcureBatch(pool, expected + 2, potion =>
@@ -65,13 +70,21 @@ public static partial class Checks
             var pickup = relic.ToMutable();
             player.AddRelicInternal(pickup);
             await pickup.AfterObtained();
-            var actual = player.Potions.Except(original).ToArray();
-            Assert(actual.Select(p => p.CanonicalInstance).SequenceEqual(attempts.Skip(1).Take(expected)) &&
+            var actual = player.Potions.Where(p => !original.Contains(p)).ToArray();
+            Assert(batch.Slots.SequenceEqual(player.PotionSlots.Select(p => p?.Id)) &&
+                actual.Select(p => p.CanonicalInstance).SequenceEqual(attempts.Skip(1).Take(expected)) &&
                 tips.SequenceEqual(actual.Select(p => p.Title.GetFormattedText())),
-                $"{relic.Id} grants the predicted potions in order");
-            Assert(preview.PickReward(pool) == PotionRewards.Draw(player, "generic", pool).Model &&
-                preview.PickUniform(pool) == PotionRewards.Draw(player, "generic", pool, uniform: true).Model,
-                "the next ordinary and uniform rewards match gameplay after the batch");
+                $"{relic.Id} grants the predicted potions in order and in the predicted slots");
+            var reward = (PotionRewardContext)AccessTools.Constructor(typeof(PotionRewardContext),
+                [typeof(Player), typeof(IReadOnlyList<PotionModel>)]).Invoke([player, pool]);
+            var next = PotionRewards.Draw(player, "generic", pool).Model;
+            Assert(batch.Provider.PickPotionReward(reward).Value == next && preview.PickReward(pool) == next,
+                $"{relic.Id} continues the ordinary reward sequence after {expected} grants");
+            // Look past the repeated pair without consuming the next uniform reward's supply.
+            Assert(batch.Provider.PickPotionReward(reward).Value == preview.Copy().PickReward(pool),
+                "the second ordinary draw distinguishes a blocked batch from a single success");
+            Assert(preview.PickUniform(pool) == PotionRewards.Draw(player, "generic", pool, uniform: true).Model,
+                "the next uniform reward matches gameplay after the batch");
             RunManager.Instance.CleanUp();
         }
     }

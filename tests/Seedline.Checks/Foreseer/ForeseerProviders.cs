@@ -18,6 +18,7 @@ internal static class ForeseerProviders
     internal static Func<CombatState, CombatDecisionProvider?> Installed { get; private set; } = null!;
     internal static Func<IRunState, RunDecisionProvider?> InstalledRun { get; private set; } = null!;
     internal static List<(int Attempt, ModelId Id)> Grants { get; } = [];
+    internal static List<(int Attempts, ModelId?[] Slots, RunDecisionProvider Provider)> Batches { get; } = [];
     internal static int DropRolls { get; private set; }
     internal static int Attempts { get; private set; }
     internal sealed record Hit(int Attempt, string Source, int Candidates, uint? Target);
@@ -123,8 +124,18 @@ internal static class ForeseerProviders
             provider.OnRandomPotionProcured(context, potion);
         }
 
-        public override Decision<RandomPotionBatchHandler> ProcureRandomPotions(RandomPotionBatchContext context) =>
-            provider.ProcureRandomPotions(context);
+        public override Decision<RandomPotionBatchHandler> ProcureRandomPotions(RandomPotionBatchContext context)
+        {
+            var decision = provider.ProcureRandomPotions(context);
+            if (decision.Kind != DecisionKind.Handled) return decision;
+            return Decision<RandomPotionBatchHandler>.Handled(batch =>
+            {
+                decision.Value(batch);
+                // RF catches handler exceptions and keeps partial grants. Record only completed batches.
+                var attempts = (int)AccessTools.Field(typeof(RandomPotionBatch), "_index").GetValue(batch)!;
+                Batches.Add((attempts, context.Player.PotionSlots.Select(p => p?.Id).ToArray(), provider));
+            });
+        }
 
         public override Decision<bool> RollPotionReward(PotionRewardRollContext context)
         {
