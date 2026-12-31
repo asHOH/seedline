@@ -88,11 +88,9 @@ When Random Foreseer's clairvoyance reveals the [Crystal Sphere](../tests/Seedli
 
 #### Build and check
 
-In a separate checkout of [RF `759c0f8`](https://github.com/hotwords123/StS2.RandomForeseer/tree/759c0f8d049d2e2f549d9efedad9b17750daafd9), [configure `local.props`](https://github.com/hotwords123/StS2.RandomForeseer/blob/759c0f8d049d2e2f549d9efedad9b17750daafd9/README.en.md#build-from-source) and run `dotnet build .\RandomForeseer.csproj -c Release -o .\artifacts\build`.
+Extract [RF v0.21.3](https://github.com/hotwords123/StS2.RandomForeseer/releases/tag/v0.21.3) into `$rf` and [v0.20.1](https://github.com/hotwords123/StS2.RandomForeseer/releases/tag/v0.20.1) into `$legacy`. Each directory should contain the DLL, PCK and manifest. The checks call RF's internal prediction methods, so use the specified release even if another build exposes the same [public API](https://github.com/hotwords123/StS2.RandomForeseer/tree/v0.21.3/RandomForeseerCode/Api).
 
-Stage the built DLL, checkout manifest and [v0.20.1](https://github.com/hotwords123/StS2.RandomForeseer/releases/tag/v0.20.1) PCK in `$rf`. The release DLL lacks the API despite the matching version number. If exporting a fresh PCK, direct `dotnet publish -o` outside the installed game.
-
-Set `$game` to StS2 v0.115.0, `$ritsu` to the complete RitsuLib 0.6.23 package and `$legacy` to the extracted RF release. Use absolute paths outside the disposable `.cache/foreseer-host`. From the Seedline root run
+Set `$game` to StS2 v0.115.0 and `$ritsu` to the complete RitsuLib 0.6.24 package. Use absolute paths outside the disposable `.cache/foreseer-host`. From the Seedline root run
 
 ```powershell
 $packages = @{ GameDir = $game; RitsuLibDir = $ritsu; ForeseerDir = $rf }
@@ -107,10 +105,10 @@ foreach ($first in $false, $true) {
 
 Each run starts a fresh Steam-disabled process.
 
-- **Startup** checks that the adapter stays unloaded without RF or `ApiVersion`. Repeat `-ForeseerLegacyDir` with `5eee062`.
+- **Startup** checks that the adapter stays unloaded without RF or `ApiVersion`. To test providers without a version property, [build RF `5eee062`](https://github.com/hotwords123/StS2.RandomForeseer/blob/5eee062617966fdc5f30008ac373edecb4304c79/README.en.md#build-from-source), replace only the DLL in a copy of `$legacy` and pass that copy to `-ForeseerLegacyDir`.
 - **Baseline** disables both providers. The default run compares predictions with gameplay and checks state isolation, reloads and backend retries. Search `game.log` for `RF targeting per forecast` for paired timings and allocations.
 - **UI** checks Simplified Chinese hover tips and damage indicators. Screenshots appear beside `result.json`.
-- **[Workshop](https://github.com/hotwords123/StS2.RandomForeseer/blob/759c0f8d049d2e2f549d9efedad9b17750daafd9/docs/workshop-variant-distribution.md#workshop-package-structure)** checks use `-ForeseerWorkshopDir` in both load orders. Supply a bundle with the matching dispatcher and staged DLL and PCK in `lib/0.20.1/`. Keep `ForeseerDir` set to `$rf` for compilation.
+- **[Workshop](https://github.com/hotwords123/StS2.RandomForeseer/blob/v0.21.3/docs/workshop-variant-distribution.md#workshop-package-structure)** checks use `-ForeseerWorkshopDir` in both load orders. Supply the bundle root containing the dispatcher and `mod-variants.manifest`, with the release DLL and PCK in `lib/0.21.3/`. Keep `ForeseerDir` set to `$rf` for compilation.
 
 For a standalone test package, run `dotnet build src/Seedline -c Release --artifacts-path .cache/foreseer-build "-p:GameManagedDir=$game/data_sts2_windows_x86_64" "-p:ForeseerDir=$rf"`. Use only `Seedline.dll` and `Seedline.json` from `.cache/foreseer-build/bin/Seedline/release`.
 

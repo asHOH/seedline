@@ -32,11 +32,17 @@ public static partial class Checks
     private static Type ForeseerType(string name) =>
         typeof(PredictionApi).Assembly.GetType("RandomForeseer." + name, throwOnError: true)!;
 
-    private static IReadOnlyList<IHoverTip> ForeseerTips(string predictor, object input) =>
-        (IReadOnlyList<IHoverTip>)AccessTools.Method(ForeseerType(predictor), "GetHoverTips").Invoke(null, [input])!;
+    private static IReadOnlyList<IHoverTip> ForeseerTips(string predictor, params object[] inputs) =>
+        (IReadOnlyList<IHoverTip>)AccessTools.Method(ForeseerType(predictor), "GetHoverTips").Invoke(null, inputs)!;
 
-    private static IReadOnlyList<IHoverTip> ForeseerTips(MerchantPotionEntry entry) =>
-        ForeseerTips("OutOfCombat.MerchantRestockPrediction", entry);
+    private static IReadOnlyList<IHoverTip> ForeseerTips(MerchantPotionEntry entry)
+    {
+        // RF also previews using the stocked potion, even when no restock is available.
+        IReadOnlyList<IHoverTip> tips = [];
+        WithForeseerOption("PotionPredictionEnabled", false, () =>
+            tips = ForeseerTips("OutOfCombat.MerchantEntryPrediction", entry, true));
+        return tips;
+    }
 
     private static async Task CheckForeseer(bool first)
     {
@@ -177,7 +183,7 @@ public static partial class Checks
         var description = ForeseerOffer(entry);
         Assert(Offers[^1].Copied && Offers.Count == offersBefore + 1, "RF completed a copied-inventory prediction");
         var retry = new Harmony("Seedline.Checks.ForeseerRetry");
-        retry.Patch(AccessTools.Method(ForeseerType("OutOfCombat.Runtime.RuntimeMerchantRestockPrediction"), "TryPredict"),
+        retry.Patch(AccessTools.Method(ForeseerType("OutOfCombat.Runtime.RuntimeMerchantEntryPrediction"), "TryPredict"),
             postfix: new HarmonyMethod(typeof(Checks), nameof(RequestForeseerRetry)));
         try
         {
