@@ -58,7 +58,7 @@ internal static class HistoryCards
         foreach (var offer in run.Records?["offers"] as JsonArray ?? [])
         {
             if (offer?["at"] is not JsonArray { Count: 3 } at || offer["items"] is not JsonArray items) continue;
-            var floor = run.MapPointHistory.Take((int)at[0]!).Sum(a => a.Count) + (int)at[1]! + 1;
+            var floor = run.Floor((int)at[0]!, (int)at[1]!);
             foreach (var item in items)
             {
                 Add(floor, item?["original"]);
@@ -76,13 +76,13 @@ internal static class HistoryCards
             return CardModel.FromSerializable(saved);
         }
 
-        internal CardModel Changed(ModelId id, bool upgrade, int downgrades = 0)
+        internal CardModel Changed(ModelId id, bool upgrade, int downgrades = 0, RunComparisonInventory.UpgradeStep? step = null)
         {
             var entry = id.Entry == "DINGY_DAGGER" ? CheckpointInventories.Entries(Run.Records).GetValueOrDefault(Number) : null;
             return Read(new SerializableCard
             {
                 Id = id,
-                CurrentUpgradeLevel = RunComparisonInventory.ChangedLevel(id.ToString(), upgrade, entry, downgrades)
+                CurrentUpgradeLevel = RunComparisonInventory.ChangedLevel(id.ToString(), upgrade, entry, downgrades, step)
             });
         }
     }

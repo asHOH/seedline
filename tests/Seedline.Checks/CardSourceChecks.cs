@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.CardSelection;
 using MegaCrit.Sts2.Core.Commands;
@@ -144,6 +145,25 @@ public static partial class Checks
             glassPicks.Select(c => CardOffers.Info(c).Offer).Distinct().Count() == 1 &&
             glassPicks.Select(c => CardOccurrences.Info(c).Key).Distinct().Count() == 3,
             "Sea Glass sources all three rarity batches and assigns one offer's distinct acquisition keys");
+
+        foreach (var relic in new RelicModel[] { ModelDb.Relic<HeftyTablet>().ToMutable(), ModelDb.Relic<LeadPaperweight>().ToMutable() })
+        {
+            selector.PrepareToSelect(Array.Empty<int>());
+            await Obtain(relic);
+            var skipped = state.Comparison.Offers.Last(o => (string?)o!["kind"] == "reward" && (string?)o["source"] == relic.Id.ToString())!;
+            Assert((string?)skipped["state"] == "closed" && skipped["actions"]!.AsArray() is [JsonObject action] &&
+                (string?)action["alternative"] == "Skip" && action["items"]!.AsArray().Count == 0,
+                $"{relic.Id} records one explicit Skip without a claimed card");
+        }
+
+        var pending = selector.SetupForAsyncCardSelection();
+        var canceled = Obtain(ModelDb.Relic<LeadPaperweight>().ToMutable());
+        pending.SetCanceled();
+        try { await canceled; }
+        catch (OperationCanceledException) { }
+        var interrupted = state.Comparison.Offers.Last(o => (string?)o!["source"] == "RELIC.LEAD_PAPERWEIGHT")!;
+        Assert(canceled.IsCanceled && (string?)interrupted["state"] == "unresolved" && interrupted["actions"]!.AsArray().Count == 0,
+            "Canceling a picker leaves it unresolved without recording a skip");
 
         var previous = RewardsSet.testSelector;
         try

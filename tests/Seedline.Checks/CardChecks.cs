@@ -191,7 +191,8 @@ public static partial class Checks
             var freshSnapshot = RunManager.Instance.ToSave(null);
             var validBytes = RunCheckpoints.Encode(freshSnapshot);
             var invalid = System.Text.Json.Nodes.JsonNode.Parse(validBytes)!.AsObject();
-            invalid["players"]![0]!["deck"]![0]!["props"]!["strings"] = new System.Text.Json.Nodes.JsonArray();
+            Assert(invalid["players"]![0]!["deck"]![0]!["props"]!.AsObject().Remove("seedline_occurrence"),
+                "the checkpoint stores card occurrences outside the game's named properties");
             try
             {
                 RunCheckpoints.Decode(invalid.ToJsonString(), freshSnapshot.SchemaVersion);

@@ -6,6 +6,17 @@ $repo = Split-Path -Parent $PSScriptRoot
 $gameBuild = "$($release.version)/$($release.commit)"
 $fixture = Get-ComparisonFixture $Scenario $FixtureDir $gameBuild
 if (!$InspectionOnly -or $fixture.Policy -eq 'Host') { Assert-ComparisonFixtureBuild $fixture -Automated:(!$InspectionOnly) }
+$packs = @()
+if ($FixtureDir -and $Scenario -in 'inspection','run-sharing') {
+    $packs = @(foreach ($file in $fixture.Files) {
+        $path = "$($file.FullName).pack"
+        if (Test-Path -LiteralPath $path -PathType Leaf) { Get-Item -LiteralPath $path }
+    })
+    $requirePacks = $Scenario -eq 'inspection' -and !$InspectionOnly
+    if (($requirePacks -or $packs.Count) -and $packs.Count -ne $fixture.Files.Count) {
+        throw "$Scenario needs a matching .run.pack beside every .run file for room replay."
+    }
+}
 $defaultWindow = ($KeepOpen -or $InspectionOnly) -and $Scenario -eq 'standard' -and !$FixtureDir
 if ($defaultWindow) {
     $defaultLibrary = Get-ComparisonFixture inspection -GameBuild $gameBuild
@@ -116,9 +127,17 @@ if ($Scenario -eq 'discovery-sparse') {
     $older | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $path
 }
 $inspectionFixtures = @(Get-ChildItem -LiteralPath $historyDir -Filter '*.run' -File)
+if ($packs.Count) {
+    $inspectionFixtures += @($packs | Copy-Item -Destination $historyDir -PassThru)
+}
 if ($Scenario -eq 'cross-profile') {
-    Initialize-ComparisonProfiles $settingsDir
-    Assert-ComparisonFixtureBuild $fixture (Get-ChildItem -LiteralPath $settingsDir -Recurse -File -Filter '*.run')
+    try {
+        Initialize-ComparisonProfiles $settingsDir
+        Assert-ComparisonProfiles $fixture $settingsDir -InspectionOnly:$InspectionOnly
+    } catch {
+        Remove-ComparisonProfileStage $runDir
+        throw
+    }
 }
 if ($Scenario -eq 'reward-ordinals') {
     # Model a blocked gold gain on the disposable right-hand copy only.

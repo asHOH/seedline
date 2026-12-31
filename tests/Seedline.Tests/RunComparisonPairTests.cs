@@ -1,6 +1,5 @@
 using System.Text.Json.Nodes;
 using Xunit;
-using static Seedline.RewardCorrespondence.Outcome;
 
 namespace Seedline.Tests;
 
@@ -10,9 +9,17 @@ public sealed class RunComparisonPairTests
         JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "natural-drift", name + ".run")))!.AsObject();
 
     private static JsonObject Records(JsonObject run) => run["seedline_comparison"]!.AsObject();
-    private static RunComparisonPair.Side Side(JsonObject run) => RunComparisonPair.Side.History(run, Records(run));
+    private static RoomComparison ActTwo(JsonObject run) => RoomComparison.FromHistory(run, Records(run), 1);
     private static JsonObject[] Cards(JsonObject run, int point) => RunComparisonOffer.AtPoint(Records(run), 1, point)
         .Where(o => (string?)o["source"] == "CardReward.OnSelect").ToArray();
+
+    private static void AssertExactPair(RewardCorrespondence rewards, JsonObject left, JsonObject right)
+    {
+        var match = rewards.CardOffer(left)!;
+        Assert.Equal(RewardCorrespondence.MatchKind.Exact, match.Kind);
+        Assert.Same(right, match.Other.Record);
+        Assert.Same(left, rewards.CardOffer(right)!.Other.Record);
+    }
 
     [Fact]
     public void ACombatDropNeedsOneIdentifiablePotionInTheSameSubroom()
@@ -41,51 +48,14 @@ public sealed class RunComparisonPairTests
         var a = History("1796629169");
         var b = History("1796629186");
         var first = Cards(a, 1);
-        var original = Cards(b, 1).Single();
-        var later = Cards(b, 5).Single();
-        var current = Cards(a, 9).First();
-        var pair = new RunComparisonPair(Side(a), Side(b));
+        var pair = new RunComparisonPair(Records(a), Records(b));
 
         // Floor 19. Same initial offer, different decision. Only A rerolled.
-        Assert.Equal(VisitAgreement.Different, pair.CompareVisit(1, 1, 1));
-        Assert.Equal(Match, pair.Rewards.CompareCards(first[0], original).Result);
-        Assert.Same(later, pair.Rewards.CardOffer(first[1])!.Other.Record);
-        Assert.Equal(Match, pair.Rewards.CompareCards(first[1], later).Result);
-        Assert.Equal(7, RewardCorrespondence.SequencePosition(first[1])!.Index);
-
-        var shift = pair.Rewards.CompareCards(current, later);
-        Assert.Equal(ExplainedDifference, shift.Result);
-        Assert.Same(first[1], shift.EarlierReroll!.Record);
-        Assert.Equal(shift, new RunComparisonPair(Side(b), Side(a)).Rewards.CompareCards(later, current));
-        Assert.Equal(InsufficientEvidence, pair.Rewards.CompareCards(null, later).Result);
-        Assert.Equal(InsufficientEvidence, pair.Rewards.CompareCards(current.DeepClone().AsObject(), later).Result);
-    }
-
-    [Theory]
-    [InlineData("missing link")]
-    [InlineData("item parent")]
-    [InlineData("mixed offer")]
-    [InlineData("different upgrade")]
-    public void AGapAloneDoesNotProveAReroll(string change)
-    {
-        var a = History("1796629169");
-        var b = History("1796629186");
-        var reroll = Cards(a, 1)[1];
-        var current = Cards(a, 9).First();
-        var later = Cards(b, 5).Single();
-        switch (change)
-        {
-            case "missing link": reroll.Remove("parent"); break;
-            case "item parent": reroll["parent"]!["item"] = 0; break;
-            case "mixed offer":
-                current["items"]![0]!["entry"] = reroll["items"]![0]!["entry"]!.DeepClone();
-                Assert.Null(RewardCorrespondence.SequencePosition(current));
-                break;
-            case "different upgrade": later["items"]![0]!["value"]!.AsObject().Remove("current_upgrade_level"); break;
-        }
-        var result = new RunComparisonPair(Side(a), Side(b)).Rewards.CompareCards(current, later);
-        Assert.Equal(UnexplainedDifference, result.Result);
-        Assert.Null(result.EarlierReroll);
+        Assert.Equal(VisitAgreement.Different, ActTwo(a).Compare(1, ActTwo(b), 1));
+        AssertExactPair(pair.Rewards, first[0], Cards(b, 1).Single());
+        // B saw the replacement on floor 23 and A's next offer on floor 25.
+        AssertExactPair(pair.Rewards, first[1], Cards(b, 5).Single());
+        AssertExactPair(pair.Rewards, Cards(a, 9).First(), Cards(b, 7).Single());
     }
 
     [Fact]
@@ -95,28 +65,22 @@ public sealed class RunComparisonPairTests
         var longer = History("1796629186");
         var acts = shorter["map_point_history"]!.AsArray();
         while (acts.Count > 1) acts.RemoveAt(1);
-        Assert.Equal(VisitAgreement.InsufficientEvidence, new RunComparisonPair(Side(shorter), Side(longer)).CompareVisit(1, 0, 0));
-        Assert.Equal(VisitAgreement.InsufficientEvidence, new RunComparisonPair(Side(longer), Side(shorter)).CompareVisit(1, 0, 0));
+        var a = ActTwo(shorter);
+        var b = ActTwo(longer);
+        Assert.Equal(VisitAgreement.InsufficientEvidence, a.Compare(0, b, 0));
+        Assert.Equal(VisitAgreement.InsufficientEvidence, b.Compare(0, a, 0));
     }
 
     [Fact]
-    public void IncompleteVisitDoesNotEraseRecordedOffersOrRequireOtherActs()
+    public void MissingBeltEvidenceMakesOnlyTheVisitUnknown()
     {
         var a = History("1796629169");
         var b = History("1796629169");
-        var left = Records(a);
-        left["potion_belts"] = new JsonArray();
-        int projections = 0;
-        var pair = new RunComparisonPair(new(left, act =>
-        {
-            projections++;
-            Assert.Equal(1, act);
-            return RoomComparison.FromHistory(a, left, act);
-        }), Side(b));
-        Assert.Equal(Match, pair.Rewards.CompareCards(Cards(a, 1)[0], Cards(b, 1)[0]).Result);
-        Assert.Equal(0, projections);
-        Assert.Equal(VisitAgreement.InsufficientEvidence, pair.CompareVisit(1, 1, 1));
-        Assert.Equal(VisitAgreement.InsufficientEvidence, pair.CompareVisit(1, 9, 9));
-        Assert.Equal(1, projections);
+        var right = ActTwo(b);
+        Assert.Equal(VisitAgreement.Match, ActTwo(a).Compare(1, right, 1));
+        Records(a)["potion_belts"] = new JsonArray();
+        var pair = new RunComparisonPair(Records(a), Records(b));
+        Assert.Equal(VisitAgreement.InsufficientEvidence, ActTwo(a).Compare(1, right, 1));
+        AssertExactPair(pair.Rewards, Cards(a, 1)[0], Cards(b, 1)[0]);
     }
 }

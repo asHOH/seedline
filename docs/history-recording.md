@@ -2,12 +2,21 @@
 
 Record observations for [run comparison](comparison-rules.md) in independently versioned `seedline_comparison` (histories) and `seedline.comparison` (checkpoints) without modifying vanilla fields. Compact only Seedline histories, not global serialization.
 
+Personal `.run` files store `seedline_comparison` as the object below or as `br1:<UTF-8 byte count>:<base64url of Brotli-compressed JSON>` (8 MiB expanded limit). Shared runs, comparison reports and promoted fixtures keep the object. A damaged optional record leaves the native history readable.
+
 ## V1 JSON contract
 
 ```text
 Comparison = {
   schema_version: 1, complete: boolean,
   run_id?: uuid, reloads?: uint,
+  floor_entries?: [floor: uint, checkpoint_id: uuid][],
+  floor_victories?: [floor: uint, checkpoint_id: uuid][], history_revision?: uuid,
+  replay_source?: {run_id: uuid, floor: uint, victory?: true, reloads: uint, seconds: uint,
+                   wongo: int, kills: int, history?: HistoryId, history_revision?: uuid},
+  replay_prefix?: {run_id: uuid, start_time: int, import?: string, history_revision?: uuid,
+                   floor_entries?: [floor: uint, checkpoint_id: uuid][],
+                   floor_victories?: [floor: uint, checkpoint_id: uuid][]}[],
   trace_path?: [attempt: uuid, through_sequence: uint, expected_records?: uint][],
   environments: Environment[], map_coords: ([int,int]|null)[][],
   winged_boots_floors?: uint[],
@@ -90,11 +99,14 @@ Each snapshot appends its attempt's cutoff to a copy of the inherited `trace_pat
 - **Coverage.** `complete` requires recording and played-build provenance from creation. Only histories add `run_id` and `reloads` here. Record the initial environment and each change (`A→B→A`) with load count `reload`, next offer index `from` and `mods` sorted by ID excluding Seedline.
 - **Route & Boots.** Record `CurrentMapCoord` (`[col,row]` or `null`) at `AppendToMapPointHistory`. List Winged Boots destinations once in ascending floor order, only for travel that spends a charge.
 - **Checkpoints.** At `SaveRun`, `entry` uses the upcoming one-based floor. `victory` (including event combat) and `ancient` use the visited floor. Resuming discards later observations without adding rows or time.
+- **[Local floor archive](implementation.md#local-floor-archive).** Carry separate entry and combat victory IDs in increasing floor order, allowing gaps. A new save of the same kind on the same floor replaces that reference. History includes only visited floors, so abandoning from the menu can omit the saved destination. Each new history with either kind gets a fresh `history_revision`, even when a different ending replaces the same run. Rereading preserves it.
+- **[Floor replay](implementation.md#floor-replay).** Keep the route, clocks and observations through the chosen checkpoint, except retry clues. Start a fresh trace and archive with only that checkpoint. In checkpoints and history, `replay_source` records the immediate parent's run ID, selected floor and starting counts for reloads, run seconds, earned Wongo points and Test Subject kills. A victory start also sets `victory` to true. Only replays started from a completed history include its locator and revision.
+- **Earlier rooms.** Checkpoints alone retain `replay_prefix`, grouping earlier entry and victory IDs by the run that recorded them. Each fork retains existing local groups and adds the source's own IDs strictly before the selected floor. For an [import](implementation.md#shared-runs), start with only the IDs in that file and record its local filename in `import` alongside its `history_revision`. Older replays can recover earlier rooms from an exact source history revision.
 - **Floor times.** Store each floor's entry time, leaving unobserved floors `null`. Only non-event combat replaces a recorded entry with `[entry, victory]`. `floor_times` uses vanilla `run_time` seconds. `floor_times_ms` uses `elapsed_ms`, which includes pauses and freezes at final victory.
 - **Run time.** Save and resume `elapsed_ms` at each checkpoint, falling back to vanilla seconds. History uses the final snapshot or the last checkpoint on menu abandonment.
 - **Legacy timing.** `floor_times_ds` (`FloorTime[]`) and `run_time_ds` (integer) use tenths of a second. In 0.1.14, millisecond times excluded pauses.
 - **Belts & inventories.** Keep repeated checkpoints in save order. Omitted or `null` arrays and edits inherit the previous row. Store every belt slot (ID or `null`) on row 0 and on change. Live belts survive write failure. Deduplicate deck and relic snapshots in `states`, stripping only Seedline occurrence metadata. Each `Edit` replaces the slice between the common prefix and suffix, starting from empty on row 0.
-- **Reloads.** Count only `SetUpSavedSingleplayer` resumes, including those with no known checkpoint.
+- **Reloads.** Count `SetUpSavedSingleplayer` resumes, including those with no known checkpoint. Starting a floor replay keeps the checkpoint's total and locations without adding a reload. Continuing that replay counts normally.
 
 ### Combat and event pages
 
@@ -106,8 +118,10 @@ Each snapshot appends its attempt's cutoff to a copy of the inherited `trace_pat
 - **Observation:** Capture generated results before acquisition changes; never regenerate or advance RNG. `at` indexes `[act, map_history, room]` (`null` before map). Reuse offer addresses; fallback `["history", kind, source, n]` counts observations per kind/source run-wide. Preserve [offer grouping](../design/DESIGN.md#reward-offer-addresses), positions, and copies (`bundles` index `items`).
 - **Items:** Refresh available items only; freeze resolved items. Store `EventOption.TextKey` and relic snapshots (not localized titles). Pair transforms/trades with pre-mutation snapshots, never vanilla-list indices. Link rerolls to previous offer, Courier restocks to previous offer/item in that slot, and revealed grants to their option.
 - **Actions:** Reserve run-wide `order` before effects; split mixed outcomes under the same order. Alternatives use exact `CardRewardAlternative.OptionId` with empty `items`. Last action wins per item; otherwise `state` determines status (closed Fake Merchant leftovers are unclaimed). Failures/dismissal do not close offers; departure closes only the popped room/subroom, preserving parent offers after event combat and unfinished offers at death/abandonment.
-- **Relic card pickers.** Record every candidate from Hefty Tablet and Lead Paperweight as one reward per picker. Close the offer on selection or skip and attach the acquisition to the selected item. Hefty Tablet's Injury remains a separate grant. Older histories can identify individual draws without recording the full choice.
+- **Relic card pickers.** Record the full menu and the cards acquired. Record an explicit Skip for Hefty Tablet and Lead Paperweight, and a successful empty selection for Sea Glass when confirmed with no cards. Cancellation records neither. Hefty Tablet's Injury remains a separate grant. Older histories may lack the menu or the empty selection.
+- **Potion rewards.** Record each native refusal on that reward, including after a full-belt failure. A later pickup or a blocked reward isn’t a refusal.
+- **Pael’s Tooth.** Record the upgraded card as a grant from Tooth with its original entry. In older histories, attribute a generic `CardPileCmd.Add` grant to Tooth only when its entry matches a card stored at Pael.
 - **Dingy Rug.** Keep the replacement entry with its embedded original entry for [draw and group matching](comparison-rules.md#room-and-reward-numbers).
-- **Capture hooks.** Complete represented items once and record distinct resulting rewards separately. Scope direct grants to the source call. Mark in-combat potion grants `in_combat` and Lasting Candy's extra Power `lasting_candy`. Older rewards may identify it only by generation address. List consumed potions in `combat_hp_loss.potion_uses`.
+- **Capture hooks.** Complete represented items once and record distinct resulting rewards separately. Scope direct grants to the source call. Record relic pickups, including Ancient choices, when the relic enters the inventory, before its effect runs. Purchases and trades still use their own completion. Mark in-combat potion grants `in_combat` and Lasting Candy's extra Power `lasting_candy`. Older rewards may identify it only by generation address. List consumed potions in `combat_hp_loss.potion_uses`.
 
 See [save-size measurements](../research/comparison-save-size/README.md) for storage impact.

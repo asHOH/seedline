@@ -14,7 +14,7 @@ public static partial class Probe
         throw new InvalidOperationException("Injected monster skin failure");
     }
 
-    private static async Task CheckPortraitRetry(RunComparisonScreen.SavedRun run)
+    private static async Task CheckPortraitRetry(SavedRun run)
     {
         var patch = new Harmony("Seedline.Checks.PortraitRetry");
         var skin = AccessTools.Method(typeof(NCreatureVisuals), nameof(NCreatureVisuals.SetUpSkin));

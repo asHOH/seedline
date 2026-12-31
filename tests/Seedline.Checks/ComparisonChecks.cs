@@ -27,6 +27,7 @@ public static partial class Checks
                 records["complete"] = mode == "changed";
                 records["environments"]![0]!["game_build"] = previousBuild;
                 records["environments"]![0]!["seedline_version"] = "0.1.8";
+                if (mode == "changed") records["floor_entries"] = new JsonArray(new JsonArray(1, Guid.NewGuid().ToString()));
             }
             var loaded = RunCheckpoints.Decode(root.ToJsonString(), snapshot.SchemaVersion);
             if (mode != "missing") loaded.VisitedMapCoords.Add(new MapCoord(0, 0));
@@ -48,6 +49,9 @@ public static partial class Checks
                     AccessTools.Field(typeof(NMainMenu), "_readRunSaveResult").SetValue(menu, SaveManager.Instance.LoadRunSave());
                     menu.AbandonRun();
                     var history = JsonNode.Parse(JsonSerializationUtility.ToJson(recordedHistory!))!;
+                    Assert(before["floor_entries"] != null && history[RunHistoryLabels.ComparisonName]!["floor_entries"] == null &&
+                        history[RunHistoryLabels.ComparisonName]!["history_revision"] == null,
+                        "menu abandonment omits the unvisited destination and leaves no empty replay revision");
                     Assert(history[RunHistoryLabels.ComparisonName]!["elapsed_ms"]!.GetValue<long>() == before["elapsed_ms"]!.GetValue<long>(),
                         "main-menu abandonment ends at the saved checkpoint time");
                     Assert(JsonNode.DeepEquals(history[RunHistoryLabels.ComparisonName]!["environments"], before["environments"]) &&

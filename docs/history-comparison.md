@@ -1,13 +1,30 @@
 # Run comparison and replay
 
-Open a Seedline run in **Run History**. Choose **Inspect / compare** to review the route and inventory or [compare decisions](#decisions-and-rewards) with another run. To try another route yourself, choose [Play again](#play-again) directly in Run History.
+Once you unlock **Compendium**, open **Run History** and select a Seedline run. Choose **Inspect / compare** to review the route and inventory or [compare decisions](#decisions-and-rewards) with another run. To try another route yourself, choose [Play again](#play-again) directly in Run History.
 
-Runs that ended on floor 1 can qualify for replay but can’t be inspected or selected as partners.
+**Right-click a room** in Run History or Inspect / compare to [replay from that floor](#replay-from-a-floor). With a room focused, press **R**. Runs that ended on floor 1 can qualify for Play again but can’t be inspected, replayed from a room or selected as partners.
+
+## Share runs
+
+- **Export run** — Select one of your Seedline runs and choose a folder on your first export. Seedline remembers the folder across profiles on this device. On desktop, the file manager shows the new `.seedline` file. On Android, choose a subfolder of Downloads and look for the file at the path shown in the game. Use the folder icon on **Export run** to export to a different folder and make it the default.
+- **Import file** — Choose a file or drag one `.seedline` file onto Run History. You can also import from **Pause → Compendium → Run History** during a run. A down arrow into a tray marks imports in comparisons, room replay and the live map.
+
+When you have both personal and imported runs, check **View shared runs** to browse imports. Uncheck it to return to your own runs. Reimporting the original file opens your copy or restores it if damaged. Unreadable or different intact copies stay untouched.
+
+After a transfer, check the message below the buttons. An export showing **3/5 checkpoints** includes three of the five recorded checkpoints. A file with none can still qualify for comparison and Play again, but you can’t replay from a room in that file.
+
+Imports are read-only copies shared by your profiles on this device. They stay out of personal history, statistics and Steam Cloud. If you save a replay, the new run belongs to the profile you choose.
+
+If the checkpoint format is too new, you can still view the run and use it for comparisons it qualifies for. If the comparison format is too new, you can only view the history. Replaying a room requires a compatible game build and Seedline version even when the file includes checkpoints.
+
+Share only with people you trust. The file includes the run history and available saves, which can contain data from other mods. If a game update makes an import unreadable, ask the sender to export it again on your game version.
 
 ## Partner selection
 
-Run History lists the active profile’s runs. Seedline looks for the newest eligible partner across all available profiles, including enabled [Better Save Slots](compatibility.md#integrated-mods). A profile icon marks other profiles, with numbers for slots above 3. Viewing a run never switches profiles or changes its history.
+Your personal history lists the active profile’s runs. Seedline looks for partners among imports and across all available profiles, including enabled [Better Save Slots](compatibility.md#integrated-mods). A profile icon marks other profiles, with numbers for slots above 3. Viewing a run never switches profiles or changes its history.
 
+- Seedline normally selects the newest matching playthrough. It pairs an import with a copy of the same run only if no other playthrough matches. You can still select either copy yourself.
+- For a [room replay](#replay-from-a-floor), Seedline selects the original run instead. If you started from the live map or the original is missing or ineligible, you can choose a match manually.
 - Choose a run on either side to replace it. Changing the left run keeps the right one if it still qualifies. Otherwise Seedline searches again. Choose **Single run** on the right to inspect one run, or continue alone if no partner qualifies.
 - You can start browsing immediately. Inspecting a room or item, scrolling or opening a selector stops the automatic search. Open a selector to load more runs.
 - Both runs must be single-player Seedline runs with the same seed, character, modifier settings and Ascension group (A0, A1–6 or A7–10). Standard and Dread can pair. Daily and Blitz cannot. Auto-Anthonyology’s balance setting must match, though adjusted cards can differ.
@@ -15,19 +32,31 @@ Run History lists the active profile’s runs. Seedline looks for the newest eli
 
 ## Route and inventory
 
-Gold marks the left run, blue the right. A white outline marks a shared room. Hover an act title to see the routes on the map, side by side if the layouts differ. Hover a room to find [related visits](comparison-rules.md#routes-and-room-highlights) in the other run. A reward can turn up on a different floor or even in another act.
+Gold marks the left run, blue the right. A white outline marks a shared room. Hover the circled **?** below the heart for room controls.
+
+Hover an act title to see the routes on the map, side by side if the layouts differ. Hover a room to find [related visits](comparison-rules.md#routes-and-room-highlights) in the other run. A reward can turn up on a different floor or even in another act.
 
 **Click a room** to see your inventory on entry, before the room’s effects. Each run keeps its own item order without gaps for the other run. The heading shows both floors if they differ. **No node** means there’s no corresponding visit. **Entry not recorded** means the visit is known but its inventory is missing.
 
 In Inventory, press **←** or **→** to move one route column at a time across acts. From **Final**, press **←** to inspect the last room. Press **→** there to return to Final, or click the floor number or the selected room from any floor.
 
-Only Final lines up the two inventories. A dot opposite a relic or a dash opposite a card means there’s no match. Totals count what you still have. Removed items appear from the next floor onward.
+With two runs selected, the funnel toggles **Differences only** across Inventory and all three decision tabs. A split gold and blue underline shows it’s on. Changing the filter returns each list to the top. Otherwise each tab remembers its scroll position. Swapping runs keeps the tab and filter.
+
+In **Final** and filtered room entries, **×** means the runs chose different options at the same Ancient, event or card reward and only this run kept the item. Hover it to highlight the other pick. **+** marks other items unique to that run, including a removed card that never appeared in the other run’s deck.
+
+Relics stay in pickup order. A lost relic dims in place. If it was replaced, the new relic appears when you picked it up.
+
+When you compare two runs in **Final**, copies of the same card sit together. The original comes first, followed by upgraded copies, enchanted copies and copies with both changes. Extra copies, upgrades and enchantments alone don’t count as unique.
+
+Icons after a card name compare all copies of a card that appeared in both decks. Overlapping squares mean this run kept more copies. Double chevrons mean more upgraded copies or a higher upgrade level. Sparkles flag extra copies with a particular enchantment and strength. Both runs can show sparkles if their enchantments differ. A trash can means more copies were removed or transformed away.
+
+The filter compares each version of a card separately. If both runs have one Strike+ but different numbers of Strike, you’ll see both stacks of Strike and neither Strike+. It also keeps removal differences, unique relics and the other pick from a linked choice. If one entry is missing, the other stays visible in full. Totals always count everything you still have. Removed items appear from the next floor onward.
 
 Hover a card or relic in Inventory to preview it and find where either run gained or lost it. Click to inspect it. Hover a room to highlight gains, losses and upgrades. Hover a gained or lost relic in room details to locate it in that run’s inventory.
 
 ### Pin rooms
 
-Right-click a room to pin or unpin its details. A shared room fills both sides, or just the empty side if one is pinned. Pinning another room on the same side replaces the pin. Use each panel’s pin or close button to change that side alone.
+Double-click a room to pin or unpin its details. A shared room fills both sides, or just the empty side if one is pinned. Pinning another room on the same side replaces the pin. Use each panel’s pin or close button to change that side alone.
 
 Drag panels to move them. With one pinned, hover or click another room to preview it alongside. With both pinned, hovering highlights matches without replacing either panel. Pins stay open across tabs. The on-screen Back button or Escape dismisses them before closing comparison.
 
@@ -41,9 +70,23 @@ Changing tabs, floors or pins after going back clears the forward steps. Scrolli
 
 ### HP trends
 
-Hover the heart above the route to trace exit HP. Numbers appear at the start of each act and whenever HP changes. The higher value sits above the room icons, the lower below. A single white number means both runs had the same HP.
+Hover the heart to the right of the route to trace exit HP. Numbers appear at the start of each act and whenever HP changes. The higher value sits above the room icons, the lower below. A single white number means both runs had the same HP.
 
 Colors show absolute HP up to 20, then how close you were to full health. In **Single run**, red fades through orange to green. With two runs, follow the yellow and blue lines. Equal vertical distances mean equal HP changes within a chart.
+
+### Time per floor
+
+Hover the timer beside the heart to see how long you spent on each floor. The left run is gold above the rooms and the right run is blue below. Where the routes split, the room icons follow the same order.
+
+Longer visits have brighter tiles. All acts and both runs share one scale. Changing the selected runs can affect how bright visits longer than **1:30** appear.
+
+Times show minutes and seconds, rounded to the nearest second. Half seconds round up, so 59.5 seconds appears as **1:00**. The maximum displayed time is **99:59**.
+
+A dash means the time is unknown. A blank means the run didn’t visit that room. The timer appears only when at least one floor has a recorded duration.
+
+Time runs from floor entry to the next floor or the end of the run, including rewards and pauses. For the last boss, the clock stops at victory if the run recorded that time. Some older runs exclude pauses.
+
+Reloading restores the clock to the saved time. If you abandon a run from the main menu, time after the last save doesn’t count.
 
 ## Decisions and rewards
 
@@ -59,7 +102,9 @@ With two runs selected, choose the cards, flask or chest below the route. The ch
 | + Extra | Only the run in that color had this opportunity. |
 | ? Unknown | The record is incomplete or the match is ambiguous. |
 
-The funnel turns on **Differences only** across all three tabs. It hides matching rows and returns each list to the top. Different offers stay visible even when the choices match. A match stays with a related difference in a shop or linked potion group. The split gold and blue underline shows filtering is on. Each tab remembers its scroll position. Swapping runs keeps the tab and filter. Inventory disables the funnel without clearing it.
+The [Differences only](#route-and-inventory) funnel hides matching rows. Different offers stay visible even when the choices match. A match stays with a related difference in a shop or linked potion group.
+
+If Sozu blocks a potion or Ectoplasm blocks gold, **Blocked** counts as a skip.
 
 - Hover a row to locate its rooms. Hover a floor or room icon to inspect that visit. A shared icon previews both. Hover a route node to highlight visible matches and other tabs with matching rows under the current filter.
 - Hover an item to preview it. Click a card or relic for details and use the arrows to browse that row. Hovering can reveal a relic’s description even if your profile hasn’t discovered it. Click a potion for its rarity and tips.
@@ -73,6 +118,8 @@ Read one offer per row. Shared options appear once. Changed options stack with g
 
 **Unopened** marks a card reward left behind without a recorded action. It counts as **Skip** for comparison, but only an explicit skip highlights Skip. An unfinished choice selects neither.
 
+**No cards** means the player confirmed Sea Glass without selecting any cards.
+
 **Sacrifice** and **Reroll** can match a skip by someone who had neither Pael’s Wing nor Driftwood. Follow a curved arrow to the replacement offer. Each offer has its own verdict. When rerolls lead to different rows, follow each run’s colored arrows. White links a shared reroll to a shared replacement.
 
 ### Potions
@@ -82,6 +129,10 @@ Read one offer per row. Shared options appear once. Changed options stack with g
 Read across for the same drop check. **No drop** means a recorded miss. **Early drop** means one run received the same draw on an earlier check. Follow the curved band to compare what each player did with that potion. **Dropped** means the action appears with other belt changes.
 
 **Left** means unclaimed without a confirmed skip. **Lost** means a potion disappeared without a confirmed discard. A dash means no corresponding action. A **?** beside a known pickup can mean the history doesn’t show what the player kept.
+
+If one run offers two potions together and the other offers them in separate fights, each potion can still match when the records show what happened to it. The same floor can appear on both rows.
+
+If you take one of two identical potions offered together, the comparison puts the pickup first and the skip second, whichever copy you clicked. A confirmed replacement shows the potion you discarded beside the one you took.
 
 Hover a pickup to find where that copy was used or discarded, or follow the link backward. The tip names both floors even if the other row is offscreen or filtered out. Each side of a replacement has its own link.
 
@@ -96,6 +147,8 @@ The Courier marks restocks, including unsold replacements. **Loot** marks a reli
 A card after Smith shows the upgrade. Different healing amounts can still match. A result mark flags a confirmed Rest bonus on just one side. Dimmed buttons may have been unavailable.
 
 On the right, inspect the recorded options and targets for each Ancient or event. Parentheses group automatic results. Slippery Bridge, Endless Conveyor and Abyssal Baths give each decision a row. Slashes separate grouped steps at other events.
+
+At Wongos, Leave shows the card that lost an upgrade. If you bought a Mystery Ticket, follow the arrow to the floor and relics it offered. Hover that floor to inspect the fight. Check **Relic rewards** to see which relics each player took.
 
 ### Relics and other rewards
 
@@ -132,22 +185,49 @@ Hover a card group for its source, names and group number. **No Rares** can incl
 
 Hover separately drawn cards for their own positions, including Lasting Candy’s Power and extra Rares. Dingy Rug replacements keep the original positions. Transformations and direct additions share a count within each pool. In card reward tips, green names mean cards that entered your deck. See [how numbers are assigned](comparison-rules.md#room-and-reward-numbers).
 
+## Replay from a floor
+
+Start a separate Custom Run from a room you visited. To leave floor 19 by another path, replay floor 19. For a shared room, choose the run by its date and a distinguishing detail such as Ascension or outcome. Otherwise the source is shown automatically.
+
+**Room entry** starts when you enter the room. **After combat** resumes before any rewards, without repeating the fight or counting it again. The boss that ends the run only offers room entry.
+
+The heart beside the room icon shows your HP at the selected checkpoint. **Replay** stays disabled until the checkpoint loads. If you see **Could not load checkpoint**, choose another run or checkpoint. To retry, reselect the checkpoint or reopen the room.
+
+Starting a replay keeps the reload count up to that checkpoint. Only continuing the replay adds a reload.
+
+The two choices appear when at least one run recorded a playable post-combat checkpoint for that room. If the selected run has only one checkpoint, it’s selected automatically and both choices are disabled.
+
+While playing, choose **Replay from room…** below the map legend. Pick a recorded visit from any act you’ve reached. This works with random seeds too, even with Compare off. Right-click still draws on the live map.
+
+Your original run stays at its usual **Continue** checkpoint, just like Save & Quit. To return, switch back to its profile if needed and choose **Continue**. You can’t start another replay inside a disposable run.
+
+- **Do not save** starts a disposable replay without needing a free profile. It adds no save, history or progress. Choose **Exit replay** in Pause to leave. Winning, losing or closing the game also ends the replay. If you see **Rewind conflict**, choose an available profile instead. See [Rewind compatibility](compatibility.md#integrated-mods).
+- **A profile** keeps its own Continue and history. With [Seedline enabled](compatibility.md#saves), only new visits, playtime and earnings count toward progress. The destination stays active. This choice does not change your Play again preference.
+
+You need a compatible checkpoint on this device. A synced history alone isn’t enough. An imported run uses only the checkpoints in its file.
+
+While playing a saved replay, you can also pick recorded rooms before its starting floor. Its own Run History and any export of that replay only offer rooms from that floor onward. If an older replay shows **not recorded**, try the original Run History.
+
 ## Play again
 
-Start a fresh Custom Run with the original seed, character, acts, mode, Ascension and modifiers. The game build must be compatible with your installation. Enable Auto-Anthonyology for balance-adjusted runs. Seedline restores the switch with a fresh card pool. Match other mod settings yourself.
+Start a fresh Custom Run with the original seed, character, acts, mode, Ascension and modifiers. **Play again** appears only if the game build is compatible and Seedline can restore the starting settings. Enable Auto-Anthonyology for balance-adjusted runs. Seedline restores the switch with a fresh card pool. Match other mod settings yourself.
 
-Choose the current profile, another profile or an empty slot. Confirming switches to that profile and leaves it active for **Continue**. It receives the save, history and some statistics. Replays leave win streaks and Ascension progress unchanged.
+Choose **Do not save** to play without adding a save, history or progress, even if every profile has an unfinished run. Choose **Exit replay** in Pause to leave. If Play again has a remembered profile, use the profile icon to choose **Do not save** just this once.
 
-- **Remember** saves the destination for the profile you replay from. Use the profile icon to change it. To choose each time, uncheck **Remember** and start a replay. If your saved destination is [hidden until restart](compatibility.md#integrated-mods), leaving **Remember** unchecked keeps your default. **Settings → General → Seedline → Reset prompts** clears it without starting a run and restores hidden notices.
-- A single-player save blocks only its own profile. Choose another destination once or cancel without changing your default. If either profile was deleted or replaced, Seedline asks again. During a run you can inspect history but can’t start a replay.
+To keep the replay, choose the current profile, another profile or an empty slot. Confirming switches to that profile and leaves it active for **Continue**. It receives the save, history and some statistics. Replays leave win streaks and Ascension progress unchanged.
+
+- **Remember** saves the destination for the profile you replay from. Use the profile icon to change it. To choose each time, uncheck **Remember** and start a replay in a profile. If your saved destination is [hidden until restart](compatibility.md#integrated-mods), leaving **Remember** unchecked keeps your default. **Settings → General → Seedline → Reset prompts** clears it without starting a run and restores hidden notices.
+- A single-player save blocks only its own profile. Choose another destination once or cancel without changing your default. If either profile was deleted or replaced, Seedline asks again. During a run you can inspect history but can’t start a replay from it.
 
 ## Live map comparison
 
-**Play again** selects the original run as **Partner**, even across profiles or outside the latest ten runs. The exception is a floor-1 replay, which starts with comparison off and no partner. For these replays or manual seeds, turn on **Compare** and choose a match from the ten most recent runs across profiles.
+On manually seeded runs and replays, **Compare** appears below the map legend when Seedline finds a partner. It checks all imports and the ten newest personal runs across profiles. For **Play again** and room replays from history, Seedline selects the original run if it qualifies, even outside the latest ten.
+
+Turn on **Compare** to choose a partner. A warning triangle beside the result means the game build is unverified or Seedline versions may affect the comparison. Open the partner list for details. For room replays, pick one yourself if you started from the live map or the original run is missing or ineligible.
 
 The map shows earlier partner visits by default. **Full route** reveals the rest of the act. Hover a visited room or visible partner room for details. Green means both completed visits agree. Blue also covers unfinished visits and missing evidence. A matching decision alone doesn’t make the room green. See [live map agreement](comparison-rules.md#live-map-agreement).
 
-Turning comparison off and on or continuing on the same device preserves the partner and route settings while the history is available. With **Compare** on, you can open comparison at victory or defeat past floor 1.
+Turning comparison off and on or continuing on the same device preserves the partner and route settings while the history is available. If a saved run ends in victory or defeat past floor 1, you can open comparison with **Compare** on and a partner selected.
 
 ## Reporting a difference
 

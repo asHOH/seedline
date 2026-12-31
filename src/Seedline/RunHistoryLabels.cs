@@ -35,7 +35,18 @@ internal static class RunHistoryLabels
         if (RunCheckpoints.Find(run) is { } state)
         {
             marked.AddOrUpdate(history, marker);
-            comparisons.AddOrUpdate(history, state.Comparison.ToHistory(state.RunId, run.NumReloads));
+            var records = state.Comparison.ToHistory(state.RunId, run.NumReloads);
+            // A menu abandonment can end before the saved destination became a visit.
+            foreach (var point in Enum.GetValues<ReplayPoint>())
+            {
+                var field = ComparisonState.CheckpointField(point);
+                if (records[field] is not JsonArray rows) continue;
+                var visits = run.FloorReached;
+                while (rows.Count > 0 && rows[^1]![0]!.GetValue<int>() > visits) rows.RemoveAt(rows.Count - 1);
+                if (rows.Count == 0) records.Remove(field);
+                else records["history_revision"] ??= Guid.NewGuid().ToString();
+            }
+            comparisons.AddOrUpdate(history, records);
         }
         return history;
     }
@@ -49,13 +60,31 @@ internal static class RunHistoryLabels
         return Encoding.UTF8.GetString(stream.ToArray());
     }
 
+    private static string SerializePersonalHistory(RunHistory history)
+    {
+        if (!IsSeedline(history) || ComparisonRecords(history) is not { } records ||
+            !RunComparisonData.KnownSchema(records) || PackedComparison.Pack(records) is not { } packed)
+            return SerializeHistory(history);
+        var root = JsonSerializer.SerializeToNode(history, JsonSerializationUtility.GetTypeInfo<RunHistory>())!;
+        root[ComparisonName] = packed;
+        return root.ToJsonString();
+    }
+
     [HarmonyPatch(typeof(RunHistorySaveManager), nameof(RunHistorySaveManager.SaveHistory))]
     private static class Compact
     {
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) =>
             RewardPatches.Replace(instructions, m => m.DeclaringType == typeof(JsonSerializationUtility) &&
                 m.Name == nameof(JsonSerializationUtility.ToJson),
-                AccessTools.Method(typeof(RunHistoryLabels), nameof(SerializeHistory)));
+                AccessTools.Method(typeof(RunHistoryLabels), nameof(SerializePersonalHistory)));
+
+        private static void Postfix(RunHistory history)
+        {
+            if (!IsSeedline(history) || ComparisonRecords(history) is not { } records ||
+                !RunComparisonData.KnownSchema(records) || !Guid.TryParse((string?)records["run_id"], out var runId)) return;
+            var ids = ComparisonState.PackOrder(records);
+            if (ids.Length > 0) FloorArchive.Enqueue(runId, archive => archive.Pack(ids));
+        }
     }
 
     [HarmonyPatch(typeof(RunHistoryUtilities), nameof(RunHistoryUtilities.CreateRunHistoryEntry))]
@@ -99,6 +128,7 @@ internal static class RunHistoryLabels
             comparison.Get = history => comparisons.TryGetValue((RunHistory)history, out var records) ? records : null;
             comparison.Set = (history, value) =>
             {
+                if (value is JsonValue packed) value = PackedComparison.Unpack(packed, out _);
                 if (value is JsonObject records && CanStore(records))
                     comparisons.AddOrUpdate((RunHistory)history, records);
                 else
@@ -151,6 +181,18 @@ internal static class RunHistoryLabels
             };
         }
         label.SetMeta(CopyableSeed, seed);
+    }
+
+    [OptionalPatch("RunHistoryLabel")]
+    [HarmonyPatch(typeof(NRunHistoryPlayerIcon), nameof(NRunHistoryPlayerIcon.LoadRun))]
+    private static class AscensionNumber
+    {
+        private static void Prefix(RunHistory history, MegaLabel ____ascensionLabel, TextureRect ____ascensionIconStandard)
+        {
+            if (history.GameMode == GameMode.Dread) return; // Dread shows a streak instead.
+            // The native label can start just 14 px wide in Chinese. Let both digits fit before autosizing.
+            ____ascensionLabel.CustomMinimumSize = new(____ascensionIconStandard.Size.X, 0);
+        }
     }
 
     [OptionalPatch("RunHistoryLabel")]

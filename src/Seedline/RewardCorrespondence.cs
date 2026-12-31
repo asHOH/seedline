@@ -5,9 +5,7 @@ namespace Seedline;
 // One selected pair. Keys are the actual records used by the room panels, never display indices.
 internal sealed class RewardCorrespondence
 {
-    internal sealed record Offer(JsonObject Record, int Act, int Point, int Index);
-    internal enum Outcome { InsufficientEvidence, Match, UnexplainedDifference, ExplainedDifference }
-    internal readonly record struct CardComparison(Outcome Result, Offer? EarlierReroll = null);
+    internal sealed record Offer(JsonObject Record, int Act, int Point);
     internal sealed record Sequence(string Scope, string? Category);
     internal sealed record Position(Sequence Sequence, long Index);
     internal sealed record Draw(Offer Offer, JsonObject Item);
@@ -18,7 +16,7 @@ internal sealed class RewardCorrespondence
     private readonly Dictionary<JsonObject, Match<Offer>> offers = [];
     private readonly Dictionary<JsonObject, Match<Draw>> draws = [];
     internal Match<Offer>? CardOffer(JsonObject offer) => offers.GetValueOrDefault(offer);
-    internal bool UniqueCardOffer(JsonObject offer) => a.Unique(offer) != null || b.Unique(offer) != null;
+    internal bool UniqueCardOffer(JsonObject offer) => a.UniqueCardOffer(offer) || b.UniqueCardOffer(offer);
     internal Match<Draw>? Item(JsonObject item) => draws.GetValueOrDefault(item);
     internal bool UniqueDraw(JsonObject item) => a.UniqueDraw(item) || b.UniqueDraw(item);
 
@@ -40,17 +38,6 @@ internal sealed class RewardCorrespondence
             draws[x.Item] = new(y, kind);
             draws[y.Item] = new(x, kind);
         }
-    }
-
-    // The caller selects two offers (e.g. in corresponding rooms). This is independent
-    // of whether both rooms have exit checkpoints and of what the player chose.
-    internal CardComparison CompareCards(JsonObject? left, JsonObject? right)
-    {
-        if (a.Unique(left) is not { } x || b.Unique(right) is not { } y)
-            return new(Outcome.InsufficientEvidence);
-        if (CompareOffer(x.Record, y.Record) == MatchKind.Exact) return new(Outcome.Match);
-        var reroll = EarlierReplacement(a, x, y) ?? EarlierReplacement(b, y, x);
-        return reroll == null ? new(Outcome.UnexplainedDifference) : new(Outcome.ExplainedDifference, reroll);
     }
 
     private static MatchKind CompareOffer(JsonObject x, JsonObject y)
@@ -81,23 +68,6 @@ internal sealed class RewardCorrespondence
         card.Remove("current_upgrade_level");
         card.Remove("enchantment");
         return card;
-    }
-
-    // Establish only a single skipped position. An ordinal gap alone proves no cause.
-    private Offer? EarlierReplacement(Recorded run, Offer current, Offer other)
-    {
-        if (CardOffer(other.Record) is not { Kind: MatchKind.Exact, Other: var replacement } ||
-            replacement.Index >= current.Index ||
-            run.Unique(RunComparisonOffer.RerollParent(replacement.Record, replacement.Index)) is not { } original ||
-            CardOffer(original.Record) is not { Other: var baseline } || baseline.Index >= other.Index ||
-            (string?)baseline.Record["state"] != "closed") return null;
-
-        var before = SequencePosition(original.Record);
-        var used = SequencePosition(replacement.Record);
-        var now = SequencePosition(current.Record);
-        var expected = SequencePosition(other.Record);
-        return used != null && used == expected && before?.Sequence == used.Sequence && now?.Sequence == used.Sequence &&
-            before.Index == used.Index - 1 && used.Index == now.Index - 1 ? replacement : null;
     }
 
     // A Rug replacement keeps the original draw's place. Keep its actual address for item matching.
@@ -149,29 +119,13 @@ internal sealed class RewardCorrespondence
             ? new(draw.Parts, false) : null;
     }
 
-    // Only a position shared by every draw can explain a shift between whole offers.
-    internal static Position? SequencePosition(JsonObject offer)
-    {
-        if ((string?)offer["kind"] != "reward" || offer["items"] is not JsonArray { Count: > 0 } items) return null;
-        var address = ReadCardGroup(offer);
-        if (address == null) return null;
-        Position? position = null;
-        foreach (var item in items)
-        {
-            if (ReadCardDraw(item)?.Group(address) is not { } group || position != null && position != group) return null;
-            position = group;
-        }
-        return position;
-    }
-
     private sealed class Recorded
     {
-        internal Offer? Unique(JsonObject? row) =>
-            row?["address"] is JsonValue key && key.TryGetValue<string>(out var address) &&
-            Offers.GetValueOrDefault(address) is { } found && ReferenceEquals(found.Record, row) ? found : null;
-
         internal readonly Dictionary<string, Offer?> Offers = [];
         internal readonly Dictionary<(string Type, string Entry), Draw?> Draws = [];
+        internal bool UniqueCardOffer(JsonObject row) =>
+            row["address"] is JsonValue key && key.TryGetValue<string>(out var address) &&
+            ReferenceEquals(Offers.GetValueOrDefault(address)?.Record, row);
         internal bool UniqueDraw(JsonObject item) =>
             ReferenceEquals(Draws.GetValueOrDefault(((string)item["type"]!, (string)item["entry"]!))?.Item, item);
     }
@@ -180,11 +134,12 @@ internal sealed class RewardCorrespondence
     {
         var index = new Recorded();
         if (!RunComparisonData.KnownSchema(records) || records?["offers"] is not JsonArray list) return index;
-        for (int i = 0; i < list.Count; i++)
+        foreach (var row in list.OfType<JsonObject>())
         {
-            if (list[i] is not JsonObject row || RunComparisonOffer.IsReturnedCard(row) || row["items"] is not JsonArray { Count: > 0 } items ||
+            if (RunComparisonOffer.IsReturnedCard(row) || RunComparisonOffer.IsToothReturn(row) ||
+                row["items"] is not JsonArray { Count: > 0 } items ||
                 row["at"] is not JsonArray { Count: 3 } at) continue;
-            var offer = new Offer(row, (int)at[0]!, (int)at[1]!, i);
+            var offer = new Offer(row, (int)at[0]!, (int)at[1]!);
             if ((string?)row["kind"] is "reward" or "grant" && items.All(item => (string?)item?["type"] == "card" && item["value"]?["id"] != null) &&
                 (string?)row["address"] is { } key && IsCardOffer(key, row, items))
             {

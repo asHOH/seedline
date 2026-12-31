@@ -61,6 +61,15 @@ public static partial class Checks
         var library = new HistoryLibrary(local, new(() => names, _ => { importReads++; return imported; }));
         var file = library.Files(HistorySource.Imported).Single();
         var key = HistoryId.From(imported.StartTime, file);
+        Assert(library.Files().SequenceEqual([HistoryFile.Personal(name), file]),
+            "equal filenames retain both sources in the comparison catalog");
+        var copy = new SavedRun(imported, file);
+        var source = NoticeText.Comparison("Imported");
+        var date = RunFormat.FormatDate(imported);
+        var labels = ReplaySource.Labels(new(personal), copy);
+        Assert(!labels[0].Imported && labels[1].Imported && labels[1].Caption == date &&
+            RunFormat.AccessibleName(date, copy).EndsWith(source, StringComparison.Ordinal),
+            "identical histories distinguish the import by its replay badge and accessible picker name");
         Assert(personal.StartTime == imported.StartTime && file != library.Files(HistorySource.Personal).Single() &&
             ReferenceEquals(library.Load(file, key.StartTime), imported) && personalReads == 0,
             "a colliding import resolves only through its own reader");
@@ -72,11 +81,18 @@ public static partial class Checks
             "deleted imports and unlisted preference aliases do not trigger reads");
         Assert(ReferenceEquals(library.Load(HistoryFile.Personal(name), key.StartTime), personal) && personalReads == 1,
             "the colliding personal history is still available");
+
+        var mixed = new HistoryLibrary(new(() => ["20.run", "40.run"], _ => personal),
+            new(() => ["10-friend.seedline", "50-friend.seedline"], _ => imported),
+            new Dictionary<int, HistoryLibrary.Reader> { [2] = new(() => ["30.run"], _ => personal) });
+        Assert(mixed.Files(personalLimit: 2).Select(f => f.Name).SequenceEqual(
+            ["50-friend.seedline", "40.run", "30.run", "10-friend.seedline"]),
+            "the live window keeps older imports and limits only personal histories across all profiles");
     }
 
     private static void CheckHistorySelection(string json)
     {
-        RunComparisonScreen.SavedRun Rest(int healed, string[] modifiers, JsonArray? offers = null)
+        SavedRun Rest(int healed, string[] modifiers, JsonArray? offers = null)
         {
             var root = JsonNode.Parse(json)!.AsObject();
             root["modifiers"] = new JsonArray(modifiers.Select(id => new JsonObject { ["id"] = id }).ToArray());
@@ -94,7 +110,7 @@ public static partial class Checks
             return new(JsonSerializationUtility.FromJson<RunHistory>(root.ToJsonString()).SaveData!);
         }
 
-        DecisionComparison.Line Compare(RunComparisonScreen.SavedRun a, RunComparisonScreen.SavedRun b)
+        DecisionComparison.Line Compare(SavedRun a, SavedRun b)
         {
             Assert(RunComparisonData.Problems(a.Setup, b.Setup).Length == 0, "rest histories have compatible settings");
             var selection = new HistorySelection(a, b, new(key => key));
@@ -129,7 +145,14 @@ public static partial class Checks
         var second = Rest(24, [], new JsonArray(Offer(1, 1)));
         var records = RunHistoryLabels.ComparisonRecords(first.History)!;
         var before = records.ToJsonString();
-        var reopened = new RunComparisonScreen.SavedRun(first.History);
+        const string alias = "same.run";
+        var library = new HistoryLibrary(new(() => [alias], _ => second.History), new(() => [alias], _ => first.History));
+        var file = library.Files(HistorySource.Imported).Single();
+        var reopened = library.LoadInspectable(file, first.History.StartTime)!;
+        Assert(reopened.HistoryId.File == file && ReferenceEquals(reopened.History, first.History),
+            "inspection preserves the imported source even when the personal history has the same name and start");
+        Assert(library.LoadInspectable(file, first.History.StartTime + 1) == null,
+            "inspection rejects a replaced history with the same name but a different start");
         var pillow = records["inventories"]!["states"]![0];
         foreach (var run in new[] { first, reopened })
             Assert(ReferenceEquals(run.Records, records) && !run.Json.ContainsKey(RunHistoryLabels.ComparisonName) &&
@@ -187,7 +210,11 @@ public static partial class Checks
             "new history stores an optional marker without changing the seed");
         Assert(!json.Contains('\n') && JsonSerializationUtility.Options.WriteIndented,
             "only Seedline history output is compact; global serializer options remain unchanged");
-        var comparison = root[RunHistoryLabels.ComparisonName]!.AsObject();
+        var loaded = manager.LoadHistory($"{history.StartTime}.run").SaveData!;
+        var comparison = RunHistoryLabels.ComparisonRecords(loaded)!;
+        var packed = root[RunHistoryLabels.ComparisonName]!.GetValue<string>();
+        Assert(packed.StartsWith("br1:", StringComparison.Ordinal) && json.Length < RunHistoryLabels.SerializeHistory(history).Length,
+            "only personal storage compresses the comparison records");
         Assert(JsonNode.DeepEquals(comparison, RunCheckpoints.Require(snapshot).Comparison.ToHistory(
                 RunCheckpoints.Require(snapshot).RunId, snapshot.NumReloads)),
             "history and menu abandonment use captured comparison provenance without adding an environment");
@@ -196,30 +223,51 @@ public static partial class Checks
         root.Remove(RunHistoryLabels.ComparisonName);
         Assert(JsonNode.DeepEquals(root, JsonNode.Parse(JsonSerializationUtility.ToJson(ordinary))),
             "comparison and marker are the only history-format changes; unmarked histories omit both");
-        var loaded = manager.LoadHistory($"{history.StartTime}.run").SaveData!;
         CheckHistorySources(history, loaded);
         Assert(RunHistoryLabels.IsSeedline(loaded) && loaded.Seed == history.Seed,
             "the existing history manager restores the marker and original seed");
-        Assert(JsonNode.DeepEquals(JsonNode.Parse(JsonSerializationUtility.ToJson(loaded))![RunHistoryLabels.ComparisonName], comparison),
-            "history serializer round-trips comparison records");
+        Assert(JsonNode.DeepEquals(JsonNode.Parse(JsonSerializationUtility.ToJson(loaded))![RunHistoryLabels.ComparisonName], comparison) &&
+            JsonNode.DeepEquals(JsonNode.Parse(RunHistoryLabels.SerializeHistory(history))![RunHistoryLabels.ComparisonName], comparison),
+            "ordinary serialization and export retain plain records after a personal save");
         using var document = JsonDocument.Parse(json);
         var original = document.RootElement.GetProperty(RunHistoryLabels.ComparisonName).GetRawText();
         RunHistory WithComparison(string record) => JsonSerializationUtility.FromJson<RunHistory>(json.Replace(original, record, StringComparison.Ordinal)).SaveData!;
-        foreach (var invalid in new[] { "[]", """{"schema_version":1,"schema_version":1}""" })
+        Assert(JsonNode.DeepEquals(RunHistoryLabels.ComparisonRecords(WithComparison(comparison.ToJsonString())), comparison),
+            "plain comparison records from earlier releases remain readable");
+        JsonNode SaveComparison(RunHistory run)
+        {
+            manager.SaveHistory(run);
+            return JsonNode.Parse(store.ReadFile(path)!)![RunHistoryLabels.ComparisonName]!;
+        }
+        var sensitive = comparison.DeepClone().AsObject();
+        sensitive["extra"] = "76561aaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+        Assert(SaveComparison(WithComparison(sensitive.ToJsonString())) is JsonValue, "an unrelated ID prefix does not disable packing");
+        sensitive["extra"] = "76561198000000000.run";
+        Assert(JsonNode.DeepEquals(SaveComparison(WithComparison(sensitive.ToJsonString())), sensitive),
+            "raw feedback redaction can still find Steam IDs in the original records");
+        foreach (var invalid in new[] { "[]", """{"schema_version":1,"schema_version":1}""",
+            JsonSerializer.Serialize(packed[..^4]), JsonSerializer.Serialize(packed + "AAAA"),
+            "\"br1:8388609:AA\"", "\"br1:12:!\"", "\"br1:1:\\uD800\"" })
         {
             var fallback = WithComparison(invalid);
             Assert(RunHistoryLabels.IsSeedline(fallback) && fallback.Seed == history.Seed && RunHistoryLabels.ComparisonRecords(fallback) == null,
                 "an unreadable optional comparison does not prevent loading the marked history");
         }
-        var future = WithComparison("""{"schema_version":2,"extra":true,"inventories":{"states":[],"rows":[[1,"entry",[0,0],[0,0]]]}}""");
+        var futureRecords = comparison.DeepClone().AsObject();
+        futureRecords["schema_version"] = 2;
+        futureRecords["extra"] = true;
+        futureRecords["inventories"] = JsonNode.Parse("""{"states":[],"rows":[[1,"entry",[0,0],[0,0]]]}""");
+        Assert(PackedComparison.Pack(futureRecords) != null, "the future-schema sample would otherwise compress");
+        var future = WithComparison(futureRecords.ToJsonString());
         foreach (var fallback in new[] { ordinary, future })
         {
-            var run = new RunComparisonScreen.SavedRun(fallback);
+            var run = new SavedRun(fallback);
             Assert(run.Records == null && run.Entry(1) == null && !run.Json.ContainsKey(RunHistoryLabels.ComparisonName) &&
                 run.Inventory.Final(null).Left.DeckCount == fallback.Players[0].Deck.Count(),
                 "missing and unsupported records leave the native final inventory available");
         }
-        Assert((bool?)JsonNode.Parse(JsonSerializationUtility.ToJson(future))![RunHistoryLabels.ComparisonName]!["extra"] == true,
+        Assert((bool?)JsonNode.Parse(JsonSerializationUtility.ToJson(future))![RunHistoryLabels.ComparisonName]!["extra"] == true &&
+            JsonNode.DeepEquals(SaveComparison(future), futureRecords),
             "unknown comparison schemas round-trip without being displayed");
         manager.SaveHistory(ordinary);
         Assert(store.ReadFile(path) == JsonSerializationUtility.ToJson(ordinary),

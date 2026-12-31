@@ -3,6 +3,8 @@ using MegaCrit.Sts2.Core.Entities.Ascension;
 
 namespace Seedline;
 
+internal enum ActLayout { Standard, Spoils, GoldenCompass }
+
 // Saved runs project native fields separately. Raw history files already contain both parts.
 internal readonly record struct HistoryView(JsonObject History, JsonObject? Records)
 {
@@ -16,6 +18,7 @@ internal static class RunComparisonData
     {
         internal bool HasA => A.HasValue;
         internal bool HasB => B.HasValue;
+        internal bool PreBossFire { get; init; }
     }
 
     internal static ILookup<(int Act, int Point), string> HoverMatches(JsonObject history,
@@ -97,15 +100,28 @@ internal static class RunComparisonData
         var right = (b["map_point_history"] as JsonArray)?.ElementAtOrDefault(act) as JsonArray ?? [];
         string? Type(JsonArray points, int? i) => i is { } index ? (points.ElementAtOrDefault(index)?["rooms"] as JsonArray)?
             .FirstOrDefault()?["room_type"]?.GetValue<string>() : null;
-        var goldenA = GoldenCompassAct(a) == act;
-        var goldenB = GoldenCompassAct(b) == act;
-        var padA = act == 1 && goldenB && !goldenA;
-        var padB = act == 1 && goldenA && !goldenB;
-        // Relic map hooks run after deck-card hooks, so Golden Compass replaces Spoils Map's layout.
-        var differentMaps = (UsesSpoilsMap(a, act) && !goldenA) != (UsesSpoilsMap(b, act) && !goldenB);
-        // Hive has 14 ordinary rows; GoldenPathActMap has 16. Insert gaps before the final campfire.
+        var layoutA = RecordedLayout(a, act);
+        var layoutB = RecordedLayout(b, act);
+        var padA = act == 1 && layoutB == ActLayout.GoldenCompass && layoutA != layoutB;
+        var padB = act == 1 && layoutA == ActLayout.GoldenCompass && layoutA != layoutB;
+        // Only a one-sided Spoils Map rules out ordinary coordinate matches.
+        var split = (layoutA == ActLayout.Spoils) != (layoutB == ActLayout.Spoils);
+        // Use original visit indices, before inserting gaps ahead of Hive's final campfire.
+        const int hiveFire = 14, compassFire = 16;
+        bool PreBoss(JsonObject history, JsonArray points, ActLayout layout, int index)
+        {
+            if (index + 1 < points.Count) return Type(points, index + 1) == "boss";
+            // A run can end at the fire. Only known solo layouts establish its position.
+            return (string?)(history["acts"] as JsonArray)?.ElementAtOrDefault(act) switch
+            {
+                "ACT.OVERGROWTH" or "ACT.UNDERDOCKS" => index == 15,
+                "ACT.HIVE" => index == (layout == ActLayout.GoldenCompass ? compassFire : hiveFire),
+                "ACT.GLORY" => index == 13,
+                _ => false
+            };
+        }
         Dictionary<int, int> Slots(JsonArray points, bool pad) => Enumerable.Range(0, points.Count)
-            .Where(i => Type(points, i) != null).ToDictionary(i => i + (pad && i >= 14 ? 2 : 0));
+            .Where(i => Type(points, i) != null).ToDictionary(i => i + (pad && i >= hiveFire ? compassFire - hiveFire : 0));
         var slotsA = Slots(left, padA);
         var slotsB = Slots(right, padB);
         var count = Math.Max(slotsA.Keys.DefaultIfEmpty(-1).Max(), slotsB.Keys.DefaultIfEmpty(-1).Max()) + 1;
@@ -118,16 +134,24 @@ internal static class RunComparisonData
             var mapA = ai is { } ia ? left[ia]?["map_point_type"]?.GetValue<string>() : null;
             var mapB = bi is { } ib ? right[ib]?["map_point_type"]?.GetValue<string>() : null;
             var sameTypes = typeA != null && typeA == typeB && mapA == mapB;
-            var preBossRest = sameTypes && typeA == "rest_site" &&
-                (Type(left, ai + 1) == "boss" || Type(right, bi + 1) == "boss");
+            var preBossRest = typeA == "rest_site" && PreBoss(a, left, layoutA, ai!.Value) ||
+                typeB == "rest_site" && PreBoss(b, right, layoutB, bi!.Value);
             var anchor = sameTypes && (preBossRest || mapA is "ancient" or "boss");
             var coordinate = RecordedCoordinate(first.Records, act, ai ?? -1);
             var samePosition = coordinate != null && coordinate == RecordedCoordinate(partner.Records, act, bi ?? -1);
-            var differentResolution = !differentMaps && samePosition && typeA != null && typeB != null && typeA != typeB &&
+            var differentResolution = !split && samePosition && typeA != null && typeB != null && typeA != typeB &&
                 mapA == "unknown" && mapB == "unknown";
-            return new RouteColumn(i, ai, bi, anchor || sameTypes && samePosition && !differentMaps, differentResolution);
+            return new RouteColumn(i, ai, bi, anchor || sameTypes && samePosition && !split, differentResolution)
+            { PreBossFire = preBossRest };
         }).ToArray();
     }
+
+    // Relic map hooks run after deck-card hooks, so Golden Compass replaces Spoils Map's layout.
+    internal static ActLayout EffectiveLayout(bool goldenCompass, bool spoilsMap) =>
+        goldenCompass ? ActLayout.GoldenCompass : spoilsMap ? ActLayout.Spoils : ActLayout.Standard;
+
+    internal static ActLayout RecordedLayout(JsonObject history, int act) =>
+        EffectiveLayout(GoldenCompassAct(history) == act, UsesSpoilsMap(history, act));
 
     internal static int? GoldenCompassAct(JsonObject history) =>
         ((history["players"]?[0]?["relics"] as JsonArray)?
@@ -176,7 +200,7 @@ internal static class RunComparisonData
         return versions.Length > 1 && !CompatibleVersions(versions) ? string.Join(", ", versions) : null;
     }
 
-    private static bool CompatibleVersions(string[] versions)
+    internal static bool CompatibleVersions(string[] versions)
     {
         var first = new Version(0, 2, 0);
         var current = typeof(RunComparisonData).Assembly.GetName().Version!;
@@ -248,9 +272,14 @@ internal static class RunComparisonData
         var group = AscensionGroup(left.Ascension);
         if (group < 0 || group != AscensionGroup(right.Ascension)) problems.Add("Ascension groups must match: A0, A1–6 or A7–10.");
         if (left.Build.ConflictsWith(right.Build)) problems.Add("Both runs must use the same game build throughout.");
-        static JsonArray Ordered(JsonArray mods) => new(mods.OrderBy(m => (string?)m?["id"], StringComparer.Ordinal).Select(m => m?.DeepClone()).ToArray());
-        if (!JsonNode.DeepEquals(Ordered(left.Modifiers), Ordered(right.Modifiers))) problems.Add("Custom modifiers and their settings must match.");
+        if (!SameModifiers(left.Modifiers, right.Modifiers)) problems.Add("Custom modifiers and their settings must match.");
         return problems.ToArray();
+    }
+
+    internal static bool SameModifiers(JsonArray left, JsonArray right)
+    {
+        static JsonArray Ordered(JsonArray mods) => new(mods.OrderBy(m => (string?)m?["id"], StringComparer.Ordinal).Select(m => m?.DeepClone()).ToArray());
+        return JsonNode.DeepEquals(Ordered(left), Ordered(right));
     }
 
     internal static bool UsedBootsOnFloor(JsonNode? records, int floor) =>
@@ -264,35 +293,76 @@ internal static class RunComparisonData
         return (xy[0]!.GetValue<int>(), xy[1]!.GetValue<int>());
     }
 
-    internal static Dictionary<string, string> FloorTimes(JsonObject? records, int floor, int totalFloors, bool finalBoss,
+    // The first checkpoint stores every slot. Later checkpoints can reuse the last
+    // snapshot, including one taken at an Ancient or on a previous floor.
+    internal static IEnumerable<(int Floor, string Kind, JsonArray Slots)> PotionBelts(JsonNode? records)
+    {
+        if (records?["potion_belts"] is not JsonArray rows) yield break;
+        JsonArray? slots = null;
+        foreach (var row in rows.Cast<JsonArray>())
+        {
+            if (row.Count == 3) slots = row[2]!.AsArray();
+            yield return ((int)row[0]!, (string)row[1]!, slots!);
+        }
+    }
+
+    // The first entry ends the previous visit. The last entry starts this one.
+    internal readonly record struct FloorBelts(JsonArray? FirstEntry, JsonArray? LastEntry, JsonArray? Victory);
+
+    internal static Dictionary<int, FloorBelts> BeltsByFloor(JsonNode? records)
+    {
+        var belts = new Dictionary<int, FloorBelts>();
+        foreach (var (floor, kind, slots) in PotionBelts(records))
+        {
+            var current = belts.GetValueOrDefault(floor);
+            if (kind == "entry") belts[floor] = new(current.FirstEntry ?? slots, slots, current.Victory);
+            else if (kind == "victory") belts[floor] = current with { Victory = slots };
+        }
+        return belts;
+    }
+
+    internal readonly record struct FloorTiming(long Start, long? Victory, long? End, int Units, bool FinalBoss)
+    {
+        // A combat split alone doesn't tell us how long the rewards took.
+        internal double? TotalSeconds => (FinalBoss ? Victory ?? End : End) is long stop && stop >= Start
+            ? (stop - Start) / (double)Units : null;
+
+        internal Dictionary<string, string> Details()
+        {
+            var spans = new Dictionary<string, string>();
+            var units = Units;
+            void Span(string name, long from, long? to)
+            {
+                if (to is not { } t || t < from) return;
+                var delta = t - from;
+                long seconds = delta / units;
+                spans[name] = $"{seconds / 60}:{seconds % 60:00}" + (units > 1 ? $".{delta % units / (units / 10)}" : "");
+            }
+            if (Victory is long victory)
+            {
+                Span("entry", Start, victory);
+                if (!FinalBoss) Span("victory", victory, End);
+            }
+            else Span("floor", Start, End);
+            return spans;
+        }
+    }
+
+    internal static FloorTiming FloorTimes(JsonObject? records, int floor, int totalFloors, bool finalBoss,
         bool isFinished, long? finalRunTimeSeconds)
     {
-        var spans = new Dictionary<string, string>();
-        if (!KnownSchema(records)) return spans;
+        if (!KnownSchema(records)) return default;
         var ms = records!["floor_times_ms"] as JsonArray;
         var ds = records["floor_times_ds"] as JsonArray;
         var times = ms ?? ds ?? records["floor_times"] as JsonArray;
-        if (times == null) return spans;
+        if (times == null) return default;
         var units = ms != null ? 1000 : ds != null ? 10 : 1;
         static long? Entry(JsonNode? time) => (long?)(time is JsonArray pair ? pair[0] : time);
-        var current = times.ElementAtOrDefault(floor - 1);
-        if (Entry(current) is not { } start) return spans;
+        var current = floor <= times.Count ? times[floor - 1] : null;
+        if (Entry(current) is not { } start) return default;
         long? end = floor < times.Count ? Entry(times[floor]) : isFinished && floor == totalFloors
             ? (units == 1 ? finalRunTimeSeconds : (long?)records[ms != null ? "elapsed_ms" : "run_time_ds"]) : null;
-        void Span(string name, long from, long? to)
-        {
-            if (to is not { } t || t < from) return;
-            var delta = t - from;
-            long seconds = delta / units;
-            spans[name] = $"{seconds / 60}:{seconds % 60:00}" + (units > 1 ? $".{delta % units / (units / 10)}" : "");
-        }
-        if (current is JsonArray victory)
-        {
-            Span("entry", start, (long)victory[1]!);
-            if (!finalBoss) Span("victory", (long)victory[1]!, end);
-        }
-        else Span("floor", start, end);
-        return spans;
+        return new(start, current is JsonArray pair ? (long)pair[1]! : null, end, units, finalBoss);
     }
 
     // Neow sets HP to zero and heals to starting health before any choice.

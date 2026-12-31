@@ -31,8 +31,15 @@ internal static class ComparisonChoices
     private static async Task<T> Selected<T>(Task<T> task, ComparisonRecorder.Offer? offer)
     {
         var selected = await task;
-        // A completed picker closes the offer. Acquisition is observed separately.
-        offer?.Close();
+        if (offer == null) return selected;
+        // Cancellation never reaches here. A completed picker can explicitly return
+        // no cards. Nonempty picks are recorded by their later acquisitions.
+        if (selected == null)
+            offer.ChooseNoItems(ComparisonRecorder.Order(offer.Run), "Skip");
+        else if (RunComparisonOffer.Picker((string?)offer.Data["source"]) == CardPickerKind.Multiple &&
+            selected is IEnumerable<CardModel> cards && !cards.Any())
+            offer.ChooseNoItems(ComparisonRecorder.Order(offer.Run));
+        offer.Close();
         return selected;
     }
 
@@ -45,7 +52,7 @@ internal static class ComparisonChoices
             __state = null;
             if (cards.Count == 0 || CardOffers.Find(cards[0]) == null) return;
             var source = ComparisonRecorder.Source("");
-            if (source is "RELIC.HEFTY_TABLET" or "RELIC.LEAD_PAPERWEIGHT")
+            if (RunComparisonOffer.Picker(source) == CardPickerKind.ImplicitSkip)
                 __state = ComparisonRecorder.Begin(player, "reward", source, cards);
         }
 

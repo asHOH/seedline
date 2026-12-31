@@ -5,7 +5,9 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using HarmonyLib;
+using MegaCrit.Sts2.Core.Runs.History;
 using MegaCrit.Sts2.Core.Saves;
+using MegaCrit.Sts2.Core.Saves.Runs;
 
 namespace Seedline;
 
@@ -28,6 +30,22 @@ internal static class CheckpointJson
 
     private static void Postfix(JsonTypeInfo<SerializableRun> __result)
     {
+        // Only run saves need the portable representation. Standalone cards and .run histories
+        // use the original strings for comparison and removed-card tracking.
+        var options = new JsonSerializerOptions(__result.Options)
+        {
+            TypeInfoResolver = __result.Options.TypeInfoResolver!.WithAddedModifier(ProjectOccurrences)
+        };
+        foreach (var property in __result.Properties)
+            property.CustomConverter = property.Name switch
+            {
+                "players" => new RunField<List<SerializablePlayer>>(options),
+                "modifiers" => new RunField<List<SerializableModifier>>(options),
+                "map_point_history" => new RunField<List<List<MapPointHistoryEntry>>>(options),
+                "pre_finished_room" => new RunField<SerializableRoom>(options),
+                _ => property.CustomConverter
+            };
+
         var marker = __result.CreateJsonPropertyInfo(typeof(bool), SeededRunOptOut.SavedName);
         marker.Get = save => SeededRunOptOut.IsMarked(save);
         marker.Set = (save, value) =>
@@ -67,6 +85,53 @@ internal static class CheckpointJson
             {
                 throw new JsonException(error.Message, error);
             }
+        };
+    }
+
+    private sealed class RunField<T>(JsonSerializerOptions runOptions) : JsonConverter<T>
+    {
+        public override T? Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) =>
+            JsonSerializer.Deserialize<T>(ref reader, runOptions);
+
+        public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) =>
+            JsonSerializer.Serialize(writer, value, runOptions);
+    }
+
+    // Vanilla ignores extra JSON fields but tries to map every saved string name to a packet ID
+    // when writing replays. This also applies to nested relic cards and past room history.
+    private static void ProjectOccurrences(JsonTypeInfo info)
+    {
+        if (info.Type != typeof(SavedProperties)) return;
+        var strings = info.Properties.Single(p => p.Name == "strings");
+        strings.Get = instance =>
+        {
+            var values = ((SavedProperties)instance).strings;
+            if (values == null || !values.Exists(p => p.name == CardOccurrences.SavedName)) return values;
+            return values.Count == 1 ? null : values.FindAll(p => p.name != CardOccurrences.SavedName);
+        };
+
+        var occurrences = new ConditionalWeakTable<object, string>();
+        var field = info.CreateJsonPropertyInfo(typeof(string), "seedline_occurrence");
+        field.Get = instance => ((SavedProperties)instance).strings?.SingleOrDefault(p => p.name == CardOccurrences.SavedName).value;
+        field.ShouldSerialize = (_, value) => value != null;
+        field.Set = (instance, value) =>
+        {
+            if (value is not string json || !occurrences.TryAdd(instance, json))
+                throw new JsonException("Invalid or duplicate Seedline card occurrence.");
+        };
+        info.Properties.Add(field);
+
+        // Merge after reading both fields, regardless of order. Legacy saves already use strings.
+        var previous = info.OnDeserialized;
+        info.OnDeserialized = instance =>
+        {
+            previous?.Invoke(instance);
+            if (!occurrences.TryGetValue(instance, out var json)) return;
+            occurrences.Remove(instance);
+            var values = ((SavedProperties)instance).strings ??= [];
+            if (values.Exists(p => p.name == CardOccurrences.SavedName))
+                throw new JsonException("Duplicate Seedline card occurrence.");
+            values.Add(new(CardOccurrences.SavedName, json));
         };
     }
 

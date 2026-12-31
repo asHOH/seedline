@@ -4,5 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Seedline/Seedline.csproj" />
+    <Reference Include="System.IO.Hashing" HintPath="$(GameManagedDir)/System.IO.Hashing.dll" Private="false" />
+    <Compile Include="../Seedline.Checks/SharedRunFixture.cs" Link="SharedRunFixture.cs" />
   </ItemGroup>
 </Project>

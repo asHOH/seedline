@@ -28,6 +28,11 @@ internal static class ComparisonEvents
     private static readonly ConditionalWeakTable<EventOption, ComparisonRecorder.Item> options = new();
     private static readonly AsyncLocal<Selection?> current = new();
 
+    internal static void Acquired(ComparisonRecorder.Item item)
+    {
+        if (current.Value is { } choice && choice.Item == item) choice.Complete();
+    }
+
     internal static void RecordPayment(Player player, int amount)
     {
         if (current.Value is { } choice && choice.Item.Offer.Run == player.RunState) choice.Paid += amount;

@@ -199,7 +199,11 @@ internal static class ComparisonRewards
             .Select(t => AccessTools.DeclaredMethod(t, nameof(Reward.OnSkipped))).Where(m => m != null);
         private static void Postfix(Reward __instance)
         {
-            if (offers.TryGetValue(__instance, out var offer) && offer.Data["kind"]!.GetValue<string>() != "fake_merchant") offer.Close();
+            if (!offers.TryGetValue(__instance, out var offer) || (string?)offer.Data["kind"] == "fake_merchant") return;
+            // The native refusal otherwise identifies only the potion type, not the reward.
+            if (__instance is PotionReward { ClaimedPotion: null } && offer.Open)
+                ComparisonRecorder.Action(new(offer, 0), ComparisonRecorder.Order(offer.Run), "skipped");
+            offer.Close();
         }
     }
 
@@ -241,13 +245,7 @@ internal static class ComparisonRewards
                         }
                         var order = ComparisonRecorder.Order(offer.Run);
                         await original();
-                        offer.Data["actions"]!.AsArray().Add(new JsonObject
-                        {
-                            ["order"] = order,
-                            ["items"] = new JsonArray(),
-                            ["result"] = "success",
-                            ["alternative"] = alternative.OptionId
-                        });
+                        offer.ChooseNoItems(order, alternative.OptionId);
                     }));
             }
         }

@@ -14,9 +14,19 @@ namespace Seedline;
 
 internal static class CheckpointStore
 {
-    internal sealed class Entry(ISaveStore store, string path, byte[] frozen, int act, MapCoord destination,
-        int floor, CrystalSphereObservations observations)
+    // Pass the selected backup through RitsuLib's load hook, which reads only the primary.
+    internal sealed class InactiveBackup(ReadSaveResult<SerializableRun> result, JsonObject ritsu)
+        : ReadSaveResult<SerializableRun>(result.SaveData!, result.Status, result.ErrorMessage)
     {
+        internal JsonObject Ritsu => ritsu;
+    }
+
+    internal sealed class Entry(ISaveStore store, string path, byte[] frozen, int act, MapCoord destination,
+        int floor, bool isEntry, long startTime, CrystalSphereObservations observations)
+    {
+        internal bool IsEntry => isEntry;
+        internal long StartTime => startTime;
+        internal bool IsCurrent() => store.FileExists(path) && store.ReadFile(path) == Encoding.UTF8.GetString(frozen);
         internal CrystalSphereObservations CrystalSphere { get; private set; } = observations;
         private CrystalSphereObservations? pending;
 
@@ -37,8 +47,7 @@ internal static class CheckpointStore
             try
             {
                 var manager = SaveManager.Instance;
-                if (manager.CurrentRunSaveTask is { IsCompleted: false } || !store.FileExists(path) ||
-                    store.ReadFile(path) != Encoding.UTF8.GetString(frozen))
+                if (manager.CurrentRunSaveTask is { IsCompleted: false } || !IsCurrent())
                 {
                     Log.Warn($"Seedline: skipped retry observations for busy, missing or replaced checkpoint at {path}.");
                     return;
@@ -78,15 +87,18 @@ internal static class CheckpointStore
             var floor = save.FloorReached;
             var reloads = save.NumReloads;
             var boundary = RunCheckpoints.TraceBoundary(save);
-            var entry = save.PreFinishedRoom == null && save.VisitedMapCoords.Count > 0
-                ? new Entry(store, path, bytes, save.CurrentActIndex, save.VisitedMapCoords[^1], floor + 1, state.CrystalSphere)
+            var entry = save.VisitedMapCoords.Count > 0 && RunCheckpoints.Location(save) is { } location
+                ? new Entry(store, path, bytes, save.CurrentActIndex, save.VisitedMapCoords[^1],
+                    location.Floor, save.PreFinishedRoom == null, save.StartTime, state.CrystalSphere)
                 : null;
             stage = "write";
             if (synchronous)
                 store.WriteFile(path, bytes);
             else
                 await store.WriteFileAsync(path, bytes);
-            RunCheckpoints.Written(attempt, entry);
+            RunCheckpoints.Written(attempt, entry, state.Comparison);
+            if (state.Comparison.NewCheckpointId is { } id)
+                FloorArchive.Enqueue(state.RunId, archive => archive.Write(id, bytes));
             DecisionTrace.Record("checkpoint-written", () => new { reloads, boundary },
                 () => new { run = state.RunId, seed = state.Seed, attempt = attempt?.ForRecord(), floor, build = ModEntry.GameBuild, version = ModEntry.TraceVersion });
             stage = "saved callback (write completed)";
@@ -115,7 +127,7 @@ internal static class CheckpointStore
             primaryFailure = $"primary={primary.Status} {primary.ErrorMessage}; {context}";
             selectedPath = path + ".backup";
             context = "run=unknown";
-            var backup = ReadOne(store, selectedPath, gameSchema, ref context, vanilla);
+            var backup = ReadOne(store, selectedPath, gameSchema, ref context, vanilla, backup: true);
             if (backup.Success)
             {
                 Log.Warn($"Seedline: recovered complete checkpoint from {selectedPath}; {primaryFailure}; {RunCheckpoints.Describe(backup.SaveData!)}.");
@@ -133,7 +145,7 @@ internal static class CheckpointStore
     }
 
     private static ReadSaveResult<SerializableRun> ReadOne(ISaveStore store, string path, int gameSchema, ref string context,
-        MigrationManager? vanilla)
+        MigrationManager? vanilla, bool backup = false)
     {
         if (!store.FileExists(path))
             return new ReadSaveResult<SerializableRun>(ReadSaveStatus.FileNotFound);
@@ -146,15 +158,24 @@ internal static class CheckpointStore
             var root = document.RootElement;
             if (root.ValueKind == JsonValueKind.Object)
             {
-                if (vanilla != null && Bypasses(root))
-                    return vanilla.LoadSave<SerializableRun>(path);
                 root.TryGetProperty("seedline", out var state);
                 var floor = root.TryGetProperty("map_point_history", out var history) && history.ValueKind == JsonValueKind.Array
                     ? history.EnumerateArray().Where(act => act.ValueKind == JsonValueKind.Array).Sum(act => act.GetArrayLength()).ToString()
                     : "unknown";
                 context = $"run={Field(state, "run_id")}; seed={Field(state, "seed")}; act_index={Field(root, "current_act_index")}; floor={floor}";
             }
-            return new ReadSaveResult<SerializableRun>(RunCheckpoints.Decode(root, gameSchema));
+            var result = vanilla != null && Bypasses(root)
+                ? vanilla.LoadSave<SerializableRun>(path)
+                : new ReadSaveResult<SerializableRun>(RunCheckpoints.Decode(root, gameSchema, allowUnmarked: true));
+            if (backup && result.SaveData is { } save && SeededRunOptOut.IsMarked(save) && root.TryGetProperty("_ritsulib", out var ritsu))
+            {
+                RitsuBridge.CheckConfiguration(true);
+                var payload = RitsuBridge.Read(ritsu)!;
+                // Reject an incompatible payload here, before the load postfix can run.
+                RitsuBridge.Attach(save, payload);
+                return new InactiveBackup(result, payload);
+            }
+            return result;
         }
         catch (JsonException error)
         {

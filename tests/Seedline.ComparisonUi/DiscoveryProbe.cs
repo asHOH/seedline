@@ -45,15 +45,21 @@ public static partial class Probe
             worst = Math.Max(worst, now - previous);
             previous = now;
             if (now > 60000) throw new TimeoutException("Replacing the complete oversized grid");
-        } while (work.Building || !work.IsStopped());
+        } while (ComparisonPending(screen));
         Check(screen.FindChild("InventoryFloor", true, false) is Button { Text: "1" },
             $"replacing a complete oversized grid: input {input:F2} ms, complete draw {previous:F2} ms, worst frame {worst:F2} ms");
         await Finish(history);
     }
 
+    // A single click waits for a possible double-click before it schedules inventory work.
+    private static bool ComparisonPending(Control screen)
+    {
+        var work = screen.GetNode<RunComparisonScreen.ViewWork>("ComparisonWork");
+        return work.Building || !work.IsStopped() || !screen.GetNode<Godot.Timer>("RoomClick").IsStopped();
+    }
+
     private static async Task WaitForComparison(Control screen, Action? afterFrame = null)
     {
-        var work = screen.GetNode<Godot.Timer>("ComparisonWork");
         var elapsed = Stopwatch.StartNew();
         SignalAwaiter NextFrame() => ManualInspection ? Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame)
             : Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
@@ -62,7 +68,7 @@ public static partial class Probe
             await NextFrame();
             afterFrame?.Invoke();
             if (elapsed.Elapsed.TotalSeconds > 60) throw new TimeoutException("Comparison did not settle");
-        } while (!work.IsStopped() || ((Label)screen.FindChild("HistorySearch", true, false)!).Visible);
+        } while (ComparisonPending(screen) || ((Label)screen.FindChild("HistorySearch", true, false)!).Visible);
         await NextFrame();
         afterFrame?.Invoke();
     }
@@ -105,18 +111,44 @@ public static partial class Probe
         await Draw();
         back ??= screen.GetNode<NBackButton>("CloseComparison");
         Check(back.IsVisibleInTree() && back.GetGlobalRect().Intersects(screen.GetViewportRect()) && back.IsEnabled &&
-            HistoryReads() == firstRead, $"first frame has Back before other reads ({clock.Elapsed.TotalMilliseconds:F0} ms, bounds={back.GetGlobalRect()}, enabled={back.IsEnabled}, reads={HistoryReads()-firstRead})");
-        if (interrupt)
+            HistoryReads() == firstRead, $"first frame has Back before other reads ({clock.Elapsed.TotalMilliseconds:F0} ms, bounds={back.GetGlobalRect()}, enabled={back.IsEnabled}, reads={HistoryReads() - firstRead})");
+        if (scenario == "discovery-small" || dense)
         {
-            // Interrupt a long stretch of non-Seedline files, then inspect a different history.
-            while (screen.FindChild("CardSlots0", true, false) is not Godot.GridContainer { } cards ||
-                cards.GetChildCount() == 0) await Draw();
-            var pausedAt = HistoryReads();
-            Check(!screen.GetNode<Godot.Timer>("ComparisonWork").IsStopped() && pausedAt == firstRead,
-                "Back is available before loading the distant partner");
+            var newest = dense ? "1796503054.run" : "1796503033.run";
+            var path = Directory.GetFiles(root, newest, SearchOption.AllDirectories).Single();
+            using (File.Open(path, FileMode.Open, System.IO.FileAccess.Read, FileShare.None))
+                await WaitForComparison(screen);
+            var fallbackId = ((RunPicker)screen.FindChild("RightRun", true, false)!).Selected;
+            Check((dense ? fallbackId >= 0 : fallbackId == -1) && HistoryReads(newest) == 0,
+                "an unreadable match leaves an older partner or single-run inspection");
             Click(back.GetGlobalRect().GetCenter());
             await Delay(.3);
-            Check(!history.HasNode("SeedlineComparison") && HistoryReads() == pausedAt, "Back stops further history loads");
+            var reads = HistoryReads();
+            screen = Open();
+            await Measure("recovered open");
+            var recovered = ((RunPicker)screen.FindChild("RightRun", true, false)!).Selected;
+            Check(recovered >= 0 && recovered != fallbackId && HistoryReads(newest) == 1 && HistoryReads() == reads + 1,
+                "reopening retries only the unreadable history and prefers it over the previous result");
+        }
+        if (interrupt)
+        {
+            // Interrupt after the failed read, before the distant partner. A resumed cursor would skip the retry.
+            const string neighbor = "1796503235.run";
+            var path = Directory.GetFiles(root, neighbor, SearchOption.AllDirectories).Single();
+            using (File.Open(path, FileMode.Open, System.IO.FileAccess.Read, FileShare.None))
+            {
+                for (int attempt = 1; attempt <= 2; attempt++)
+                {
+                    if (attempt == 2) screen = Open();
+                    while (screen.FindChild("CardSlots0", true, false) is not GridContainer cards ||
+                        cards.GetChildCount() == 0) await Draw();
+                    Check(!screen.GetNode<Godot.Timer>("ComparisonWork").IsStopped() && HistoryReads() == firstRead &&
+                        HistoryReads(neighbor, failed: true) == attempt, "each interrupted scan tries the unreadable neighbor before Back");
+                    Click(screen.GetNode<NBackButton>("CloseComparison").GetGlobalRect().GetCenter());
+                    await Delay(.3);
+                    Check(!history.HasNode("SeedlineComparison") && HistoryReads() == firstRead, "Back stops further history loads");
+                }
+            }
             history.GetNode<NRunHistoryArrowButton>("LeftArrow").ForceClick();
             await Delay(.35);
             screen = Open();
@@ -136,6 +168,8 @@ public static partial class Probe
             }
             await Draw();
             Click(room!.GetGlobalRect().GetCenter());
+            // The picker takes navigation away from the pending single click.
+            while (!screen.GetNode<Godot.Timer>("RoomClick").IsStopped()) await Draw();
             var secondary = (RunPicker)screen.FindChild("RightRun", true, false)!;
             Click(secondary.GetGlobalRect().GetCenter());
             do { await Draw(); } while (!screen.GetNode<Godot.Timer>("ComparisonWork").IsStopped());
@@ -144,7 +178,7 @@ public static partial class Probe
             Click(secondary.Rows.GetChild<Button>(0).GetGlobalRect().GetCenter());
             await Draw();
             Check(!secondary.Menu.Visible && secondary.Selected == -1, "explicit Single run closes the partial picker");
-            while (!screen.GetNode<Godot.Timer>("ComparisonWork").IsStopped()) await Draw();
+            while (ComparisonPending(screen)) await Draw();
             Check(screen.FindChild("InventoryFloor", true, false) is Button { Text: "2" } &&
                 screen.FindChild("CardSlots0", true, false) is GridContainer entry && entry.GetChildCount() == 0 &&
                 Descendants(screen).OfType<Label>().Any(l => l.Text == NoticeText.Comparison("Entry not recorded")),
@@ -181,12 +215,12 @@ public static partial class Probe
             Check(firstRoute != null && inventoryReady != null && screen.FindChild("CardSlots0", true, false) is GridContainer deck && deck.GetChildCount() > 0,
                 $"{visit}: partner {(partnerAt is { } time ? $"{time:F0} ms" : "none")}, first route {firstRoute:F0} ms, inventory {inventoryReady:F0} ms, settled {previous:F0} ms, worst frame {longest:F0} ms");
         }
-        await Measure("open");
+        if (scenario != "discovery-small" && !dense) await Measure("open");
         var cachedReads = HistoryReads();
         if (scenario is "discovery-late" or "discovery-none" or "discovery-legacy" or "discovery-dense")
         {
             var loads = cachedReads - firstRead;
-            Check(loads == (none ? 0 : dense || legacy ? 2 : 1), $"only plausible partners and legacy files need native loading ({loads})");
+            Check(loads == (none ? 0 : dense ? 3 : legacy ? 2 : 1), $"only plausible partners and legacy files need native loading ({loads})");
         }
         Click(screen.GetNode<NBackButton>("CloseComparison").GetGlobalRect().GetCenter());
         await Delay(.3);
@@ -215,14 +249,14 @@ public static partial class Probe
                 Check(loads == 2, $"right picker recovers the matching backup and checks the older schema natively ({loads} loads)");
             else if (dense)
             {
-                Check(loads == 20, $"right picker loads only unseen matching seeds ({loads} native loads)");
+                Check(loads == 19, $"right picker loads only unseen matching seeds ({loads} native loads)");
                 partner.Menu.Hide();
                 var primary = (RunPicker)screen.FindChild("LeftRun", true, false)!;
                 Click(primary.GetGlobalRect().GetCenter());
                 await WaitForComparison(screen);
                 primary.Rows.GetNode<Button>("ShowMore").EmitSignal(Button.SignalName.Pressed);
                 await WaitForComparison(screen);
-                Check(primary.Rows.GetChildCount() == 24 && HistoryReads() == cachedReads + 21,
+                Check(primary.Rows.GetChildCount() == 24 && HistoryReads() == cachedReads + loads + 1,
                     "the left picker loads the skipped seed on its second page");
                 primary.Rows.GetChild<Button>(22).EmitSignal(Button.SignalName.Pressed);
                 await WaitForComparison(screen);
@@ -251,7 +285,7 @@ public static partial class Probe
                 "Show more appends the next 20 without moving the viewport");
             var loaded = primary.Rows.GetChildren().ToArray();
             var loadedNeedsYear = loaded.OfType<Button>().Where(row => row != more).Any(row =>
-                RunComparisonScreen.NeedsYear(DateTime.ParseExact(row.AccessibilityName[..10], "yyyy-MM-dd",
+                RunFormat.NeedsYear(DateTime.ParseExact(row.AccessibilityName[..10], "yyyy-MM-dd",
                     System.Globalization.CultureInfo.InvariantCulture), DateTime.Today));
             Check(first.GetChild(0).GetNode<Label>("RunDate/Year").Visible == loadedNeedsYear,
                 "only loaded runs determine year visibility");

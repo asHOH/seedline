@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.ControllerInput;
@@ -14,19 +13,23 @@ using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Runs.History;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Saves.Runs;
+using static Seedline.ComparisonUi;
 using static Seedline.NoticeText;
-using SavedRun = Seedline.RunComparisonScreen.SavedRun;
+using static Seedline.RunFormat;
+using static Seedline.RunSummary;
 
 namespace Seedline;
 
 internal sealed partial class LiveMapComparison : Control
 {
     private const string ControlName = "LiveMapComparison";
+    private static readonly Texture2D WarningIcon = SvgIcon(
+        "<path stroke-width='3' d='M16 3L30 28H2Z M16 12V19 M16 23V24'/>");
     private readonly List<(SavedRun Run, string Warning)> partners = [];
     private bool showAhead;
     private bool comparisonEnabled;
     private readonly Dictionary<Control, (int Current, int Partner)> visits = [];
-    private RunComparisonScreen.RewardFloorLinks? rewardFloors;
+    private RewardFloorLinks? rewardFloors;
     private RunState run = null!;
     private NMapScreen map = null!;
     private SavedRun? partner;
@@ -48,16 +51,20 @@ internal sealed partial class LiveMapComparison : Control
     {
         private static void Postfix(NMapScreen __instance, RunState runState)
         {
-            if (!RunManager.Instance.ShouldSave || RunCheckpoints.Find(runState) is not { ExplicitSeed: true } live ||
-                LiveMapPreference.Read(live.RunId) is not { } preference) return;
+            if (RunCheckpoints.Find(runState) is not { ExplicitSeed: true } live) return;
+            var preference = RunManager.Instance.ShouldSave ? LiveMapPreference.Read(live.RunId) : null;
+            var link = live.Comparison.Records["replay_source"];
+            if (preference == null && link == null) return;
             var view = ForMap(runState, __instance);
             var setup = view.CurrentSetup();
             SavedRun? Load(HistoryId? id) => id == null ? null : view.LoadPartner(id.File, setup, id.StartTime);
-            var source = Load(preference.ReplaySource);
+            var source = link == null ? Load(preference!.ReplaySource) :
+                FloorReplay.Parent(link, 0) is { } parent ? view.AddPartner(parent, setup) : null;
             view.replaySource = source?.HistoryId;
-            view.partner = preference.Partner == preference.ReplaySource ? source : Load(preference.Partner);
-            view.comparisonEnabled = preference.Enabled && view.partner != null;
-            view.showAhead = preference.ShowAhead;
+            view.partner = preference == null || preference.Partner == preference.ReplaySource ? source : Load(preference.Partner);
+            view.comparisonEnabled = view.partner != null ? preference?.Enabled != false :
+                link != null && preference is { Enabled: true, Partner: null };
+            view.showAhead = preference?.ShowAhead == true;
         }
     }
 
@@ -111,23 +118,22 @@ internal sealed partial class LiveMapComparison : Control
             AddSettings();
     }
 
+    // Run History is also reachable from Pause. The first map search may have
+    // already taken its snapshot, or still be reading this very file.
+    internal static async Task IncludeImport(HistoryFile file)
+    {
+        if (NMapScreen.Instance?.GetNodeOrNull<LiveMapComparison>(ControlName) is not { search: { } search } view) return;
+        await search;
+        if (!IsInstanceValid(view) || !view.IsInsideTree() || view.partners.Any(p => p.Run.HistoryId.File == file)) return;
+        if (view.LoadPartner(file, view.CurrentSetup()) == null) return;
+        if (view.partners.Count == 1) view.AddSettings();
+    }
+
     private void AddSettings()
     {
         var legend = map.GetNode<Control>("%MapLegend");
-        var settings = new VBoxContainer
-        {
-            Name = "RouteSettings",
-            AnchorTop = 1,
-            AnchorBottom = 1,
-            AnchorRight = 1,
-            // Align with the parchment body rather than the transparent edges of the legend texture.
-            OffsetLeft = 32,
-            OffsetRight = -32,
-            OffsetTop = 8,
-            OffsetBottom = 8
-        };
-        legend.AddChild(settings);
-        var row = RunComparisonScreen.Row(4);
+        var settings = LiveMapControls.Below(legend);
+        var row = Row(4);
         row.Name = "PartnerRow";
         settings.AddChild(row);
         var compare = new LabeledTickbox { Name = "Compare", AccessibilityName = Comparison("Compare") };
@@ -137,20 +143,19 @@ internal sealed partial class LiveMapComparison : Control
         row.AddChild(ahead);
         ahead.IsTicked = showAhead;
         var picker = new RunPicker { Name = "PartnerPicker" };
+        picker.Scroll.FollowFocus = true;
         settings.AddChild(picker);
-        var lastItem = legend.GetNode("LegendItems").GetChildren().OfType<NMapLegendItem>().Last();
-        lastItem.FocusNeighborBottom = compare.GetPath();
-        compare.FocusNeighborTop = ahead.FocusNeighborTop = compare.FocusNeighborLeft = lastItem.GetPath();
+        settings.LinkFocus();
         ahead.FocusNeighborLeft = picker.FocusNeighborTop = compare.GetPath();
         ahead.FocusNeighborBottom = picker.GetPath();
-        var accent = RunComparisonScreen.Blue;
-        RunComparisonScreen.StylePicker(picker, accent);
+        var accent = Blue;
+        picker.ApplyStyle(accent);
         var details = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore, Position = new(10, 4) };
         picker.AddChild(details);
-        var dateRow = RunComparisonScreen.Row(4);
+        var dateRow = Row(4);
         dateRow.MouseFilter = MouseFilterEnum.Ignore;
         details.AddChild(dateRow);
-        var summary = RunComparisonScreen.Row(8);
+        var summary = Row(4);
         summary.MouseFilter = MouseFilterEnum.Ignore;
         details.AddChild(summary);
         UpdateControls();
@@ -163,10 +168,11 @@ internal sealed partial class LiveMapComparison : Control
         picker.Pressed += () =>
         {
             if (picker.Menu.Visible) { picker.Menu.Hide(); return; }
+            picker.Select(partners.FindIndex(p => p.Run == partner));
             var rows = new RunPickerRows();
             foreach (var ((saved, warning), index) in partners.Select((p, i) => (p, i)))
             {
-                var note = warning.Length == 0 ? null : RunComparisonScreen.Text(warning, 16, RunComparisonScreen.Gold);
+                var note = warning.Length == 0 ? null : Text(warning, 16, Gold);
                 rows.Add(picker, saved, index, false, accent, note);
             }
             rows.Align();
@@ -187,7 +193,8 @@ internal sealed partial class LiveMapComparison : Control
         compare.Toggled += tickbox =>
         {
             comparisonEnabled = tickbox.IsTicked;
-            if (comparisonEnabled) partner ??= partners[0].Run;
+            if (comparisonEnabled && RunCheckpoints.Require(run).Comparison.Records["replay_source"] == null)
+                partner ??= partners.FirstOrDefault(p => p.Run.HistoryId == replaySource).Run ?? partners[0].Run;
             UpdateControls();
             Remember();
             if (map.IsOpen) Refresh();
@@ -218,28 +225,42 @@ internal sealed partial class LiveMapComparison : Control
                 return;
             }
             picker.Select(partners.FindIndex(p => p.Run == partner));
-            RunComparisonScreen.ClearChildren(dateRow);
-            RunComparisonScreen.ClearChildren(summary);
-            var history = partner!.History;
-            if (RunComparisonScreen.CharacterIcon(history) is { } texture)
+            ClearChildren(dateRow);
+            ClearChildren(summary);
+            if (partner == null)
             {
-                var portrait = RunComparisonScreen.Icon(texture, "");
+                picker.AccessibilityName = picker.Text = Comparison("Single run");
+                return;
+            }
+            picker.Text = "";
+            var history = partner.History;
+            if (CharacterIcon(history) is { } texture)
+            {
+                var portrait = Icon(texture, "");
                 portrait.MouseFilter = MouseFilterEnum.Ignore;
                 dateRow.AddChild(portrait);
             }
-            // Leave room for the profile and disclosure icons even with a four-digit year.
-            var showYear = RunComparisonScreen.NeedsYear(RunComparisonScreen.LocalStart(history), DateTime.Today);
-            var compact = showYear && partner.HistoryId.Profile != 0;
-            var date = RunComparisonScreen.Text(RunComparisonScreen.FormatDate(history, showYear), compact ? 18 : 22, Colors.White);
+            // Leave room for the source and disclosure icons even with a four-digit year.
+            var showYear = NeedsYear(LocalStart(history), DateTime.Today);
+            var compact = showYear && SourceLabel(partner) != null;
+            var date = Text(FormatDate(history, showYear), compact ? 18 : 22, Colors.White);
             date.Name = "SelectedDate";
             dateRow.AddChild(date);
-            RunPickerRows.AddProfile(dateRow, partner);
-            summary.AddChild(RunComparisonScreen.AscensionBadge(history.Ascension.ToString()));
-            summary.AddChild(RunComparisonScreen.ResultLabel(history));
-            picker.AccessibilityName = RunPickerRows.AccessibleName(date.Text, partner,
-                $"{Comparison("Ascension")} {history.Ascension} · {RunComparisonScreen.Result(history)}");
-            if (RunPickerRows.ModeLabel(history.GameMode) is { } dread)
-                summary.AddChild(RunComparisonScreen.Text(dread, 22, accent));
+            AddSourceBadge(dateRow, partner);
+            summary.AddChild(AscensionBadge(history.Ascension.ToString()));
+            summary.AddChild(ResultLabel(history));
+            picker.AccessibilityName = RunFormat.AccessibleName(date.Text, partner,
+                $"{Comparison("Ascension")} {history.Ascension} · {Result(history)}");
+            if (ModeLabel(history.GameMode) is { } dread)
+                summary.AddChild(Text(dread, 20, accent));
+            if (partners[picker.Selected].Warning is { Length: > 0 } warning)
+            {
+                var icon = Icon(WarningIcon, warning, 20);
+                icon.Name = "PartnerWarning";
+                icon.MouseFilter = MouseFilterEnum.Ignore;
+                summary.AddChild(icon);
+                picker.AccessibilityName += " · " + warning;
+            }
             picker.CustomMinimumSize = new(0, details.GetCombinedMinimumSize().Y + 8);
         }
     }
@@ -278,13 +299,11 @@ internal sealed partial class LiveMapComparison : Control
     {
         var live = RunCheckpoints.Require(run);
         if (saved.History.Seed != setup.Seed || (string?)saved.Records?["run_id"] == live.RunId.ToString()) return null;
-        var candidate = saved.Setup;
-        if (RunComparisonData.Problems(setup, candidate).Length != 0) return null;
-        var warnings = new List<string>();
-        if (!setup.Build.Complete || !candidate.Build.Complete) warnings.Add(Comparison("Game build unverified"));
-        var versions = RunComparisonData.MismatchedRecordVersions(live.Comparison.Records, saved.Records);
-        if (versions != null) warnings.Add(Comparison("Seedline version mismatch ({0})", versions));
-        partners.Add((saved, string.Join(" · ", warnings)));
+        if (RunComparisonData.Problems(setup, saved.Setup).Length != 0) return null;
+        var (build, version) = CompatibilityWarnings(setup, live.Comparison.Records, saved);
+        // Discovery already runs newest first, except for restored partners and late imports.
+        var index = partners.FindLastIndex(p => HistoryFile.NewestFirst.Compare(p.Run.HistoryId.File, saved.HistoryId.File) <= 0);
+        partners.Insert(index + 1, (saved, string.Join(" · ", new[] { build, version }.OfType<string>())));
         return saved;
     }
 
@@ -292,7 +311,7 @@ internal sealed partial class LiveMapComparison : Control
     {
         try
         {
-            var saved = RunComparisonScreen.LoadInspectable(file, expectedStart);
+            var saved = HistoryLibrary.Current.LoadInspectable(file, expectedStart);
             return saved == null ? null : AddPartner(saved, setup);
         }
         catch (Exception error)
@@ -308,7 +327,7 @@ internal sealed partial class LiveMapComparison : Control
         var pinned = partners.Select(p => p.Run.HistoryId.File).ToHashSet();
         var readHint = HistoryLibrary.PersonalHints();
         var tree = GetTree();
-        foreach (var file in HistoryLibrary.Current.Files(HistorySource.Personal).Take(RecentHistoryLimit))
+        foreach (var file in HistoryLibrary.Current.Files(personalLimit: RecentHistoryLimit))
         {
             if (pinned.Contains(file)) continue;
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
@@ -318,15 +337,21 @@ internal sealed partial class LiveMapComparison : Control
         }
     }
 
-    private static RoomComparison LiveRooms(RunState run, JsonObject? records, int act)
+    private static RoomComparison LiveRooms(RoomRun run, int act)
     {
-        var prior = run.MapPointHistory.Take(act).ToArray();
-        var firstFloor = prior.Sum(a => a.Count) + 1;
-        var previous = prior.LastOrDefault(a => a.Count > 0)?.Last();
+        var previous = run.MapPointHistory.Take(act).LastOrDefault(a => a.Count > 0)?.Last();
         var actPoints = act >= 0 && act < run.MapPointHistory.Count ? run.MapPointHistory[act].ToList() : [];
         var points = JsonSerializer.SerializeToNode(actPoints, JsonSerializationUtility.GetTypeInfo<List<MapPointHistoryEntry>>())!.AsArray();
         var previousNode = previous == null ? null : JsonSerializer.SerializeToNode(previous, JsonSerializationUtility.GetTypeInfo<MapPointHistoryEntry>());
-        return new(act, run.AscensionLevel, firstFloor, previousNode, points, records);
+        return new(act, run.Ascension, run.Floor(act, 0), previousNode, points, run.Records);
+    }
+
+    private static ActLayout LiveLayout(RunState run, int act)
+    {
+        var golden = run.Map is GoldenPathActMap || run.Map is SavedActMap &&
+            run.Players[0].Relics.Any(r => r.Id.Entry == "GOLDEN_COMPASS" && GameModels.Property<int>(r, "GoldenPathAct") == act);
+        var spoils = run.Map is SpoilsActMap || run.Map is SavedActMap && LiveUsesSpoilsMap(run, act);
+        return RunComparisonData.EffectiveLayout(golden, spoils);
     }
 
     private static bool LiveUsesSpoilsMap(RunState run, int act)
@@ -340,6 +365,14 @@ internal sealed partial class LiveMapComparison : Control
         var completed = act < run.MapPointHistory.Count &&
             run.MapPointHistory[act].SelectMany(p => p.PlayerStats).Any(s => s.CompletedQuests.Contains(id));
         return RunComparisonData.UsesSpoilsMap(act, gained, removed, inDeck, completed);
+    }
+
+    private MapCoord? OpeningFight()
+    {
+        // Different layouts agree on the opening fight, not its column. Never guess an unchosen branch.
+        if (run.VisitedMapCoords.Where(c => c.row == 1).ToArray() is [var visited]) return visited;
+        return run.Map.StartingMapPoint.Children.Where(p => p.PointType == MapPointType.Monster).ToArray() is [var only]
+            ? only.coord : null;
     }
 
     private void Refresh()
@@ -359,21 +392,20 @@ internal sealed partial class LiveMapComparison : Control
             if (coord != run.CurrentMapCoord && coord.row >= 0 && coord.row < pointCount && nodes.TryGetValue(coord, out var node))
                 visits[node] = (coord.row, -1);
         }
-        var records = RunCheckpoints.Require(run).Comparison.Records;
-        var pair = new RunComparisonPair(new(records, n => LiveRooms(run, records, n)), partner.ComparisonSide());
+        var current = RoomRun.FromLive(run, RunCheckpoints.Require(run).Comparison.Records);
+        var pair = new RunComparisonPair(current.Records, partner.Room.Records);
         // Current-act visibility follows the mapped visits, including detached partner nodes.
         bool VisibleVisit(int side, int otherAct, int point) => otherAct < act || otherAct == act &&
             visits.Values.Any(v => (side == 0 ? v.Current : v.Partner) == point);
-        rewardFloors = new(pair, RoomRun.FromLive(run, records), partner.Room, VisibleVisit);
+        rewardFloors = new(pair, current, partner.Room, VisibleVisit);
         if (partner.History.Acts.ElementAtOrDefault(act) != run.Act.Id || act >= partner.History.MapPointHistory.Count) return;
         var partnerPoints = partner.History.MapPointHistory[act];
-        var golden = RunComparisonData.GoldenCompassAct(partner.Json) == act;
-        var liveGolden = run.Map is GoldenPathActMap || run.Map is SavedActMap &&
-            run.Players[0].Relics.Any(r => r.Id.Entry == "GOLDEN_COMPASS" && GameModels.Property<int>(r, "GoldenPathAct") == act);
-        var liveSpoils = run.Map is SpoilsActMap || run.Map is SavedActMap && LiveUsesSpoilsMap(run, act);
-        var sameLayout = golden == liveGolden && (golden ||
-            RunComparisonData.UsesSpoilsMap(partner.Json, act) == liveSpoils);
-        var firstFloor = partner.History.MapPointHistory.Take(act).Sum(a => a.Count) + 1;
+        var layout = RunComparisonData.RecordedLayout(partner.Json, act);
+        var liveLayout = LiveLayout(run, act);
+        var attachment = new LiveRouteAttachment(layout, liveLayout);
+        var golden = layout == ActLayout.GoldenCompass;
+        var liveGolden = liveLayout == ActLayout.GoldenCompass;
+        var firstFloor = partner.Room.Floor(act, 0);
         var paths = map.GetNode<Control>("TheMap/Paths");
         ink = MapRouteInk.ForAct(run.Act);
         ink.Name = "PartnerRoute";
@@ -387,8 +419,22 @@ internal sealed partial class LiveMapComparison : Control
         // MapMid spans the viewport, but the painted Hive scroll occupies only its center.
         // Half a tile height from center leaves room for the disc inside the ragged edge.
         var columnX = ink.ToLocal(paper.GetGlobalTransform() * new Vector2(paper.Size.X / 2 + paper.Size.Y * .49f, 0)).X;
-        bool detached = false;
+
+        NMapPoint? MatchingNode(int index, (int Column, int Row)? recorded)
+        {
+            var entry = partnerPoints[index];
+            if (attachment.Detached || entry.Rooms.Count == 0) return null;
+            var type = entry.MapPointType;
+            MapCoord? coord = recorded is { } pos ? new(pos.Column, pos.Row) : null;
+            if (index == 0 && type == MapPointType.Ancient) coord = run.Map.StartingMapPoint.coord;
+            else if (attachment.SameLayout && type == MapPointType.Boss)
+                coord = index > 0 && partnerPoints[index - 1].MapPointType == MapPointType.Boss ? run.Map.SecondBossMapPoint?.coord : boss;
+            else if (attachment.CompassMismatch && index == 1 && type == MapPointType.Monster) coord = OpeningFight();
+            return coord is { } at && nodes.TryGetValue(at, out var found) && found.Point.PointType == type ? found : null;
+        }
+
         NMapPoint? previous = null;
+        RoomComparison? currentRooms = null, partnerRooms = null;
         for (int i = 0; i < partnerPoints.Count; i++)
         {
             var entry = partnerPoints[i];
@@ -398,30 +444,10 @@ internal sealed partial class LiveMapComparison : Control
             var liveRow = LiveActRows.OnLiveMap(row, boss.row, golden, liveGolden);
             if (!showAhead && liveRow >= currentRow) break;
             var jump = RunComparisonData.UsedBootsOnFloor(partner.Records, firstFloor + i);
-            NMapPoint? node = null;
-            if (!detached && entry.Rooms.Count != 0)
-            {
-                MapCoord? coord = xy is { } pos ? new(pos.Column, pos.Row) : null;
-                if (i == 0 && type == MapPointType.Ancient) coord = run.Map.StartingMapPoint.coord;
-                else if (sameLayout && type == MapPointType.Boss)
-                    coord = i > 0 && partnerPoints[i - 1].MapPointType == MapPointType.Boss ? run.Map.SecondBossMapPoint?.coord : boss;
-                else if (golden != liveGolden && i == 1 && type == MapPointType.Monster)
-                {
-                    // Different layouts agree on the opening fight, not its column.
-                    var visited = run.VisitedMapCoords.Where(c => c.row == 1).ToArray();
-                    var starts = run.Map.StartingMapPoint.Children.Where(p => p.PointType == MapPointType.Monster).ToArray();
-                    if (visited.Length == 1) coord = visited[0];
-                    else if (starts.Length == 1) coord = starts[0].coord;
-                    else coord = null; // Don't associate an unchosen fight with an arbitrary branch.
-                }
-                if (coord is { } at && nodes.TryGetValue(at, out var found) && found.Point.PointType == type) node = found;
-            }
-            if (!sameLayout)
-            {
-                var limit = golden != liveGolden ? 2 : 5;
-                detached |= i >= limit || node == null || i > 0 && previous?.Point.Children.Contains(node.Point) != true;
-                if (detached) node = null;
-            }
+            var node = MatchingNode(i, xy);
+            var connected = node != null && previous?.Point.Children.Contains(node.Point) == true;
+            attachment.Advance(i, node != null, connected);
+            if (attachment.Detached) node = null;
             if (entry.Rooms.Count == 0) { previous = null; continue; }
             Control target, art;
             float radius;
@@ -436,7 +462,7 @@ internal sealed partial class LiveMapComparison : Control
                     _ => Math.Clamp(Math.Min(node.Size.X, node.Size.Y) * .80f, 43, 85)
                 };
             }
-            else if (detached)
+            else if (attachment.Detached)
             {
                 var lo = (int)MathF.Floor(liveRow);
                 if (!heights.TryGetValue(lo, out var y)) continue;
@@ -470,9 +496,14 @@ internal sealed partial class LiveMapComparison : Control
             else { previous = null; continue; }
             var liveIndex = visits.TryGetValue(target, out var visit) ? visit.Current : -1;
             visits[target] = (liveIndex, i);
-            var connect = ink.Marks.LastOrDefault()?.Index == i - 1 &&
-                (detached || jump || node != null && previous?.Point.Children.Contains(node.Point) == true);
-            var match = liveIndex >= 0 && pair.CompareVisit(act, liveIndex, i) == VisitAgreement.Match;
+            var connect = ink.Marks.LastOrDefault()?.Index == i - 1 && (attachment.Detached || jump || connected);
+            var match = false;
+            if (liveIndex >= 0)
+            {
+                currentRooms ??= LiveRooms(current, act);
+                partnerRooms ??= RoomComparison.FromHistory(partner.Json, pair.RightRecords, act);
+                match = currentRooms.Compare(liveIndex, partnerRooms, i) == VisitAgreement.Match;
+            }
             ink.Marks.Add(new(i, target, art, radius, jump, connect, match));
             previous = node;
         }
@@ -506,7 +537,7 @@ internal sealed partial class LiveMapComparison : Control
         }
     }
 
-    private Player DisplayOwner() => displayOwner ??= RunComparisonScreen.CreatePreviewOwner(run.Players[0].Character.Id);
+    private Player DisplayOwner() => displayOwner ??= HistoryPreviews.CreateOwner(run.Players[0].Character.Id);
 
     private void ShowRoom()
     {
@@ -516,7 +547,7 @@ internal sealed partial class LiveMapComparison : Control
         NGame.Instance!.HoverTipsContainer!.AddChild(tip);
         var height = GetViewportRect().Size.Y * RunComparisonScreen.RoomHeightFraction;
         if (index.Current >= 0)
-            tip.AddPanel(RunComparisonScreen.RoomPanel(RoomRun.FromLive(run, RunCheckpoints.Require(run).Comparison.Records),
+            tip.AddPanel(RunComparisonScreen.RoomPanel(rewardFloors!.Left,
                 DisplayOwner(), 0, act, index.Current, height, sideTitle: Comparison("Current"), rewardFloors: rewardFloors));
         if (index.Partner >= 0)
             tip.AddPanel(RunComparisonScreen.RoomPanel(partner, 1, act, index.Partner, height, sideTitle: Comparison("Partner"), rewardFloors: rewardFloors));

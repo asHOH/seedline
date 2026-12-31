@@ -26,6 +26,23 @@ internal static class RunModifiers
         RunScope.Supports(modifier.Id) || modifier.Id != null && settings.TryGetValue(modifier.Id, out var rule) &&
         rule.CanReplay?.Invoke() != false;
 
+    // FromSerializable accepts a missing CharacterCards target and defers its lookup until a reward or shop.
+    internal static ModifierModel Restore(SerializableModifier modifier)
+    {
+        try
+        {
+            var model = ModifierModel.FromSerializable(modifier);
+            if (model.Id != modifier.Id || model.Id.Entry == "CHARACTER_CARDS" &&
+                ModelDb.GetByIdOrNull<CharacterModel>(GameModels.Property<ModelId>(model, "CharacterModel")) == null)
+                throw new InvalidDataException($"Missing model for replay modifier {modifier.Id}.");
+            return model;
+        }
+        catch (Exception error) when (error is not InvalidDataException)
+        {
+            throw new InvalidDataException($"Invalid settings for replay modifier {modifier.Id}.", error);
+        }
+    }
+
     internal static List<SerializableModifier> Settings(List<SerializableModifier> source)
     {
         if (settings.Count == 0) return source;

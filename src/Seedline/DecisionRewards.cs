@@ -7,20 +7,14 @@ internal sealed partial class DecisionComparison
     private IEnumerable<Observation> Rewards(History run, RewardCorrespondence links, Dictionary<Visit, string> campfires,
         HashSet<string> totalsOnly)
     {
-        var belts = new Dictionary<(int Floor, string Phase), JsonArray>();
-        JsonArray? slots = null;
-        foreach (var row in (run.Records?["potion_belts"] as JsonArray ?? []).OfType<JsonArray>())
-        {
-            if (row.Count == 3) slots = row[2] as JsonArray;
-            if (slots == null) continue;
-            var floor = (int)row[0]!;
-            var phase = (string)row[1]!;
-            belts[(floor, phase)] = slots;
-            if (phase == "entry") belts.TryAdd((floor, "first"), slots);
-        }
+        var belts = RunComparisonData.BeltsByFloor(run.Records);
+        var combatsSincePael = 0;
+        var sozu = false;
+        var ectoplasm = false;
         foreach (var visit in run.Visits)
         {
             var floor = visit.Floor;
+            if (visit.Ancient && (string?)visit.Rooms[0]!["model_id"] == "EVENT.PAEL") combatsSincePael = 0;
             var source = campfires.GetValueOrDefault(visit, visit.Source);
             var potions = visit.Offers.Where(o => (string?)o["kind"] == "reward" &&
                 (string?)o["items"]?[0]?["type"] == "potion").ToArray();
@@ -49,29 +43,34 @@ internal sealed partial class DecisionComparison
             // These events lock manual discards and record their payment as a discard.
             List<string> discards = visit.Source is "EVENT.RANWID_THE_ELDER" or "EVENT.STONE_OF_ALL_TIME" or "EVENT.THE_FUTURE_OF_POTIONS"
                 ? [] : (visit.Stats["potion_discarded"] as JsonArray ?? []).Select(id => (string)id!).ToList();
-            var after = belts.GetValueOrDefault((floor + 1, "first"));
+            var (_, entry, victory) = belts.GetValueOrDefault(floor);
+            var after = belts.GetValueOrDefault(floor + 1).FirstEntry;
             if (run.Complete)
-                run.Potions.Observe(visit, belts.GetValueOrDefault((floor, "entry")), belts.GetValueOrDefault((floor, "victory")),
-                    after, totals, discards, visit == run.Visits[^1]);
+                run.Potions.Observe(visit, entry, victory, after, totals, discards, visit == run.Visits[^1]);
             Value[] purchases = [];
             if (visit.Type == "shop" || visit.Offers.Any(RunComparisonOffer.IsStock))
             {
                 // A reward on the same visit has its own belt comparison.
-                var shop = ShopPotions(visit, visit.Type == "shop" && potions.Length == 0 ? discards : [], totals.Count > 0,
-                    belts.GetValueOrDefault((floor, "entry")), after);
+                var shop = ShopPotions(visit, visit.Type == "shop" && potions.Length == 0 ? discards : [], totals.Count > 0, entry, after);
                 purchases = shop.Bought;
                 yield return shop.Row;
             }
-            var before = belts.GetValueOrDefault((floor, battles.Count > 0 ? "victory" : "entry"));
+            var before = battles.Count > 0 ? victory : entry;
             var phase = battles.FirstOrDefault() ?? source;
-            var capacityKnown = before != null && after != null && battles.Count <= 1;
-            Value[] capacity = capacityKnown && before!.Count != after!.Count ? [new($"capacity/{after.Count}", $"×{after.Count}")] : [];
-            yield return new(Section.PotionRewards, $"capacity/{phase}", floor, [], Results: capacity,
-                Unknown: !capacityKnown, Subject: "Capacity", Room: fightRoom);
+            // A fatal fight has uses but no post-victory reward phase to compare.
+            var lostFight = victory == null && battles.Count == 1 && visit == run.Visits[^1] &&
+                run.FatalEncounter != null && (string?)visit.Rooms[fightRoom]!["model_id"] == run.FatalEncounter;
+            if (!lostFight)
+            {
+                var capacityKnown = before != null && after != null && battles.Count <= 1;
+                Value[] capacity = capacityKnown && before!.Count != after!.Count ? [new($"capacity/{after.Count}", $"×{after.Count}")] : [];
+                yield return new(Section.PotionRewards, $"capacity/{phase}", floor, [], Results: capacity,
+                    Unknown: !capacityKnown, Subject: "Capacity", Room: fightRoom);
+            }
             Observation Discards(Value[] items) => new(Section.PotionRewards, $"retain/{phase}", floor,
                 items, Subject: "Discarded");
             if (potions.Length == 0 && visit.Type != "shop") yield return Discards(discards.Select(Label).ToArray());
-            Value[]? pickup = null;
+            BeltChange? perDraw = null;
             if (potions.Length > 0)
             {
                 var menu = potions.Select(p => Item(p["items"]![0]!["value"]!)).ToArray();
@@ -85,7 +84,8 @@ internal sealed partial class DecisionComparison
                 var uncertainUses = totalsOnlyHere && totals.Count > 0;
                 var remaining = discards.ToList();
                 var belt = Pickup(run, visit, potions, purchases, before, after, totalsOnlyHere ? [] : outside,
-                    remaining, steps, unknown, uncertainUses);
+                    remaining, steps, unknown, uncertainUses, sozu);
+                if (belt.Independent) belt = AssignPotionDraws(run, links, potions, belt);
                 var independent = Discards(remaining.Select(Label).ToArray());
                 // A loss may stand for a discard only when this belt row is actually displayed.
                 var standalone = uncertainUses ? Discards(discards.Select(Label).ToArray()) :
@@ -104,53 +104,50 @@ internal sealed partial class DecisionComparison
                     Room: room, Potions: belt.Actions, PickupResolved: belt.Claim != null,
                     PotionItem: belt.OnlyOffer ? singleItem : null, BeltItems: belt.Shown)
                 { IndependentDiscards = independent };
-                if (!unknown && singleItem != null && belt.Claim is { } claim)
-                    pickup = belt.Actions is [{ Replaced: not null }] ? belt.Delta :
-                        [new(claim == "Gained" ? "+" + menu[0].Id : "pass", menu[0].Text)];
+                if (!unknown && (singleItem != null ? belt.Claim != null : belt.Independent))
+                    perDraw = belt;
             }
 
             var gains = new List<Value>();
-            var outcomes = new List<Value>();
-            var events = visit.Type == "event" ? Events(visit, run.Entries.GetValueOrDefault(floor)).ToArray() : [];
-            // A single prompt or a known terminal step can own a direct event grant.
-            // Even a locked-out alternative can leave a real card picker.
-            var eventChoice = visit.Rooms.Count == 1 && events is [.., { Unknown: false, Picks: [var pick, ..] } last] &&
-                (events.Length == 1 || visit.Source == "EVENT.DOLL_ROOM" ||
-                    pick.Id.StartsWith("TINKER_TIME.pages.CHOOSE_RIDER.options.", StringComparison.Ordinal) ||
-                    pick.Id is "SLIPPERY_BRIDGE.pages.INITIAL.options.OVERCOME"
-                    or "TRIAL.pages.MERCHANT.options.INNOCENT" or "TRIAL.pages.NONDESCRIPT.options.INNOCENT") &&
-                (!last.Forced || PromptCardChange(pick.Id).Chosen) ? last : null;
-            var ancientRelic = eventChoice is { Section: Section.Ancients, Picks: [var relic] } ? relic.Id : null;
-            var choiceSource = ancientRelic ?? visit.Source;
-            var option = ancientRelic ?? eventChoice?.Picks[0].Id;
-            var effect = PromptCardChange(option);
+            var events = visit.Type == "event" ? new EventAttribution(this, run, visit) : null;
             var relicGrants = new List<(int Room, string Source, Value Relic)>();
             List<JsonObject>? toyBox = null;
             var potionGrants = new List<Value>();
-            if (visit.HopperRoom >= 0 && Recovery(run, visit, visit != run.Visits[^1] || belts.ContainsKey((floor, "victory"))) is { } recovery)
+            if (visit.HopperRoom >= 0 && Recovery(run, visit, visit != run.Visits[^1] || victory != null) is { } recovery)
                 yield return recovery;
             foreach (var offer in visit.Offers)
             {
                 var kind = (string?)offer["kind"];
                 if (kind is not ("reward" or "grant" or "transform") ||
                     offer["items"] is not JsonArray { Count: > 0 } items || RunComparisonOffer.IsReturnedCard(offer)) continue;
-                if (kind == "reward" && (string?)offer["source"] == "RELIC.TOY_BOX" && (string?)items[0]!["type"] == "relic")
+                var type = (string?)items[0]!["type"];
+                if (RunComparisonOffer.IsToothReturn(offer))
+                {
+                    // Each combat returns one stored card. Count fights, not grants, so a gap cannot shift later pairs.
+                    var room = (int)offer["at"]![2]!;
+                    var ordinal = combatsSincePael + visit.Rooms.Take(room).Count(r =>
+                        (string?)r!["room_type"] is "monster" or "elite" or "boss");
+                    yield return new(Section.Rewards, $"tooth/{ordinal}", floor, [], Room: room,
+                        Results: [Item(items[0]!["value"]!)], Unknown: !RunComparisonOffer.ForItem(offer, 0).Taken);
+                    continue;
+                }
+                if (kind == "reward" && type == "relic" && (string?)offer["source"] == "RELIC.TOY_BOX")
                 {
                     (toyBox ??= []).Add(offer);
                     continue;
                 }
-                // Ancient pickup effects record the chosen relic as their source, not the room.
-                var tiedToChoice = eventChoice != null && ((string?)offer["source"] == choiceSource ||
-                    kind == "grant" && (string?)items[0]!["type"] == "card" && GrantedByChoiceRelic(offer) ||
-                    kind == "transform" && (string?)offer["source"] == "CardCmd.Transform" &&
-                    visit.Source == "EVENT.WOOD_CARVINGS" && effect.Operation == "transform" &&
-                    RewardAddress.Parse((string?)items[0]!["entry"], draw: false) is
-                    { Purpose: "card occurrence", Parts: [_, var origin, _, _] } && (string?)origin == "WOOD_CARVINGS");
-                var results = tiedToChoice ? outcomes : gains;
+                var address = (string)offer["address"]!;
+                var owner = events?.Owns(offer) == true ? events : null;
+                var results = owner?.Outcomes ?? gains;
+                void RecordCard(Value card)
+                {
+                    if (owner == null) gains.Add(card);
+                    else owner.RecordCard(offer, card);
+                }
                 Value Transformation(JsonNode item, string? pairedDraw = null)
                 {
                     var original = Item(item["original"]!);
-                    var target = tiedToChoice && effect.Operation == "transform" ? original : null;
+                    var target = owner?.TransformTarget(original);
                     // A shared draw already compares its result, even against a direct grant.
                     if (pairedDraw != null)
                         return new($"transform/{original.Key}/{pairedDraw}", original.Caption, Faces: original.Faces,
@@ -168,10 +165,9 @@ internal sealed partial class DecisionComparison
                     var ambiguous = !links.UniqueDraw(item.AsObject());
                     if ((string?)item["type"] == "relic")
                     {
-                        // A featured Wongo's purchase already names the relic in the picked option.
-                        if (kind == "grant" && tiedToChoice && option == result.Id)
+                        if (kind == "grant" && owner?.NamesRelic(result.Id) == true)
                         {
-                            outcomes.Add(result);
+                            owner.Outcomes.Add(result);
                             continue;
                         }
                         var claim = Claim(visit, offer, key, result);
@@ -182,14 +178,14 @@ internal sealed partial class DecisionComparison
                     var paired = links.Item(item.AsObject());
                     if (section == Section.Rewards && paired == null)
                     {
-                        if (kind == "transform") results.Add(Transformation(item));
-                        else results.Add(kind == "grant" ? result with { Grant = CardGrant.Direct } : result);
+                        if (kind == "transform") RecordCard(Transformation(item));
+                        else RecordCard(kind == "grant" ? result with { Grant = CardGrant.Direct } : result);
                         continue;
                     }
                     // A changed draw already shows both cards under Other rewards.
-                    if (section == Section.Rewards && kind == "grant" && tiedToChoice && paired != null &&
+                    if (section == Section.Rewards && kind == "grant" && owner != null && paired != null &&
                         result.Matches(Item(paired.Other.Item["value"]!)))
-                        outcomes.Add(result with { Grant = CardGrant.SharedDraw });
+                        owner.RecordCard(offer, result with { Grant = CardGrant.SharedDraw });
                     // The runs can reach the same floor count with different numbers of fights.
                     // A draw without a partner still has a recorded pickup or refusal.
                     if (section == Section.PotionRewards && !ambiguous && paired == null)
@@ -206,37 +202,42 @@ internal sealed partial class DecisionComparison
                         var automatic = kind == "grant";
                         var action = automatic ? new PotionAction("Gained", result.Text, PotionParts([result]), Automatic: true)
                             : run.PotionActions[item.AsObject()];
-                        Value[] picks = automatic ? [new("+" + result.Id, result.Text)] : pickup ?? [result];
-                        yield return new(section, key, floor, picks, Unknown: !automatic && pickup == null,
+                        var known = automatic || perDraw != null;
+                        Value[] picks = !known ? [result] : action.Replaced != null ? perDraw!.Delta :
+                            [new(action.Verb == "Gained" ? "+" + result.Id : "pass", result.Text)];
+                        yield return new(section, key, floor, picks, Unknown: !known,
                             PairedOnly: true, Room: (int)offer["at"]![2]!, Potions: [action], PotionItem: item.AsObject());
                         continue;
                     }
                     yield return new(section, key, floor, [], Results: [result], Unknown: ambiguous, PairedOnly: !ambiguous,
                         Room: (int)offer["at"]![2]!, Subject: section == Section.PotionRewards ? kind == "grant" ? "Gained" : "Offered" : null);
-                    if (kind == "transform") results.Add(Transformation(item, draw));
+                    if (kind == "transform") RecordCard(Transformation(item, draw));
                     continue;
                 }
                 if (kind == "transform")
                 {
-                    results.Add(Transformation(items[0]!));
+                    var mapping = Transformation(items[0]!);
+                    // Dowsing completes on entry to the fourth ? room, independently of its contents.
+                    if ((string?)offer["source"] == "CARD.DOWSING")
+                        yield return new(Section.Rewards, "transform/CARD.DOWSING", floor, [], Results: [mapping],
+                            Unknown: !RunComparisonOffer.ForItem(offer, 0).Taken);
+                    else RecordCard(mapping);
                     continue;
                 }
-                var type = (string?)items[0]!["type"];
-                var address = (string)offer["address"]!;
-                var purpose = RewardAddress.ReadPurpose(address, draw: false);
                 if (type == "gold")
                 {
                     // Collected gold is already in the room details. Keep it for comparisons with another reward.
                     var amount = (int)items[0]!["value"]!;
-                    var key = purpose is "gold reward" or "chest gold" ? address : $"{visit.Source}/{offer["source"]}";
+                    var key = RewardAddress.ReadPurpose(address, draw: false) is "gold reward" or "chest gold"
+                        ? "gold/" + address : $"gold/{visit.Source}/{offer["source"]}";
                     var gold = new Value(amount.ToString(), $"{amount} {name("Gold")}");
                     if (kind == "grant")
                     {
                         var taken = RunComparisonOffer.ForItem(offer, 0).Taken;
-                        yield return new(Section.Rewards, $"gold/{key}", floor, [], Results: [gold],
+                        yield return new(Section.Rewards, key, floor, [], Results: [gold],
                             Unknown: !taken, GoldTaken: taken, Room: (int)offer["at"]![2]!);
                     }
-                    else yield return Claim(visit, offer, $"gold/{key}", gold);
+                    else yield return Claim(visit, offer, key, gold, ectoplasm);
                 }
                 else if (kind == "grant")
                 {
@@ -246,8 +247,8 @@ internal sealed partial class DecisionComparison
                         switch ((string?)items[i]!["type"])
                         {
                             case "potion": potionGrants.Add(value); break;
-                            case "card" when tiedToChoice: outcomes.Add(value with { Grant = CardGrant.Direct }); break;
-                            case "relic" when !tiedToChoice:
+                            case "card" when owner != null: owner.RecordCard(offer, value with { Grant = CardGrant.Direct }); break;
+                            case "relic" when owner == null:
                                 relicGrants.Add(((int)offer["at"]![2]!, RelicSource(offer)!, value));
                                 break;
                             default: results.Add(value); break;
@@ -257,67 +258,27 @@ internal sealed partial class DecisionComparison
                 else if (type == "relic")
                 {
                     var reward = Item(items[0]!["value"]!);
-                    // Neow's Bones presents its mandatory gains as separate rewards on one screen.
-                    if (tiedToChoice && ancientRelic == "RELIC.NEOWS_BONES" && RunComparisonOffer.ForItem(offer, 0).Taken)
+                    if (owner?.MandatoryRelic(offer) == true)
                     {
-                        outcomes.Add(reward);
+                        owner.Outcomes.Add(reward);
                         continue;
                     }
                     var claim = Claim(visit, offer, $"claim/{source}/{offer["source"]}", reward);
                     // Some older records only identify the room, not the generic relic draw.
-                    yield return purpose == "chest" || ((string?)offer["source"])?.EndsWith("RelicReward.OnSelect", StringComparison.Ordinal) == true
+                    yield return RewardAddress.ReadPurpose(address, draw: false) == "chest" ||
+                        ((string?)offer["source"])?.EndsWith("RelicReward.OnSelect", StringComparison.Ordinal) == true
                         ? claim with { Unknown = true } : claim;
                 }
             }
+            combatsSincePael += battles.Count;
+            // Darv's Ancient relics cannot be traded. Native picks also cover histories without inventories.
+            sozu |= visit.PickedRelics.Contains("RELIC.SOZU");
+            ectoplasm |= visit.PickedRelics.Contains("RELIC.ECTOPLASM");
             var pickups = UnrepresentedRelics(visit);
-            if (visit.Type == "event")
+            if (events != null)
             {
-                // Native card changes have no source. Attribute only the operation of a known option.
-                var affected = new List<Value>();
-                void Record(string? operation, Value card, bool fromEvent = false)
-                {
-                    if (operation != null && operation == effect.Operation) affected.Add(card);
-                    else (fromEvent ? outcomes : gains).Add(card);
-                }
-                foreach (var change in visit.Stats["cards_enchanted"] as JsonArray ?? [])
-                    Record((string?)change!["card"]!["enchantment"]?["id"], Item(change["card"]!));
-                foreach (var op in new[] { "upgraded_cards", "downgraded_cards" })
-                    foreach (var card in visit.Stats[op] as JsonArray ?? [])
-                    {
-                        var upgrade = op == "upgraded_cards";
-                        var target = ChangedCard(run, visit, (string)card!, upgrade);
-                        Record(op, target with { Id = op + card, Prefix = upgrade ? "↑" : "↓" },
-                            option == "REFLECTIONS.pages.INITIAL.options.TOUCH_A_MIRROR");
-                    }
-                foreach (var card in visit.Stats["cards_removed"] as JsonArray ?? [])
-                    if (card is JsonObject value)
-                    {
-                        var removed = Item(value);
-                        var chosenRemoval = option == "SLIPPERY_BRIDGE.pages.INITIAL.options.OVERCOME" &&
-                            eventChoice!.Picks[0].Parts?.Any(p => (string?)p.Item?["id"] == removed.Id) == true;
-                        Record("cards_removed", new("remove/" + removed.Key, removed.Caption, Faces: removed.Faces,
-                            Removed: true, Suffix: removed.Suffix), chosenRemoval);
-                    }
-                // A floor log does not identify which of several possible targets was chosen.
-                if (affected.Count > effect.Limit) gains.AddRange(affected);
-                else if (!effect.Chosen) outcomes.AddRange(affected);
-                foreach (var row in events)
-                {
-                    if (row != eventChoice) { yield return row; continue; }
-                    var originals = outcomes.Select(v => v.TransformTarget).OfType<Value>().ToArray();
-                    var choice = originals.Length == 0 ? row : row with { TransformTargets = originals, Forced = false };
-                    if (effect.Chosen && affected.Count > 0 && affected.Count <= effect.Limit)
-                        choice = row with { Forced = false, Picks = [.. row.Picks, .. affected.Select(v => v with { Id = $"{option}/{v.Id}" })] };
-                    else if (effect.Chosen && affected.Count > effect.Limit)
-                        choice = row with { Unknown = true };
-                    if (run.Complete && choice is { Picks: [var action] } &&
-                        (RanwidExchange(visit, action, pickups.Length) || CapsulePayout(visit, ancientRelic, pickups.Length)))
-                    {
-                        choice = choice with { RelicPayout = pickups };
-                        pickups = [];
-                    }
-                    yield return outcomes.Count > 0 ? choice with { Results = outcomes.ToArray() } : choice;
-                }
+                pickups = events.AttachEffects(gains, pickups);
+                foreach (var prompt in events.Prompts) yield return prompt;
             }
             yield return new(Section.PotionRewards, "grants/" + source, floor, [], Results: potionGrants.ToArray(),
                 Subject: "Gained");
@@ -330,18 +291,6 @@ internal sealed partial class DecisionComparison
                 yield return new(Section.Relics, "room relics/" + source, floor, pickups, Unknown: true);
             yield return new(Section.Rewards, "effects/" + source, floor, [], Results: gains.ToArray());
 
-            // A relic received from the choice can grant a card under its own source ID.
-            // Rewards may be offered together and taken in a different order.
-            bool GrantedByChoiceRelic(JsonObject grant)
-            {
-                if ((string?)grant["source"] is not { } sourceId || !sourceId.StartsWith("RELIC.", StringComparison.Ordinal) ||
-                    RunComparisonOffer.ForItem(grant, 0).AcquisitionOrder is not int order) return false;
-                return visit.Offers.Any(o => (string?)o["source"] == choiceSource && (string?)o["kind"] is "reward" or "grant" &&
-                    RunComparisonOffer.AcquiredItems(o).Any(a => a.Order < order &&
-                        (string?)o["items"]![a.Position]!["type"] == "relic" &&
-                        (string?)o["items"]![a.Position]!["value"]!["id"] == sourceId));
-            }
-
             Observation PotionReward(JsonObject offer, string key)
             {
                 var item = offer["items"]![0]!.AsObject();
@@ -353,9 +302,8 @@ internal sealed partial class DecisionComparison
 
         static string? Draw(JsonObject offer)
         {
-            if (offer["items"] is not JsonArray { Count: 1 } items ||
-                items[0]?["entry"] is not JsonValue entry || !entry.TryGetValue<string>(out var address)) return null;
-            return ((string?)items[0]!["type"], RewardAddress.ReadPurpose(address, draw: true)) switch
+            if (DrawEntry(offer) is not { } address) return null;
+            return ((string?)offer["items"]![0]!["type"], RewardAddress.ReadPurpose(address, draw: true)) switch
             {
                 ("relic", "relic identity") or ("potion", "potion identity") or ("card", "permanent card identity") => address,
                 _ => null
@@ -363,51 +311,9 @@ internal sealed partial class DecisionComparison
         }
     }
 
-    // Only immediate deck changes from the chosen option belong to this prompt.
-    // Selected cards are part of the decision. Random and blanket effects are results.
-    private static (string? Operation, int Limit, bool Chosen) PromptCardChange(string? option) => option switch
-    {
-        "RELIC.CLAWS" or "RELIC.NEW_LEAF" or "RELIC.ASTROLABE" or "AROMA_OF_CHAOS.pages.INITIAL.options.LET_GO"
-            or "MORPHIC_GROVE.pages.INITIAL.options.GROUP" or "SYMBIOTE.pages.INITIAL.options.KILL_WITH_FIRE"
-            or "WHISPERING_HOLLOW.pages.INITIAL.options.HUG" or "WOOD_CARVINGS.pages.INITIAL.options.BIRD"
-            or "WOOD_CARVINGS.pages.INITIAL.options.TORUS" or "TRIAL.pages.NONDESCRIPT.options.INNOCENT" => ("transform", 0, true),
-        "TRIAL.pages.MERCHANT.options.INNOCENT" => ("upgraded_cards", 2, true),
-        "AROMA_OF_CHAOS.pages.INITIAL.options.MAINTAIN_CONTROL" or "DOORS_OF_LIGHT_AND_DARK.pages.INITIAL.options.LIGHT"
-            or "SAPPHIRE_SEED.pages.INITIAL.options.EAT" or "SPIRIT_GRAFTER.pages.INITIAL.options.REJECTION" => ("upgraded_cards", 1, true),
-        "DOORS_OF_LIGHT_AND_DARK.pages.INITIAL.options.DARK" or "WELLSPRING.pages.INITIAL.options.BATHE"
-            or "ZEN_WEAVER.pages.INITIAL.options.EMOTIONAL_AWARENESS" => ("cards_removed", 1, true),
-        "FIELD_OF_MAN_SIZED_HOLES.pages.INITIAL.options.RESIST" or "LUMINOUS_CHOIR.pages.INITIAL.options.REACH_INTO_THE_FLESH"
-            or "ZEN_WEAVER.pages.INITIAL.options.ARACHNID_ACUPUNCTURE" or "AMALGAMATOR.pages.INITIAL.options.COMBINE_STRIKES"
-            or "AMALGAMATOR.pages.INITIAL.options.COMBINE_DEFENDS" => ("cards_removed", 2, true),
-        "FIELD_OF_MAN_SIZED_HOLES.pages.INITIAL.options.ENTER_YOUR_HOLE" => ("ENCHANTMENT.PERFECT_FIT", 1, true),
-        "GRAVE_OF_THE_FORGOTTEN.pages.INITIAL.options.CONFRONT" => ("ENCHANTMENT.SOULS_POWER", 1, true),
-        "SAPPHIRE_SEED.pages.INITIAL.options.PLANT" => ("ENCHANTMENT.SOWN", 1, true),
-        "SPIRALING_WHIRLPOOL.pages.INITIAL.options.OBSERVE" => ("ENCHANTMENT.SPIRAL", 1, true),
-        "SYMBIOTE.pages.INITIAL.options.APPROACH" => ("ENCHANTMENT.CORRUPTED", 1, true),
-        "WOOD_CARVINGS.pages.INITIAL.options.SNAKE" => ("ENCHANTMENT.SLITHER", 1, true),
-        "STONE_OF_ALL_TIME.pages.INITIAL.options.PUSH" => ("ENCHANTMENT.VIGOROUS", 1, true),
-        "WATERLOGGED_SCRIPTORIUM.pages.INITIAL.options.PRICKLY_SPONGE" => ("ENCHANTMENT.STEADY", 2, true),
-        "WATERLOGGED_SCRIPTORIUM.pages.INITIAL.options.TENTACLE_QUILL" => ("ENCHANTMENT.STEADY", 1, true),
-        "SELF_HELP_BOOK.pages.INITIAL.options.READ_THE_BACK" => ("ENCHANTMENT.SHARP", 1, true),
-        "SELF_HELP_BOOK.pages.INITIAL.options.READ_PASSAGE" => ("ENCHANTMENT.NIMBLE", 1, true),
-        "SELF_HELP_BOOK.pages.INITIAL.options.READ_ENTIRE_BOOK" => ("ENCHANTMENT.SWIFT", 1, true),
-        "RELIC.ELECTRIC_SHRYMP" => ("ENCHANTMENT.IMBUED", 1, true),
-        "RELIC.PAELS_GROWTH" => ("ENCHANTMENT.CLONE", 1, true),
-        "RELIC.TRI_BOOMERANG" => ("ENCHANTMENT.INSTINCT", 3, true),
-        "RELIC.BEAUTIFUL_BRACELET" => ("ENCHANTMENT.SWIFT", 4, false),
-        "RELIC.PAELS_CLAW" => ("ENCHANTMENT.GOOPY", int.MaxValue, false),
-        "RELIC.NUTRITIOUS_SOUP" => ("ENCHANTMENT.TEZCATARAS_EMBER", int.MaxValue, false),
-        "RELIC.POMANDER" => ("upgraded_cards", 1, true),
-        "RELIC.YUMMY_COOKIE" => ("upgraded_cards", 4, true),
-        "RELIC.NEOWS_TALISMAN" => ("upgraded_cards", 2, false),
-        "RELIC.SAND_CASTLE" => ("upgraded_cards", 6, false),
-        "RELIC.PRECISE_SCISSORS" => ("cards_removed", 1, true),
-        "RELIC.EMPTY_CAGE" or "RELIC.PRECARIOUS_SHEARS" => ("cards_removed", 2, true),
-        "RELIC.PRESERVED_FOG" => ("cards_removed", 3, true),
-        "RELIC.BIIIG_HUG" => ("cards_removed", 4, true),
-        "RELIC.PAELS_TOOTH" => ("cards_removed", 5, true),
-        _ => default
-    };
+    private static string? DrawEntry(JsonObject offer) =>
+        offer["items"] is JsonArray { Count: 1 } items && items[0]?["entry"] is JsonValue entry &&
+        entry.TryGetValue<string>(out var address) ? address : null;
 
     private Observation? Recovery(History run, Visit visit, bool won)
     {
@@ -452,35 +358,11 @@ internal sealed partial class DecisionComparison
         return Outcome(Change($"return/{upgrade}/{enchantment}", stolen, Item(after)));
     }
 
-    // Some histories lack the grant records. A confirmed payment and the entire payout
-    // identify Ranwid's trade result, never the individual draw positions.
-    private static bool RanwidExchange(Visit visit, Value payment, int count)
-    {
-        if (visit.Source != "EVENT.RANWID_THE_ELDER" || visit.Offers.Length != 0) return false;
-        bool Paid(string field) => visit.Stats[field] is JsonArray { Count: 1 } spent &&
-            payment.Parts is [_, { Item: { } item }] && (string?)spent[0] == (string?)item["id"];
-        return payment.Id switch
-        {
-            RanwidOptions + "RELIC" => count == 2 && Paid("relics_removed"),
-            RanwidOptions + "POTION" => count == 1 && Paid("potion_discarded"),
-            RanwidOptions + "GOLD" => count == 1 && (int?)visit.Stats["gold_spent"] == 100,
-            _ => false
-        };
-    }
-
-    // Large Capsule grants both relics before giving the two starter cards. In older
-    // records those card grants can confirm the completed effect without identifying draws.
-    private static bool CapsulePayout(Visit visit, string? ancientRelic, int count) =>
-        ancientRelic == "RELIC.LARGE_CAPSULE" && count == 2 && visit.Offers.Length == 3 &&
-        visit.Stats["relic_choices"]!.AsArray().Any(c => (bool?)c!["was_picked"] == true && (string?)c["choice"] == ancientRelic) &&
-        visit.Offers.Count(o => (string?)o["kind"] == "grant" && (string?)o["source"] == ancientRelic &&
-            (string?)o["items"]?[0]?["type"] == "card" && RunComparisonOffer.ForItem(o, 0).Taken) == 2;
-
     // Subtract recorded acquisitions once per copy before considering room-only evidence.
     private Value[] UnrepresentedRelics(Visit visit)
     {
-        if (visit.Stats["relic_choices"] is not JsonArray choices) return [];
-        var picked = choices.Where(c => (bool?)c!["was_picked"] == true).Select(c => (string)c!["choice"]!).ToList();
+        if (visit.PickedRelics.Length == 0) return [];
+        var picked = visit.PickedRelics.ToList();
         foreach (var offer in visit.Offers)
             foreach (var (i, _) in RunComparisonOffer.AcquiredItems(offer))
             {
@@ -520,17 +402,18 @@ internal sealed partial class DecisionComparison
         { RelicSource = name("RELIC.TOY_BOX") };
     }
 
-    private Observation Claim(Visit visit, JsonObject offer, string key, Value value)
+    private Observation Claim(Visit visit, JsonObject offer, string key, Value value, bool ectoplasm = false)
     {
         var state = RunComparisonOffer.ForItem(offer, 0);
-        var status = ClaimStatus(state);
+        var taken = state.Taken && !ectoplasm;
+        var status = state.Taken && ectoplasm ? name("Blocked") : ClaimStatus(state);
         var suffix = status == null ? null : $" · {status}";
-        var choice = new Value(state.Taken ? "take" : "pass", value.Text, Faces: value.Faces, Suffix: suffix);
+        var choice = new Value(taken ? "take" : "pass", value.Text, Faces: value.Faces, Suffix: suffix);
         var gold = (string?)offer["items"]![0]!["type"] == "gold";
         return new(gold ? Section.Rewards : Section.Relics, key, visit.Floor, [choice], [value],
             Unknown: state.State is "failed" or "unresolved",
             ResultOnly: (string?)offer["kind"] == "grant",
-            GoldTaken: gold ? state.Taken : null,
+            GoldTaken: gold ? taken : null,
             Room: (int)offer["at"]![2]!)
         { ClaimStatus = status, RelicSource = !gold && RelicSource(offer) is { } source ? name(source) : null };
     }
@@ -567,31 +450,56 @@ internal sealed partial class DecisionComparison
     }
 
     private sealed record BeltChange(Value[] Delta, PotionAction[]? Actions, string? Claim, bool OnlyOffer, JsonObject[] Shown,
-        Value[] StandaloneDiscards);
+        Value[] StandaloneDiscards, bool Independent = false);
+
+    private static BeltChange AssignPotionDraws(History run, RewardCorrespondence links, JsonObject[] offers, BeltChange belt)
+    {
+        // Fixed, ambiguous and changed draws may show just the offer. Keep their discards separate.
+        var draws = from offer in offers
+                    let key = offer["items"]![0]!.AsObject()
+                    let draw = RewardAddress.Parse(DrawEntry(offer), draw: true)
+                    where draw?.Purpose == "potion identity" && links.UniqueDraw(key)
+                    let id = (string)key["value"]!["id"]!
+                    where links.Item(key) is not { } pair || (string?)pair.Other.Item["value"]!["id"] == id
+                    orderby (long)draw.Parts[^1]!
+                    group key by (Room: (int)offer["at"]![2]!, id);
+        foreach (var copies in draws)
+        {
+            // Identical rewards offered together are interchangeable. Compare
+            // pickups before skips without changing the recorded draw or click.
+            var actions = copies.Select(k => run.PotionActions[k]).OrderByDescending(a => a.Verb == "Gained").ToArray();
+            foreach (var (key, action) in copies.Zip(actions))
+            {
+                run.PotionActions[key] = action;
+                if (action.Verb != "Gained" || belt.StandaloneDiscards.Length == 0) continue;
+                run.PotionActions[key] = action with { Replaced = PotionParts(belt.StandaloneDiscards) };
+                belt = belt with { StandaloneDiscards = [] };
+            }
+        }
+        return belt;
+    }
 
     private BeltChange Pickup(History run, Visit visit, JsonObject[] offers, Value[] purchases,
-        JsonArray? before, JsonArray? after, List<string> outside, List<string> discards, RoomSequenceStep[] steps, bool unknown, bool uncertainUses)
+        JsonArray? before, JsonArray? after, List<string> outside, List<string> discards, RoomSequenceStep[] steps,
+        bool unknown, bool uncertainUses, bool sozu)
     {
-        // An offer can record a pickup or refusal even without a later belt checkpoint.
-        string Outcome(JsonObject offer, Value item)
+        // A refusal can be confirmed even without a later belt checkpoint.
+        string Outcome(JsonObject offer)
         {
             var outcome = RunComparisonOffer.ForItem(offer, 0);
             if (outcome.Taken) return "Gained";
             var step = RoomSequenceStep.UnclaimedPotion(steps, visit.Offers, offer)?.Action;
-            if (step == "blocked") return "Blocked";
-            // A closed reward alone doesn't identify a skip. Native choices also include shop stock.
-            // A full belt can leave a failed attempt on the offer before the player skips it.
-            if (step == "skip" || !visit.Offers.Any(RunComparisonOffer.IsStock) &&
-                offers.Count(o => (string?)o["items"]![0]!["value"]!["id"] == item.Id) == 1 &&
-                (visit.Stats["potion_choices"] as JsonArray ?? []).Any(c =>
-                    (string?)c!["choice"] == item.Id && (bool?)c["was_picked"] == false)) return "Skip";
+            // Sozu vetoes procurement before the belt capacity check, even for potions without effect steps.
+            if (step == "blocked" || sozu && outcome.State == "failed") return "Blocked";
+            if (step == "skip" || RunComparisonOffer.RefusedPotion(offer, visit.Offers,
+                visit.Stats["potion_choices"] as JsonArray, visit.Type == "shop", run.Complete)) return "Skip";
             return outcome.State switch { "skipped" => "Left", "failed" => "Failed", _ => "Unknown" };
         }
         var choices = offers.Select(offer =>
         {
             var key = offer["items"]![0]!.AsObject();
             var item = Item(key["value"]!);
-            var verb = Outcome(offer, item);
+            var verb = Outcome(offer);
             run.PotionActions[key] = new(verb, item.Text, PotionParts([item]));
             return (key, item, verb);
         }).ToArray();
@@ -606,15 +514,24 @@ internal sealed partial class DecisionComparison
             .Select(o => (string)o["items"]![0]!["value"]!["id"]!).ToArray();
         // Drinking and replacing the same type is still a pickup.
         var fullBelt = before.Count == after.Count && before.All(slot => slot != null) && outside.Count == 0 && grants.Length == 0;
+        // A group still compares as one belt when the phases pair. Otherwise a
+        // draw can stand alone only if the belt accounts for every accepted copy.
+        var simple = choices.Length > 1 && run.Complete && !unknown && !uncertainUses &&
+            outside.Count == 0 && grants.Length == 0 &&
+            choices.All(c => c.verb is "Gained" or "Skip" or "Blocked");
         var carried = before.OfType<JsonValue>().Select(v => (string)v!).Concat(grants)
             .Concat(purchases.Select(v => v.Id)).Where(id => !outside.Remove(id));
         var (removed, added) = Changes(carried.Select(Label).ToArray(),
             after.OfType<JsonValue>().Select(v => Label((string)v!)).ToArray());
+        var accepted = choices.Where(c => c.verb == "Gained").Select(c => c.item.Id).ToArray();
         // A full belt forces the discard before the pickup, even when the two copies look identical.
         if (!unknown && !uncertainUses && fullBelt && removed.Length == 0 && added.Length == 0 &&
             discards is [var discardedId] && before.Any(slot => (string?)slot == discardedId) &&
-            choices.Where(c => c.verb == "Gained").ToArray() is [var taken] && taken.item.Id == discardedId)
+            accepted is [var taken] && taken == discardedId)
             removed = added = [Label(discardedId)];
+        var independent = simple && accepted.Order().SequenceEqual(added.Select(v => v.Id).Order()) &&
+            (discards.Count == 0 && removed.Length == 0 ||
+             fullBelt && accepted.Length == 1 && discards is [var spent] && removed is [var lostCopy] && lostCopy.Id == spent);
         var delta = new List<Value>();
         var actions = new List<(string Verb, Value Item)>();
         var discarded = new List<Value>();
@@ -646,8 +563,7 @@ internal sealed partial class DecisionComparison
                 shown.Add(key);
                 continue;
             }
-            if (verb == "Blocked") delta.Add(new("blocked/" + item.Id, item.Text));
-            if (verb is "Skip" or "Left") claim = verb;
+            if (verb is "Skip" or "Blocked" or "Left") claim = verb;
             if (verb == "Unknown") continue;
             shown.Add(key);
             actions.Add((verb, item));
@@ -683,6 +599,6 @@ internal sealed partial class DecisionComparison
         // A failed attempt remains useful in a belt difference but cannot confirm a matching choice.
         var onlyOffer = lost.Count == 0 && retained.Count == 0 && (discarded.Count == 0 || replacement);
         return new(delta.ToArray(), lines.Count == 0 ? null : lines.ToArray(), actions.Any(a => a.Verb == "Failed") ? null : claim,
-            onlyOffer, shown.ToArray(), singleExchange ? [] : discarded.ToArray());
+            onlyOffer, shown.ToArray(), singleExchange ? [] : discarded.ToArray(), independent);
     }
 }

@@ -3,6 +3,8 @@ using System.Text.Json.Nodes;
 
 namespace Seedline;
 
+internal enum ReplayPoint { Entry, Victory }
+
 // Owns only observations. No gameplay state, model instances or RNG live here.
 internal sealed class ComparisonState
 {
@@ -39,9 +41,85 @@ internal sealed class ComparisonState
     internal JsonObject ToJson() => (JsonObject)data.DeepClone();
     internal JsonObject Records => data;
 
+    // Only a new checkpoint or the first write of a fork carries this marker. Copies keep just the IDs.
+    internal Guid? NewCheckpointId { get; private set; }
+    private ReplayPoint captured;
+
+    internal static string CheckpointField(ReplayPoint point) =>
+        point == ReplayPoint.Entry ? "floor_entries" : "floor_victories";
+
+    internal void CaptureCheckpoint(int floor, ReplayPoint point = ReplayPoint.Entry)
+    {
+        captured = point;
+        NewCheckpointId = Guid.NewGuid();
+        var rows = (data[CheckpointField(point)] ??= new JsonArray()).AsArray();
+        if (rows.Count > 0 && rows[^1]![0]!.GetValue<int>() == floor) rows.RemoveAt(rows.Count - 1);
+        rows.Add(new JsonArray(floor, NewCheckpointId.Value.ToString()));
+    }
+
+    internal void CommitCheckpoint(ComparisonState snapshot)
+    {
+        var field = CheckpointField(snapshot.captured);
+        data[field] = snapshot.data[field]!.DeepClone();
+    }
+
+    // Earlier visits stay in their original archive. Only the new run's own IDs can be packed together.
+    internal static JsonObject? EarlierRooms(JsonObject records, Guid run, long startTime, int floor)
+    {
+        var source = new JsonObject();
+        foreach (var kind in Enum.GetValues<ReplayPoint>())
+        {
+            var rows = new JsonArray();
+            foreach (var entry in FloorEntries(records, kind))
+                if (entry.Floor < floor) rows.Add(new JsonArray(entry.Floor, entry.Id.ToString()));
+            if (rows.Count > 0) source[CheckpointField(kind)] = rows;
+        }
+        if (source.Count == 0) return null;
+        source["run_id"] = run.ToString();
+        source["start_time"] = startTime;
+        return source;
+    }
+
+    internal void ForkCheckpoints(Guid run, long startTime, int floor, ReplayPoint point)
+    {
+        if (EarlierRooms(data, run, startTime, floor) is { } source)
+        {
+            if (data["replay_prefix"] is not JsonArray prefix) data["replay_prefix"] = prefix = new JsonArray();
+            prefix.Add(source);
+        }
+        foreach (var kind in Enum.GetValues<ReplayPoint>()) data.Remove(CheckpointField(kind));
+        CaptureCheckpoint(floor, point);
+    }
+
+    // A broken optional archive reference must not invalidate Continue or the comparison.
+    internal static (int Floor, Guid Id)[] FloorEntries(JsonObject records, ReplayPoint point = ReplayPoint.Entry)
+    {
+        if (records[CheckpointField(point)] is not JsonArray rows) return [];
+        var entries = new (int Floor, Guid Id)[rows.Count];
+        var previous = 0;
+        for (var i = 0; i < rows.Count; i++)
+        {
+            if (rows[i] is not JsonArray { Count: 2 } row ||
+                row[0] is not JsonValue number || !number.TryGetValue<int>(out var floor) || floor <= previous ||
+                row[1] is not JsonValue value || !value.TryGetValue<string>(out var text) ||
+                !Guid.TryParse(text, out var id) || id == Guid.Empty) return [];
+            entries[i] = (floor, id);
+            previous = floor;
+        }
+        return entries;
+    }
+
+    internal static IEnumerable<(int Floor, Guid Id)> Checkpoints(JsonObject records) =>
+        Enum.GetValues<ReplayPoint>().SelectMany(point => FloorEntries(records, point));
+
+    // Keep similar saves together for compression. Stable sorting puts entry before victory.
+    internal static Guid[] PackOrder(JsonObject records) =>
+        Checkpoints(records).OrderBy(e => e.Floor).Select(e => e.Id).ToArray();
+
     internal JsonObject ToHistory(Guid runId, int reloads)
     {
         var result = ToJson();
+        result.Remove("replay_prefix");
         result["run_id"] = runId.ToString();
         result["reloads"] = reloads;
         return result;
@@ -222,8 +300,24 @@ internal sealed class ComparisonState
         if (JsonNode.Parse(element.GetRawText()) is not JsonObject root)
             throw new InvalidDataException("Expected comparison records.");
         ValidateRecords(root);
+        if (root.TryGetPropertyValue("replay_source", out var source)) ValidateReplayCredit(source);
+        foreach (var point in Enum.GetValues<ReplayPoint>())
+            if (FloorEntries(root, point).Length == 0) root.Remove(CheckpointField(point));
         if (root.TryGetPropertyValue("inventories", out var inventory)) CheckpointInventories.Validate(inventory);
         return new(root);
+    }
+
+    // Only checkpoints feed progress and scoring. Older replays lack the starting counters.
+    private static void ValidateReplayCredit(JsonNode? source)
+    {
+        static bool Optional<T>(JsonObject link, string key) =>
+            !link.TryGetPropertyValue(key, out var node) || node is JsonValue value && value.TryGetValue<T>(out _);
+
+        if (source is not JsonObject link || link["floor"] is not JsonValue number ||
+            !number.TryGetValue<int>(out var floor) || floor < 1 ||
+            link.TryGetPropertyValue("victory", out var victory) && victory?.GetValueKind() != JsonValueKind.True ||
+            !Optional<long>(link, "seconds") || !Optional<int>(link, "wongo") || !Optional<int>(link, "kills"))
+            throw new InvalidDataException("Invalid floor replay progress.");
     }
 
     internal static void ValidateRecords(JsonObject root)
@@ -426,7 +520,7 @@ internal sealed class ComparisonState
             _ => false
         };
 
-    internal static void ValidateOffer(JsonNode? node, int index)
+    private static void ValidateOffer(JsonNode? node, int index)
     {
         if (node is not JsonObject offer || offer["items"] is not JsonArray items || offer["actions"] is not JsonArray actions ||
             offer["kind"]?.GetValue<string>() is not ("reward" or "shop" or "shop_removal" or "fake_merchant" or "ancient" or "grant" or "transform" or "trade") ||

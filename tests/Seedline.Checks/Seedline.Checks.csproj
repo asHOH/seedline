@@ -4,6 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Seedline/Seedline.csproj" />
+    <Reference Include="System.IO.Hashing" HintPath="$(GameManagedDir)/System.IO.Hashing.dll" Private="false" />
     <None Include="Seedline.Checks.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Remove="Foreseer/**/*.cs" Condition="'$(ForeseerDir)' == '' or '$(ForeseerSmoke)' != ''" />
   </ItemGroup>

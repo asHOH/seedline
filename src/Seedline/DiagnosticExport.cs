@@ -99,7 +99,7 @@ internal static class DiagnosticExport
         ShowResult(message);
     }
 
-    internal static async Task ExportComparison(Button button, RunComparisonScreen.SavedRun left, RunComparisonScreen.SavedRun right,
+    internal static async Task ExportComparison(Button button, SavedRun left, SavedRun right,
         int? selectedLeft, int? selectedRight, int? pinnedLeft, int? pinnedRight)
     {
         if (exporting) return;
@@ -142,7 +142,7 @@ internal static class DiagnosticExport
         ShowResult(message);
     }
 
-    private static ComparisonReport.Side Capture(RunComparisonScreen.SavedRun run, int? selected, int? pinned)
+    private static ComparisonReport.Side Capture(SavedRun run, int? selected, int? pinned)
     {
         var history = Encoding.UTF8.GetBytes(RunHistoryLabels.SerializeHistory(run.History));
         return new(Guid.TryParse((string?)run.Records?["run_id"], out var id) ? id : null,

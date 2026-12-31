@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Godot;
+using static Seedline.ComparisonUi;
 using static Seedline.NoticeText;
 
 namespace Seedline;
@@ -15,14 +16,14 @@ internal sealed partial class RunComparisonScreen
         internal readonly List<SavedRun> Runs = [];
         private readonly Dictionary<(SavedRun Left, SavedRun? Right, int? FloorA, int? FloorB), RunComparisonInventory.View> inventories = [];
 
-        internal RunComparisonInventory.View Inventory(SavedRun a, SavedRun? b, SelectedRoom? room)
+        internal RunComparisonInventory.View Inventory(SavedRun a, SavedRun? b, SelectedRoom? room, RewardCorrespondence? rewards)
         {
             var key = (a, b, room?.FloorA, room?.FloorB);
             if (inventories.TryGetValue(key, out var view)) return view;
             if (b != null && inventories.TryGetValue((b, a, room?.FloorB, room?.FloorA), out var reverse))
                 return inventories[key] = reverse.Swap();
-            return inventories[key] = room == null ? a.Inventory.Final(b?.Inventory)
-                : a.Inventory.AtEntry(a.Entry(room.FloorA), b?.Inventory, b?.Entry(room.FloorB));
+            return inventories[key] = room == null ? a.Inventory.Final(b?.Inventory, rewards)
+                : a.Inventory.AtEntry(a.Entry(room.FloorA), b?.Inventory, b?.Entry(room.FloorB), rewards);
         }
         private readonly Dictionary<HistoryFile, int> known = [];
         private readonly Dictionary<HistoryFile, string> seeds = [];
@@ -31,13 +32,20 @@ internal sealed partial class RunComparisonScreen
         internal int? KnownPartner(int id) => searches.GetValueOrDefault(id)?.Result;
         internal bool Complete => files != null && known.Count == files.Length;
 
+        internal void BeginInspection()
+        {
+            // Even a successful match or an unfinished scan can have skipped a newer unreadable file.
+            foreach (var (id, search) in searches)
+                if (search.RetryOnOpen) searches.Remove(id);
+        }
+
         internal PartnerSearch SearchFor(int id)
         {
             if (!searches.TryGetValue(id, out var search)) searches.Add(id, search = new(Runs[id].Setup));
             return search;
         }
         private HistoryFile[]? files;
-        internal int FileCount => (files ??= HistoryLibrary.Current.Files(HistorySource.Personal).ToArray()).Length;
+        internal int FileCount => (files ??= HistoryLibrary.Current.Files().ToArray()).Length;
 
         internal int Remember(SavedRun run)
         {
@@ -49,7 +57,7 @@ internal sealed partial class RunComparisonScreen
         }
 
         // Both partner searches can skip other seeds. Keep them available for the left picker.
-        internal int Read(int position, string? partnerSeed = null)
+        internal int? Read(int position, string? partnerSeed = null)
         {
             var file = files![position];
             if (known.TryGetValue(file, out var id)) return id;
@@ -62,29 +70,51 @@ internal sealed partial class RunComparisonScreen
                 }
                 if (seed != null && seed != partnerSeed) return -1;
             }
-            return LoadInspectable(file) is { } run ? Remember(run) : known[file] = -1;
+            // Only a successful read can establish that a history is ineligible.
+            var run = HistoryLibrary.Current.LoadInspectable(file, out var unavailable);
+            if (unavailable) return null;
+            return run != null ? Remember(run) : known[file] = -1;
         }
     }
 
     private sealed class PartnerSearch(RunComparisonData.Setup setup)
     {
         private int cursor;
+        private int? newestCopy;
         internal int? Result { get; private set; }
+        internal bool RetryOnOpen { get; private set; }
 
         internal bool IsPartner(Catalog catalog, int selected, int candidate) =>
             candidate >= 0 && candidate != selected && RunComparisonData.Problems(setup, catalog.Runs[candidate].Setup).Length == 0;
 
         internal void Advance(Catalog catalog, int selected, long started)
         {
+            var fork = catalog.Runs[selected];
+            if (fork.Records?["replay_source"] is { } link)
+            {
+                // An unavailable ending must not fall through to the newest same-seed run.
+                Result = SingleRun;
+                // The profiles named by an imported fork belong to the sender.
+                if (fork.HistoryId.Source != HistorySource.Personal) return;
+                var parent = FloorReplay.Parent(link, fork.HistoryId.Profile, out var unavailable);
+                RetryOnOpen = unavailable;
+                if (parent == null) return;
+                var id = catalog.Remember(parent);
+                if (FloorReplay.MatchesParent(catalog.Runs[id], link) && IsPartner(catalog, selected, id)) Result = id;
+                return;
+            }
             var count = catalog.FileCount;
             while (Result == null && cursor < count)
             {
-                var id = catalog.Read(cursor, setup.Seed);
-                cursor++;
-                if (IsPartner(catalog, selected, id)) Result = id;
+                if (catalog.Read(cursor++, setup.Seed) is not int id) RetryOnOpen = true;
+                else if (IsPartner(catalog, selected, id))
+                {
+                    if (fork.IsSharedCopyOf(catalog.Runs[id])) newestCopy ??= id;
+                    else Result = id;
+                }
                 if (Stopwatch.GetElapsedTime(started) >= discoveryBudget) break;
             }
-            if (cursor == count) Result ??= SingleRun;
+            if (cursor == count) Result ??= newestCopy ?? SingleRun;
         }
     }
 
@@ -93,8 +123,17 @@ internal sealed partial class RunComparisonScreen
     internal sealed partial class ViewWork : Godot.Timer
     {
         internal System.Collections.IEnumerator? Routes, Inventory;
-        internal bool Building => Routes != null || Inventory != null;
+        private bool inventoryVisible;
         private TimeSpan spent;
+        internal bool Building => Routes != null || inventoryVisible && Inventory != null;
+
+        internal void ShowInventory(bool visible)
+        {
+            inventoryVisible = visible;
+            // Routes can switch tabs mid-slice. Resume on the timer, after any new floor is selected.
+            if (visible && Inventory != null && Routes == null) Start();
+        }
+
         // Input and the idle timer can have different process-frame numbers before the same draw.
         internal void BeginDraw() => spent = TimeSpan.Zero;
         internal void RenderSlice(long started)
@@ -155,7 +194,7 @@ internal sealed partial class RunComparisonScreen
             var reveal = false;
             while (MenuNeedsWork())
             {
-                var id = catalog.Read(scan.Cursor, picker == left ? null : runs[left.Selected].History.Seed);
+                var id = catalog.Read(scan.Cursor, picker == left ? null : runs[left.Selected].History.Seed) ?? -1;
                 // Peek past a full page: only offer another page if an inspectable run exists.
                 if (picker == left && id >= 0 && leftRemaining == 0)
                 {

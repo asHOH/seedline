@@ -1,6 +1,8 @@
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/script-fixtures.ps1"
 $repo = Split-Path -Parent $PSScriptRoot
-$fixture = Join-Path $repo ('.cache/workshop-package-tests/' + [guid]::NewGuid().ToString())
+$fixture = New-ScriptFixture 'workshop-package'
+trap { if ($fixture) { Write-Warning "Retained test fixture $fixture" }; break }
 New-Item -ItemType Directory -Path "$fixture/scripts", "$fixture/src/Seedline", "$fixture/artifacts",
     "$fixture/docs/releases", "$fixture/workshop/descriptions", "$fixture/workshop/release-notes", "$fixture/workshop/artwork/gallery" -Force | Out-Null
 Copy-Item -LiteralPath "$PSScriptRoot/prepare-workshop.ps1" -Destination "$fixture/scripts/prepare-workshop.ps1"
@@ -17,7 +19,14 @@ Copy-Item -LiteralPath "$PSScriptRoot/generate-workshop-notes.ps1" -Destination 
 if (((Get-Content -LiteralPath "$fixture/workshop/release-notes/$version.en.txt") -join "`n") -cne "[b]v$version[/b]`n`nFirst change.`nSecond change.") {
     throw 'English Workshop notes must preserve the release bullets as separate plain-text lines.'
 }
-'中文发布说明' | Set-Content -LiteralPath "$fixture/workshop/release-notes/$version.zh-CN.txt"
+'# Seedline 0.0.9', '', '- Earlier change.' | Set-Content -LiteralPath "$fixture/docs/releases/0.0.9.md"
+"[b]v$version[/b]", '', '第一项。', '第二项。', '', '[b]v0.0.9[/b]', '', '上次更新。' |
+    Set-Content -LiteralPath "$fixture/workshop/release-notes/$version.zh-CN.txt"
+& "$fixture/scripts/generate-workshop-notes.ps1"
+$combined = "[b]v$version[/b]`n`nFirst change.`nSecond change.`n`n[b]v0.0.9[/b]`n`nEarlier change."
+if (((Get-Content -LiteralPath "$fixture/workshop/release-notes/$version.en.txt") -join "`n") -cne $combined) {
+    throw 'English Workshop notes must include the same releases as the Chinese notes.'
+}
 $archivePath = "$fixture/artifacts/Seedline-$version.zip"
 $png = [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=')
 [IO.File]::WriteAllBytes("$fixture/workshop/artwork/image.png", $png)
@@ -101,4 +110,5 @@ Write-TestArchive
 '{"visibility":"public"}' | Set-Content -LiteralPath "$fixture/workshop/workshop.json"
 Expect-Failure { Prepare } '*requires private visibility*'
 
+Remove-ScriptFixture $fixture
 Write-Output 'Workshop preparation checks passed (no Steam calls).'

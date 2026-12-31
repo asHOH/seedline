@@ -11,13 +11,32 @@ using Seedline;
 
 public static partial class Probe
 {
+    // The visible date omits seconds. Compare the accessible label as well.
+    private static string RunEndLabel(SavedRun run) =>
+        RunFormat.AccessibleName(RunFormat.FormatDate(run.History), run);
+
+    private static bool ShowsRunEndPartner(RunPicker picker, SavedRun partner) =>
+        picker.Text == RunFormat.FormatDate(partner.History) &&
+        picker.AccessibilityName == RunEndLabel(partner);
+
     private static async Task CheckRunEnd(string scenario, bool manual)
     {
-        SaveManager.Instance.SetFtuesEnabled(false);
-        // Older than the other matching history, so normal history auto-pairing would choose wrong.
-        var partner = SaveManager.Instance.LoadRunHistory("1797361345.run").SaveData!;
-        SaveManager.Instance.Progress.WongoPoints = 1968;
-        await HistoryReplay.Start(new(partner));
+        var saves = SaveManager.Instance;
+        saves.SetFtuesEnabled(false);
+        // Replay the older history so choosing the newest match would be wrong.
+        var originals = saves.GetAllRunHistoryNames().Order(StringComparer.Ordinal)
+            .Select(name => new SavedRun(saves.LoadRunHistory(name).SaveData!, HistoryFile.Personal(name))).ToArray();
+        var partner = originals[0];
+        if (!manual && scenario is "run-end-victory" or "run-end-defeat")
+        {
+            Check(originals.All(run => SavedRun.CanInspect(run.History)) &&
+                RunComparisonData.Problems(partner.Setup, originals[1].Setup).Length == 0,
+                $"{scenario} needs a newer eligible match for the replay source");
+            Check(RunEndLabel(partner) != RunEndLabel(originals[1]),
+                $"{scenario} needs distinguishable partner labels");
+        }
+        saves.Progress.WongoPoints = 1968;
+        await HistoryReplay.Start(partner);
         if (scenario == "run-end-disabled")
         {
             var (picker, _) = await OpenRouteSettings();
@@ -52,7 +71,7 @@ public static partial class Probe
         {
             Check(manager.History!.MapPointHistory.Sum(act => act.Count) == 1 && entry == null,
                 "ending the compared run on floor 1 offers no Compare button");
-            await CheckFloorOneHistory(manager.History, manual);
+            await CheckFloorOneHistory(manager.History, originals, manual);
             return;
         }
         if (scenario == "run-end-disabled")
@@ -70,7 +89,7 @@ public static partial class Probe
             var screen = result.GetNode<Control>("SeedlineComparison");
             await WaitForComparison(screen);
             var right = Descendants(screen).OfType<RunPicker>().Single(p => p.Name == "RightRun");
-            Check(right.Text == RunComparisonScreen.FormatDate(partner) && !right.Menu.Visible,
+            Check(ShowsRunEndPartner(right, partner) && !right.Menu.Visible,
                 "comparison opens on the live partner rather than the newest match");
             Check(runHud.All(control => !control.IsVisibleInTree()), "live HUD is hidden in the comparison");
             if (manual)
@@ -79,6 +98,7 @@ public static partial class Probe
                 return;
             }
             await Screenshot(scenario + "-comparison");
+            await CheckRoomHelp(screen, scenario + "-room-help", replay: false);
             if (scenario == "run-end-victory")
             {
                 var discovered = SaveManager.Instance.Progress.DiscoveredCards.ToHashSet();
@@ -119,7 +139,7 @@ public static partial class Probe
         }
     }
 
-    private static async Task CheckFloorOneHistory(RunHistory source, bool manual)
+    private static async Task CheckFloorOneHistory(RunHistory source, SavedRun[] originals, bool manual)
     {
         var game = NGame.Instance!;
         await game.ReturnToMainMenuAfterRun();
@@ -133,7 +153,7 @@ public static partial class Probe
         if (!manual)
         {
             await Screenshot("floor-one-history");
-            await CheckFloorOneHistoryPickers(history, inspect, source);
+            await CheckFloorOneHistoryPickers(history, inspect, source, originals[0]);
             Click(replay.GetGlobalRect().GetCenter());
         }
         else replay.ForceClick();
@@ -170,15 +190,16 @@ public static partial class Probe
         picker.EmitSignal(Button.SignalName.Pressed);
         Check(picker.Rows.GetChildCount() == 2 && LiveMapPreference.Read(runId)?.ReplaySource == null,
             "enabling Compare offers both eligible partners without re-pinning the floor-1 source");
+        var eligible = originals.Select(run => run.HistoryId).ToHashSet();
         foreach (var i in new[] { 0, 1 })
         {
             picker.Choose(i);
-            Check(LiveMapComparison.ActivePartner?.HistoryId.File.Name is "1797361345.run" or "1797362837.run",
-                "only eligible histories can be selected as live partners");
+            Check(LiveMapComparison.ActivePartner?.HistoryId is { } id && eligible.Remove(id),
+                "both original histories can be selected as distinct live partners");
         }
     }
 
-    private static async Task CheckFloorOneHistoryPickers(NRunHistory history, NConfirmButton inspect, RunHistory source)
+    private static async Task CheckFloorOneHistoryPickers(NRunHistory history, NConfirmButton inspect, RunHistory source, SavedRun older)
     {
         history.GetNode<NRunHistoryArrowButton>("LeftArrow").ForceClick();
         await Delay(.5);
@@ -186,14 +207,14 @@ public static partial class Probe
         var screen = history.GetNode<Control>("SeedlineComparison");
         await WaitForComparison(screen);
         var right = (RunPicker)screen.FindChild("RightRun", true, false)!;
-        var older = SaveManager.Instance.LoadRunHistory("1797361345.run").SaveData!;
-        Check(right.Text == RunComparisonScreen.FormatDate(older), "auto-pair skips the newest floor-1 match");
+        Check(ShowsRunEndPartner(right, older), "auto-pair skips the newest floor-1 match");
+        var excluded = $"{RunFormat.FormatDate(source, showYear: true)}:{RunFormat.LocalStart(source):ss}";
         foreach (var picker in Descendants(screen).OfType<RunPicker>())
         {
             picker.EmitSignal(Button.SignalName.Pressed);
             await WaitForComparison(screen);
             Check(picker.Rows.GetChildCount() == 2 && !picker.Rows.GetChildren().Cast<Button>().Any(row =>
-                row.AccessibilityName.StartsWith(RunComparisonScreen.FormatDate(source, showYear: true), StringComparison.Ordinal)),
+                row.AccessibilityName.StartsWith(excluded, StringComparison.Ordinal)),
                 $"{picker.Name} excludes the floor-1 record");
             picker.Menu.Hide();
         }

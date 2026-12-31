@@ -1,0 +1,20 @@
+{
+  "sha256": "18eda885c5bb013035f70b549e9bc13457fc8ba0ff17e791a9c141f485d47ef3",
+  "purpose": "target",
+  "seedlineSha256": "DC94D551699A53ABBE9908E59596D98EA78DC23D40B4F687DF9285E21B1F5AB3",
+  "advisorSha256": "9C451231A4FA5702D4823EAEF277FD8F2A89F566F7024C3C2595FD574FC34F46",
+  "model": "DEFECT-s48d12-h15-v104813-ema.pt",
+  "modelSha256": "7CCD0B179B1835032D69410C169A5781E6501CC06481E1CB747172B28CF1225F",
+  "selection": "A10 Defect on reported seed, take the sword and starter upgrade when offered.",
+  "applied": 858,
+  "choices": [
+    {
+      "suggested": "5/event/SUNKEN_STATUE.pages.INITIAL.options.GRAB_SWORD.title",
+      "selected": "5/event/SUNKEN_STATUE.pages.INITIAL.options.GRAB_SWORD.title"
+    },
+    {
+      "suggested": "18/event/TOUCH_OF_OROBAS.title",
+      "selected": "18/event/TOUCH_OF_OROBAS.title"
+    }
+  ]
+}

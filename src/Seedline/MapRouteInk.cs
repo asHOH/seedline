@@ -74,6 +74,21 @@ internal sealed partial class MapRouteInk : Node2D
     }
 }
 
+// Different layouts can share only a connected opening. Once split, never rejoin.
+internal sealed class LiveRouteAttachment(ActLayout partner, ActLayout live)
+{
+    internal bool SameLayout { get; } = partner == live;
+    internal bool CompassMismatch { get; } = (partner == ActLayout.GoldenCompass) != (live == ActLayout.GoldenCompass);
+    internal bool Detached { get; private set; }
+
+    internal void Advance(int index, bool hasNode, bool connected)
+    {
+        if (SameLayout) return;
+        var limit = CompassMismatch ? 2 : 5;
+        Detached |= index >= limit || !hasNode || index > 0 && !connected;
+    }
+}
+
 internal static class LiveActRows
 {
     // Five Compass visits and three ordinary visits span the same first and last centers.

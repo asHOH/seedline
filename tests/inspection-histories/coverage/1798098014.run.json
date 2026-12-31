@@ -1,0 +1,50 @@
+{
+  "sha256": "52537f331e02876a219127a5f573e8f3fc893ca6245751d02782a8f60364f5f4",
+  "purpose": "target",
+  "seedlineSha256": "217E5E8D199E1F348EE7574797173B02F2C573BA21049CBAA846BC07A04E1DD8",
+  "advisorSha256": "9C451231A4FA5702D4823EAEF277FD8F2A89F566F7024C3C2595FD574FC34F46",
+  "model": "ironclad-4m-ema.pt",
+  "modelSha256": "843ACAD778268CAC5F5C5AFE5C0C412D9AE7FD4C30AC6397B58D4082A114FC17",
+  "expect": [
+    "30/potion/ATTACK_POTION"
+  ],
+  "applied": 737,
+  "choices": [
+    {
+      "suggested": "1/event/SCROLL_BOXES.title",
+      "selected": "1/event/SCROLL_BOXES.title"
+    },
+    {
+      "suggested": "2/map/2,1",
+      "selected": "2/map/5,1"
+    },
+    {
+      "suggested": "3/map/5,2",
+      "selected": "3/map/5,2"
+    },
+    {
+      "suggested": "3/event/THE_LEGENDS_WERE_TRUE.pages.INITIAL.options.NAB_THE_MAP.title",
+      "selected": "3/event/THE_LEGENDS_WERE_TRUE.pages.INITIAL.options.SLOWLY_FIND_AN_EXIT.title"
+    },
+    {
+      "suggested": "18/event/ARCHAIC_TOOTH.title",
+      "selected": "18/event/ELECTRIC_SHRYMP.title"
+    },
+    {
+      "suggested": "ChooseOption",
+      "selected": "19/reward/LEAVE_HOPPER"
+    },
+    {
+      "suggested": "SelectCard",
+      "selected": "30/attack-potion/SKIP"
+    },
+    {
+      "suggested": "34/event/GLITTER.title",
+      "selected": "34/event/GLITTER.title"
+    },
+    {
+      "suggested": "40/rest/HEAL",
+      "selected": "40/rest/SMITH"
+    }
+  ]
+}

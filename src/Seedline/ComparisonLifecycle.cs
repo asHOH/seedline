@@ -123,11 +123,16 @@ internal static class ComparisonLifecycle
 
         private static SerializableRun Capture(RunManager manager, AbstractRoom? room)
         {
+            var run = manager.DebugOnlyGetState()!;
+            RunCheckpoints.BeginSave(run);
             var save = manager.ToSave(room);
             if (RunCheckpoints.Find(save) is not { } snapshot || (room == null && !manager.IsChangingRooms) ||
                 RunCheckpoints.Location(save) is not { } location) return save;
-            var run = manager.DebugOnlyGetState()!;
             var live = RunCheckpoints.Require(run).Comparison;
+            if (room == null) snapshot.Comparison.CaptureCheckpoint(location.Floor);
+            // The last boss still needs its normal Continue and timing, but there is no play left to replay.
+            else if (location.Kind == "victory" && save.WinTime == 0)
+                snapshot.Comparison.CaptureCheckpoint(location.Floor, ReplayPoint.Victory);
             var player = save.Players[0];
             var milliseconds = snapshot.Comparison.CheckpointMilliseconds;
             var slots = new string?[player.MaxPotionSlotCount];

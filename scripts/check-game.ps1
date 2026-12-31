@@ -7,9 +7,11 @@ param(
     [string]$AutoAnthonyDir,
     [switch]$AutoAnthonyFirst,
     [switch]$Prewarm,
+    [switch]$FloorReplay,
     [ValidateSet('Before', 'After', 'Disabled')][string]$DeactivationOrder,
     [ValidateSet('HextechRunes', 'CardAscension')][string]$DeactivationMod = 'HextechRunes',
     [string]$DeactivationModDir,
+    [string]$SwitchSave,
     [string[]]$DependencyDirs = @(),
     [string]$IntelMacGameAssembly,
     [string]$ForeseerDir,
@@ -42,6 +44,7 @@ if ($ForeseerDir) {
     $RitsuFirst = $ForeseerFirst
 }
 $suite = if ($ForeseerDir) { 'foreseer' } elseif ($AutoAnthonyDir) { 'autoanthony' } elseif ($RewindDir) { 'rewind' } elseif ($IntelMacGameAssembly) { 'mac-intel' } elseif ($DeactivationOrder) { 'deactivation' } elseif ($RitsuLibDir) { 'ritsu' } elseif ($Prewarm) { 'prewarm' } else { 'standalone' }
+if ($FloorReplay -and $suite -ne 'standalone') { throw 'Run -FloorReplay separately from other game checks.' }
 $hostDir = Join-Path $repo ".cache/$suite-host"
 $runDir = Join-Path $repo (".cache/$suite-checks/" + [guid]::NewGuid().ToString())
 New-Item -ItemType Directory -Path $runDir -Force | Out-Null
@@ -105,7 +108,7 @@ while (!$lease) {
 try {
     # Keep the installed game and its saves outside the test host.
     if ($game -ne $hostDir) {
-        & (Join-Path $PSScriptRoot 'copy-game-files.ps1') -GameDir $game -HostDir $hostDir
+        $hostDir = & "$PSScriptRoot/copy-game-files.ps1" -GameDir $game -HostDir $hostDir -RuntimeCache "$repo/.cache/game-runtime"
     }
     if ($IntelMacGameAssembly) {
         Copy-Item -LiteralPath $IntelMacGameAssembly -Destination (Join-Path $hostDir 'data_sts2_windows_x86_64/sts2.dll') -Force
@@ -188,6 +191,7 @@ try {
     $start.Environment['SEEDLINE_RITSU_FIRST'] = if ($RitsuFirst) { '1' } else { '0' }
     $start.Environment['SEEDLINE_DEACTIVATION_ORDER'] = $DeactivationOrder
     $start.Environment['SEEDLINE_DEACTIVATION_MOD'] = $DeactivationMod
+    $start.Environment['SEEDLINE_SWITCH_SAVE'] = $SwitchSave
     $display = if ($ForeseerUi) { @('--windowed', '--resolution', '1600x900') } else { '--headless' }
     foreach ($argument in @($display) + @('--audio-driver', 'Dummy', '--force-steam=off', '--log-file', (Join-Path $runDir 'game.log'))) {
         $start.ArgumentList.Add($argument)
@@ -195,35 +199,50 @@ try {
     $start.RedirectStandardOutput = $true
     $start.RedirectStandardError = $true
     $timer = [Diagnostics.Stopwatch]::StartNew()
-    $process = $stdout = $stderr = $null
-    try {
-        $stdout = [IO.File]::Create("$runDir/stdout.log")
-        $stderr = [IO.File]::Create("$runDir/stderr.log")
-        $process = [System.Diagnostics.Process]::Start($start)
-        # Drain both pipes concurrently so a full pipe cannot block the game.
-        $outTask = $process.StandardOutput.BaseStream.CopyToAsync($stdout)
-        $errTask = $process.StandardError.BaseStream.CopyToAsync($stderr)
-        $timedOut = !$process.WaitForExit(180000)
-        if ($timedOut) { $process.Kill($true) } else { $exitCode = $process.ExitCode }
-        if (![Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]@($outTask, $errTask), 10000)) {
-            throw "Game log capture timed out. Inspect $runDir"
-        }
-    } finally {
-        if ($process) {
-            if (!$process.HasExited) {
-                $process.Kill($true)
-                $process.WaitForExit()
+    # Only the floor replay check needs a cold launch after recording its source.
+    $recordChecks = 0
+    $phases = if ($FloorReplay) { 'record', 'fork' } else { '' }
+    foreach ($phase in $phases) {
+        $start.Environment['SEEDLINE_FLOOR_CHECKS'] = $phase
+        $process = $stdout = $stderr = $null
+        try {
+            $stdout = [IO.File]::Create("$runDir/stdout.log")
+            $stderr = [IO.File]::Create("$runDir/stderr.log")
+            $process = [System.Diagnostics.Process]::Start($start)
+            # Drain both pipes concurrently so a full pipe cannot block the game.
+            $outTask = $process.StandardOutput.BaseStream.CopyToAsync($stdout)
+            $errTask = $process.StandardError.BaseStream.CopyToAsync($stderr)
+            $timedOut = !$process.WaitForExit(180000)
+            if ($timedOut) { $process.Kill($true) } else { $exitCode = $process.ExitCode }
+            if (![Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]@($outTask, $errTask), 10000)) {
+                throw "Game log capture timed out. Inspect $runDir"
             }
-            $process.Dispose()
+        } finally {
+            if ($process) {
+                if (!$process.HasExited) {
+                    $process.Kill($true)
+                    $process.WaitForExit()
+                }
+                $process.Dispose()
+            }
+            if ($stdout) { $stdout.Dispose() }
+            if ($stderr) { $stderr.Dispose() }
         }
-        if ($stdout) { $stdout.Dispose() }
-        if ($stderr) { $stderr.Dispose() }
+        if ($phase -eq 'record') {
+            if ($timedOut -or $exitCode -or !(Test-Path "$runDir/result.json")) { break }
+            $record = Get-Content -LiteralPath "$runDir/result.json" -Raw | ConvertFrom-Json
+            if (!$record.success) { break }
+            $recordChecks = $record.checks.Count
+            foreach ($file in 'stdout.log', 'stderr.log', 'game.log', 'result.json') {
+                Rename-Item -LiteralPath "$runDir/$file" -NewName "record-$file"
+            }
+        }
     }
 } finally {
     $lease.Dispose()
 }
 
-$label = if ($foreseerSmoke) { "Foreseer $foreseerSmoke" } elseif ($ForeseerDir) { "Foreseer $($start.Environment['SEEDLINE_FORESEER_CHECKS'])" } elseif ($DeactivationOrder) { "$DeactivationMod $DeactivationOrder" } elseif ($RitsuFirst) { 'RitsuLib first' } else { $suite }
+$label = if ($foreseerSmoke) { "Foreseer $foreseerSmoke" } elseif ($ForeseerDir) { "Foreseer $($start.Environment['SEEDLINE_FORESEER_CHECKS'])" } elseif ($FloorReplay) { 'floor replay' } elseif ($DeactivationOrder) { "$DeactivationMod $DeactivationOrder" } elseif ($RitsuFirst) { 'RitsuLib first' } else { $suite }
 $summary = "$label ($([math]::Round($timer.Elapsed.TotalSeconds, 1))s)"
 $result = $null
 $resultPath = Join-Path $runDir 'result.json'
@@ -242,4 +261,4 @@ try {
     }
     throw "$summary. Logs: $runDir`n$($excerpt -join "`n")"
 }
-Write-Output "$summary. $($result.checks.Count) in-engine checks passed. Evidence: $resultPath"
+Write-Output "$summary. $($recordChecks + $result.checks.Count) in-engine checks passed. Evidence: $resultPath"

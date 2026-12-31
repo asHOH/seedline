@@ -15,24 +15,38 @@ Always verify the package. Repeat [UI inspection](../tests/comparison-fixtures/R
 ./scripts/package-release.ps1 -GameDir 'D:/Games/Slay the Spire 2'
 ```
 
-Keep `artifacts/Seedline-<version>.zip.build.json` local. It records the pre-commit revision, input and archive hashes, and verification output.
+Do not publish `artifacts/Seedline-<version>.zip.build.json`.
 
 ### Release notes
 
-Follow [0.2.16](../workshop/release-notes/0.2.16.zh-CN.txt). Lead with new features, group related changes and summarize visual tweaks together. Use one short sentence per player-visible change since the last release. “复盘时可选择使用其他存档。” is enough. Name recognizable symptoms and consequences such as “恢复提示” clearing the replay choice. Leave instructions and edge cases to the README.
+Lead with major new features, then cover noteworthy fixes. Group related changes and omit subsidiary behaviors, safeguards and minor polish.
+
+Use one short sentence per feature or fix. [“复盘时可选择使用其他存档。”](../workshop/release-notes/0.2.16.zh-CN.txt) is enough. Describe fixes in terms players will recognize. Include a control or consequence only when it’s essential to understanding the change. Leave instructions and edge cases to the README.
+
+If the Workshop skipped a release, append its Chinese notes under their original `[b]v<version>[/b]` heading. The generator includes the corresponding English section from that version’s Markdown. Keep the new GitHub notes limited to the current release.
 
 ## 2. Publish
+
+For Workshop release uploads, install ModUploader at `.tools/sts2-mod-uploader/v0.2.0/ModUploader.exe`.
 
 Sync any Chinese note edits to English and rerun `generate-workshop-notes.ps1`. For notes alone, restage the Workshop update. Repackage changes to code, manifests, `LICENSE` or dependencies. Never reuse a published version. Commit all release changes before tagging.
 
 ### GitHub
 
+After committing, use the same game installation to check the package before tagging. `-CheckOnly` compares the current inputs, ZIP and checksum with the local build record without rebuilding. Notes-only changes are fine.
+
 ```powershell
 $v = (Get-Content -Raw src/Seedline/Seedline.json | ConvertFrom-Json).version
-git tag -a "v$v" -m "Seedline $v"
-git push origin HEAD "v$v"
-gh release create "v$v" "artifacts/Seedline-$v.zip" "artifacts/Seedline-$v.zip.sha256" --verify-tag --draft --title "Seedline $v" --notes-file "docs/releases/$v.md"
-gh release edit "v$v" --draft=false --latest  # after verifying assets and notes
+./scripts/package-release.ps1 -GameDir 'D:/Games/Slay the Spire 2' -CheckOnly &&
+    git tag -a "v$v" -m "Seedline $v" &&
+    git push origin HEAD "v$v" &&
+    gh release create "v$v" "artifacts/Seedline-$v.zip" "artifacts/Seedline-$v.zip.sha256" --verify-tag --draft --title "Seedline $v" --notes-file "docs/releases/$v.md"
+```
+
+Verify the draft assets and notes before publishing.
+
+```powershell
+gh release edit "v$v" --draft=false --latest
 ```
 
 ### Steam Workshop
@@ -44,13 +58,11 @@ Once Steam accepts a release or [metadata update](#store-metadata-updates), repo
 1. Run `./scripts/prepare-workshop.ps1 -Update` to reuse [workshop/mod_id.txt](../workshop/mod_id.txt) and preserve online text and visibility. Add `-IncludeGallery` to sync previews, deleting missing images.
 2. With Steam running, use `./scripts/upload-workshop-update.ps1 -Workspace <workspace> -GameDir 'D:/Games/Slay the Spire 2'`. Repeat any staging `-Archive` argument.
 
-For initial publication, stage without `-Update`, run `.tools/sts2-mod-uploader/v0.2.0/ModUploader.exe upload -w <workspace>` and save the new `mod_id.txt` in `workshop/`. Uploader v0.2.0 writes English page text only. Change notes are bilingual.
-
 `workshop.json` targets `public-beta` via `minBranch`/`maxBranch`. If an otherwise successful upload reports `Failed to set required game versions!`, set the bounds in Workshop Change Notes.
 
 #### Workshop verification
 
-The [upload script](../scripts/upload-workshop-update.ps1) submits once. Keep its workspace in `artifacts/` with `verification-<id>.log` for the outcome and `upload-<id>.log` for errors and late warnings.
+The [upload script](../scripts/upload-workshop-update.ps1) submits once. Check `verification-<id>.log` for the outcome and `upload-<id>.log` for errors and late warnings. You can delete the workspace and its logs once the uploader has exited, the outcome is clear and you've finished any [optional checks](#optional-download-checks).
 
 | Result | What it establishes |
 |---|---|
@@ -87,7 +99,7 @@ Neither command changes binaries, visibility or change notes. If a submission ti
 
 #### Optional search after a title change
 
-After approval, `python3 -B -X utf8 scripts/workshop_search.py` checks the item ID and local titles. Limit a partial check with `--language english` or `--language schinese`. Expect first place for `seedline` in both languages and `不歪种神器` in Chinese, and page one for `复盘` in Chinese. Warnings concern search only.
+After approval, `python3 -B -X utf8 scripts/workshop_search.py` checks the item ID and local titles. Use `--language english` or `--language schinese` to check one language. Warnings concern search only.
 
 When changing the Workshop search logic, run the offline tests with `python3 -B -X utf8 scripts/test-workshop-search.py`.
 

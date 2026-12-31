@@ -106,6 +106,8 @@ try {
         Invoke-RenderProbe $Run.Members
     }
 } catch {
+    # The renderer can report a pass even when the exit code or requested cases disagree.
+    Set-Content -LiteralPath "$runDir/launcher.failed" -Value $_.Exception.Message -ErrorAction Continue
     foreach ($retry in $Run.Retries) { Write-Output "Rerun: $retry" }
     throw
 } finally {

@@ -57,10 +57,13 @@ public static class ModEntry
             Log.Info($"Seedline: inactive because {incompatible.manifest!.id} is enabled.");
             return;
         }
-        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS())
-            throw new PlatformNotSupportedException("This Seedline build requires Windows or macOS.");
-        if (OperatingSystem.IsMacOS())
-            Log.Info($"Seedline: starting experimental macOS build ({System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}).");
+        if (!OperatingSystem.IsWindows())
+        {
+            var platform = Godot.OS.GetName();
+            if (platform is not ("macOS" or "Android"))
+                throw new PlatformNotSupportedException("This Seedline build requires Windows, macOS or Android.");
+            Log.Info($"Seedline: starting experimental {platform} build ({System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}).");
+        }
         var release = ReleaseInfoManager.Instance.ReleaseInfo;
         GameBuild = GameCompatibility.Check(release?.Version, release?.Commit, message => Log.Warn(message));
 
@@ -72,11 +75,10 @@ public static class ModEntry
             var patchTypes = typeof(ModEntry).Assembly.GetTypes()
                 .Where(t => t.IsDefined(typeof(HarmonyPatch), false) || t.IsDefined(typeof(ModelPatchAttribute), false))
                 .ToArray();
-            // Install choice and relic grant entry points before rewritten callers can inline their original async stubs.
+            // Install choice entry points before rewritten callers can inline their original async stubs.
             foreach (var patch in patchTypes
                 .Where(t => !t.IsDefined(typeof(OptionalPatchAttribute), false))
-                .OrderByDescending(t => CombatRouting.IsChoicePatch(t) || DeckRouting.IsChoicePatch(t) ||
-                    ComparisonAcquisitions.IsRelicGrantPatch(t)))
+                .OrderByDescending(t => CombatRouting.IsChoicePatch(t) || DeckRouting.IsChoicePatch(t)))
                 GameModels.Patch(harmony, patch);
             PrecompiledCallers.Refresh(harmony,
                 AccessTools.Method(typeof(Player), nameof(Player.PopulateCombatState)),

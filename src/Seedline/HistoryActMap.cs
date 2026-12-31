@@ -7,6 +7,7 @@ using MegaCrit.Sts2.Core.Nodes.Screens.Map;
 using MegaCrit.Sts2.Core.Random;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
+using static Seedline.ComparisonUi;
 
 namespace Seedline;
 
@@ -218,7 +219,7 @@ internal sealed partial class RunComparisonScreen
             if (ModelDb.GetByIdOrNull<ActModel>(id) is not { } model) return null;
             var sheet = new Sheet(model);
             var map = Rebuild(run, act, model);
-            int prior = run.History.MapPointHistory.Take(act).Sum(e => e.Count);
+            var firstFloor = run.Room.Floor(act, 0);
             MapCoord? previous = null;
             for (var i = 0; i < entries.Count; i++)
             {
@@ -237,7 +238,7 @@ internal sealed partial class RunComparisonScreen
                 if (entry.PlayerStats.Any(s => s.IsAffectedByFurCoat)) sheet.CoatFights.Add(coord);
                 if (entry.PlayerStats.Any(s => s.CompletedQuests.Contains(new("CARD", "SPOILS_MAP")))) sheet.SpoilsChests.Add(coord);
                 if (previous is { } from && from != coord && (from.col == Unlocated) == (coord.col == Unlocated))
-                    sheet.Steps[(from, coord)] = RunComparisonData.UsedBootsOnFloor(run.Records, prior + i + 1);
+                    sheet.Steps[(from, coord)] = RunComparisonData.UsedBootsOnFloor(run.Records, firstFloor + i);
                 previous = coord;
             }
             if (sheet.Visits.Count == 0) return null;
@@ -279,8 +280,9 @@ internal sealed partial class RunComparisonScreen
             if (string.IsNullOrEmpty(h.Seed) ||
                 h.BuildId != ModEntry.GameBuild.Split('/')[0] || !h.Modifiers.All(RunModifiers.SupportsHistory) ||
                 RunComparisonData.BuildFromRecords(run.Records).ConflictsWith(new(ModEntry.GameBuild, true, false))) return null;
-            if (RunComparisonData.GoldenCompassAct(run.Json) == act) return new GoldenPathActMap(NullRunState.Instance);
-            var spoils = RunComparisonData.UsesSpoilsMap(run.Json, act);
+            var layout = RunComparisonData.RecordedLayout(run.Json, act);
+            if (layout == ActLayout.GoldenCompass) return new GoldenPathActMap(NullRunState.Instance);
+            var spoils = layout == ActLayout.Spoils;
             if (spoils && !RunComparisonData.SupportsSpoilsHistoryLayout(run.Records)) return null;
             var hunterId = new ModelId("MODIFIER", "BIG_GAME_HUNTER");
             var hunter = h.Modifiers.Any(m => m.Id == hunterId);
@@ -291,7 +293,7 @@ internal sealed partial class RunComparisonScreen
             RunState? state = null;
             if (spoils || hunter)
             {
-                state = RunState.CreateForNewRun([CreateOwner(h.Players[0].Character, h.Players[0].Id)], h.Acts.Select(id => SaveUtil.ActOrDeprecated(id).ToMutable()).ToList(),
+                state = RunState.CreateForNewRun([HistoryPreviews.CreateOwner(h.Players[0].Character, h.Players[0].Id)], h.Acts.Select(id => SaveUtil.ActOrDeprecated(id).ToMutable()).ToList(),
                     [], h.GameMode, h.IsCustomGame, h.Ascension, h.Seed);
                 state.CurrentActIndex = act;
                 // Big Game Hunter only needs to know whether to include the second boss point.

@@ -64,6 +64,132 @@ public sealed class ComparisonTests
     }
 
     [Fact]
+    public void OnlyCommittedEntriesFollowTheSelectedCheckpoint()
+    {
+        var live = Started();
+        var first = live.Copy();
+        first.CaptureCheckpoint(2);
+        Assert.Empty(ComparisonState.FloorEntries(live.Records));
+        live.CommitCheckpoint(first);
+        var backup = Read(live.ToJson());
+        Assert.Null(backup.NewCheckpointId);
+
+        var next = live.Copy();
+        next.CaptureCheckpoint(4);
+        live.CommitCheckpoint(next);
+        var branch = backup.Copy();
+        branch.CaptureCheckpoint(4);
+        Assert.NotEqual(next.NewCheckpointId, branch.NewCheckpointId);
+        var shared = (2, first.NewCheckpointId!.Value);
+        Assert.Equal([shared], ComparisonState.FloorEntries(backup.Records));
+        Assert.Equal([shared, (4, next.NewCheckpointId!.Value)], ComparisonState.FloorEntries(live.Records));
+        Assert.Equal([shared, (4, branch.NewCheckpointId!.Value)], ComparisonState.FloorEntries(branch.Records));
+    }
+
+    [Fact]
+    public void VictoryArchivesAreIndependentOfEntriesAndFollowTheCommittedBranch()
+    {
+        var live = Started();
+        live.CaptureCheckpoint(2);
+        var entry = live.NewCheckpointId!.Value;
+        var victory = live.Copy();
+        victory.CaptureCheckpoint(2, ReplayPoint.Victory);
+        Assert.Empty(ComparisonState.FloorEntries(live.Records, ReplayPoint.Victory));
+        live.CommitCheckpoint(victory);
+        var saved = Read(live.ToJson());
+        Assert.Null(saved.NewCheckpointId);
+        Assert.Equal((2, entry), Assert.Single(ComparisonState.FloorEntries(saved.Records)));
+        Assert.Equal((2, victory.NewCheckpointId!.Value), Assert.Single(ComparisonState.FloorEntries(saved.Records, ReplayPoint.Victory)));
+        var branch = saved.Copy();
+        branch.CaptureCheckpoint(2, ReplayPoint.Victory);
+        Assert.NotEqual(victory.NewCheckpointId, Assert.Single(ComparisonState.FloorEntries(branch.Records, ReplayPoint.Victory)).Id);
+        var broken = saved.ToJson();
+        broken["floor_victories"]![0]![1] = "broken";
+        var restored = Read(broken);
+        Assert.Empty(ComparisonState.FloorEntries(restored.Records, ReplayPoint.Victory));
+        Assert.Equal((2, entry), Assert.Single(ComparisonState.FloorEntries(restored.Records)));
+    }
+
+    [Fact]
+    public void ForksKeepEarlierEntriesAndVictoriesInTheirOwnArchives()
+    {
+        var state = Started();
+        state.CaptureCheckpoint(2);
+        var entry = state.NewCheckpointId!.Value;
+        state.CaptureCheckpoint(2, ReplayPoint.Victory);
+        var victory = state.NewCheckpointId!.Value;
+        state.CaptureCheckpoint(3);
+        state.CaptureCheckpoint(3, ReplayPoint.Victory);
+        var first = Guid.NewGuid();
+        state.ForkCheckpoints(first, 10, 3, ReplayPoint.Victory);
+        var forkVictory = state.NewCheckpointId!.Value;
+        state.CaptureCheckpoint(5);
+        Assert.Equal([forkVictory, state.NewCheckpointId!.Value], ComparisonState.PackOrder(state.Records));
+        var second = Guid.NewGuid();
+        state.ForkCheckpoints(second, 20, 5, ReplayPoint.Entry);
+
+        var records = Read(state.ToJson()).Records;
+        var prefix = records["replay_prefix"]!.AsArray();
+        Assert.Equal(2, prefix.Count);
+        Assert.Equal(first.ToString(), (string?)prefix[0]!["run_id"]);
+        Assert.Equal((2, entry), Assert.Single(ComparisonState.FloorEntries(prefix[0]!.AsObject())));
+        Assert.Equal((2, victory), Assert.Single(ComparisonState.FloorEntries(prefix[0]!.AsObject(), ReplayPoint.Victory)));
+        Assert.Equal(second.ToString(), (string?)prefix[1]!["run_id"]);
+        Assert.Empty(ComparisonState.FloorEntries(prefix[1]!.AsObject()));
+        Assert.Equal((3, forkVictory), Assert.Single(ComparisonState.FloorEntries(prefix[1]!.AsObject(), ReplayPoint.Victory)));
+        Assert.Equal(5, Assert.Single(ComparisonState.FloorEntries(records)).Floor);
+        Assert.Empty(ComparisonState.FloorEntries(records, ReplayPoint.Victory));
+    }
+
+    [Fact]
+    public void FloorSelectionUsesVisitNumbersAcrossGapsAndDistinguishesEndings()
+    {
+        var state = Started();
+        state.CaptureCheckpoint(1);
+        var first = state.NewCheckpointId!.Value;
+        state.CaptureCheckpoint(3);
+        var run = Guid.NewGuid();
+        var revision = Guid.NewGuid();
+        var history = state.ToHistory(run, 0);
+        Assert.Null(FloorReference.Find(history, 1));
+        history["history_revision"] = revision.ToString();
+        Assert.Equal(new FloorReference(run, revision, first), FloorReference.Find(history, 1));
+        Assert.Null(FloorReference.Find(history, 2));
+        var third = new FloorReference(run, revision, state.NewCheckpointId!.Value);
+        Assert.Equal(third, FloorReference.Find(history, 3));
+        history["history_revision"] = Guid.NewGuid().ToString();
+        Assert.NotEqual(third, FloorReference.Find(history, 3));
+        history["history_revision"] = 42;
+        Assert.Null(FloorReference.Find(history, 3));
+    }
+
+    [Fact]
+    public void ReplayCreditPreservesLegacyAndPostCombatCheckpoints()
+    {
+        var json = Started().ToJson();
+        var source = new JsonObject { ["floor"] = 2, ["reloads"] = 0 };
+        json["replay_source"] = source;
+        Assert.True(JsonNode.DeepEquals(json, Read(json).Records));
+        source["victory"] = true;
+        source["seconds"] = (long)int.MaxValue + 1;
+        source["wongo"] = 32;
+        source["kills"] = 3;
+        Assert.True(JsonNode.DeepEquals(json, Read(json).Records));
+    }
+
+    [Fact]
+    public void BrokenArchiveReferencesDoNotInvalidateComparisonOrBlockNewEntries()
+    {
+        var saved = Started().ToJson();
+        saved["floor_entries"] = new JsonArray(new JsonArray(1, "broken"));
+        var restored = Read(saved);
+        Assert.True(restored.Complete);
+        Assert.Empty(ComparisonState.FloorEntries(restored.Records));
+        restored.CaptureCheckpoint(2);
+        Assert.Equal(2, Assert.Single(ComparisonState.FloorEntries(restored.Records)).Floor);
+    }
+
+    [Fact]
     public void EnvironmentsDeduplicateAdjacentValuesAndLocateChanges()
     {
         var state = Started();
@@ -341,6 +467,13 @@ public sealed class ComparisonTests
     [InlineData("winged_boots_floors", "[13,13]")]
     [InlineData("winged_boots_floors", "[13,12]")]
     [InlineData("winged_boots_floors", "[\"13\"]")]
+    [InlineData("replay_source", "{}")]
+    [InlineData("replay_source", """{"floor":0}""")]
+    [InlineData("replay_source", """{"floor":2,"victory":false}""")]
+    [InlineData("replay_source", """{"floor":2,"victory":"true"}""")]
+    [InlineData("replay_source", """{"floor":2,"seconds":"90"}""")]
+    [InlineData("replay_source", """{"floor":2,"wongo":2147483648}""")]
+    [InlineData("replay_source", """{"floor":2,"kills":null}""")]
     [InlineData("schema_version", "2")]
     [InlineData("complete", "null")]
     [InlineData("offers", "{}")]
@@ -390,42 +523,102 @@ public sealed class ComparisonTests
             {"schema_version":1,"complete":false,"elapsed_ms":45000,
              "floor_times_ms":[1000,[5200,15700]]}
             """)!.AsObject();
-        Assert.Equal("0:04.2", RunComparisonData.FloorTimes(records, 1, 2, finalBoss: false, isFinished: false, finalRunTimeSeconds: null)["floor"]);
+        Assert.Equal("0:04.2", RunComparisonData.FloorTimes(records, 1, 2, finalBoss: false, isFinished: false, finalRunTimeSeconds: null).Details()["floor"]);
         var liveCurrent = RunComparisonData.FloorTimes(records, 2, 2, finalBoss: false, isFinished: false, finalRunTimeSeconds: null);
-        Assert.Equal("0:10.5", liveCurrent["entry"]);
-        Assert.False(liveCurrent.ContainsKey("victory"));
+        Assert.Equal("0:10.5", liveCurrent.Details()["entry"]);
+        Assert.False(liveCurrent.Details().ContainsKey("victory"));
+        Assert.Null(liveCurrent.TotalSeconds);
 
         var finishedLast = RunComparisonData.FloorTimes(records, 2, 2, finalBoss: false, isFinished: true, finalRunTimeSeconds: 45);
-        Assert.Equal("0:10.5", finishedLast["entry"]);
-        Assert.Equal("0:29.3", finishedLast["victory"]);
+        Assert.Equal("0:10.5", finishedLast.Details()["entry"]);
+        Assert.Equal("0:29.3", finishedLast.Details()["victory"]);
+        Assert.Equal(39.8, finishedLast.TotalSeconds);
 
         var finalBossSpans = RunComparisonData.FloorTimes(records, 2, 2, finalBoss: true, isFinished: true, finalRunTimeSeconds: 45);
-        Assert.Equal("0:10.5", finalBossSpans["entry"]);
-        Assert.False(finalBossSpans.ContainsKey("victory"));
+        Assert.Equal("0:10.5", finalBossSpans.Details()["entry"]);
+        Assert.False(finalBossSpans.Details().ContainsKey("victory"));
+        Assert.Equal(10.5, finalBossSpans.TotalSeconds);
 
         // Truncated floor_times on an earlier floor must not close against final run time.
         var truncatedEarlier = RunComparisonData.FloorTimes(records, 2, 3, finalBoss: false, isFinished: true, finalRunTimeSeconds: 45);
-        Assert.Equal("0:10.5", truncatedEarlier["entry"]);
-        Assert.False(truncatedEarlier.ContainsKey("victory"));
+        Assert.Equal("0:10.5", truncatedEarlier.Details()["entry"]);
+        Assert.False(truncatedEarlier.Details().ContainsKey("victory"));
+        Assert.Null(truncatedEarlier.TotalSeconds);
 
         records.Remove("elapsed_ms");
         var partialFinished = RunComparisonData.FloorTimes(records, 2, 2, finalBoss: false, isFinished: true, finalRunTimeSeconds: 45);
-        Assert.Equal("0:10.5", partialFinished["entry"]);
-        Assert.False(partialFinished.ContainsKey("victory"));
+        Assert.Equal("0:10.5", partialFinished.Details()["entry"]);
+        Assert.False(partialFinished.Details().ContainsKey("victory"));
+        Assert.Null(partialFinished.TotalSeconds);
+        Assert.Equal(10.5, RunComparisonData.FloorTimes(records, 2, 2, true, true, null).TotalSeconds);
 
         var deciseconds = JsonNode.Parse("""
             {"schema_version":1,"complete":true,"run_time_ds":250,"floor_times_ds":[100]}
             """)!.AsObject();
-        Assert.Equal("0:15.0", RunComparisonData.FloorTimes(deciseconds, 1, 1, finalBoss: false, isFinished: true, finalRunTimeSeconds: 25)["floor"]);
+        var legacy = RunComparisonData.FloorTimes(deciseconds, 1, 1, finalBoss: false, isFinished: true, finalRunTimeSeconds: 25);
+        Assert.Equal("0:15.0", legacy.Details()["floor"]);
+        Assert.Equal(15, legacy.TotalSeconds);
 
         var secondsOnly = JsonNode.Parse("""
             {"schema_version":1,"complete":false,"floor_times":[null,12]}
             """)!.AsObject();
-        Assert.Empty(RunComparisonData.FloorTimes(secondsOnly, 1, 2, finalBoss: false, isFinished: true, finalRunTimeSeconds: 30));
-        Assert.Empty(RunComparisonData.FloorTimes(secondsOnly, 2, 2, finalBoss: false, isFinished: false, finalRunTimeSeconds: 0));
-        Assert.Equal("0:18", RunComparisonData.FloorTimes(secondsOnly, 2, 2, finalBoss: false, isFinished: true, finalRunTimeSeconds: 30)["floor"]);
+        Assert.Empty(RunComparisonData.FloorTimes(secondsOnly, 1, 2, finalBoss: false, isFinished: true, finalRunTimeSeconds: 30).Details());
+        Assert.Empty(RunComparisonData.FloorTimes(secondsOnly, 2, 2, finalBoss: false, isFinished: false, finalRunTimeSeconds: 0).Details());
+        var old = RunComparisonData.FloorTimes(secondsOnly, 2, 2, finalBoss: false, isFinished: true, finalRunTimeSeconds: 30);
+        Assert.Equal("0:18", old.Details()["floor"]);
+        Assert.Equal(18, old.TotalSeconds);
 
         secondsOnly["schema_version"] = 2;
-        Assert.Empty(RunComparisonData.FloorTimes(secondsOnly, 2, 2, finalBoss: false, isFinished: true, finalRunTimeSeconds: 30));
+        Assert.Empty(RunComparisonData.FloorTimes(secondsOnly, 2, 2, finalBoss: false, isFinished: true, finalRunTimeSeconds: 30).Details());
     }
+
+    [Fact]
+    public void FloorTotalsUseUnroundedEndpointsOnOneClock()
+    {
+        var records = JsonNode.Parse("""
+            {"schema_version":1,"floor_times_ms":[[100,299],498,498,null,1000,900],"floor_times":[0,1,2,3,4,5]}
+            """)!.AsObject();
+        double? Seconds(int floor) => RunComparisonData.FloorTimes(records, floor, 6, false, true, 12).TotalSeconds;
+        Assert.Equal(.398, Seconds(1));
+        Assert.Equal(0, Seconds(2));
+        Assert.Null(Seconds(3));
+        Assert.Null(Seconds(4));
+        Assert.Null(Seconds(5));
+        Assert.Null(Seconds(6));
+    }
+
+    [Fact]
+    public void TimeChartSharesOnePercentileAcrossRunsAndIgnoresMissingFloors()
+    {
+        double?[] left = [1320, 110, .. Enumerable.Repeat<double?>(0, 17)];
+        double?[] right = [225, null, null];
+        static double? Reference(double?[] a, double?[] b) =>
+            TimeChartData.FromSeconds(a, b)?.ReferenceSeconds;
+
+        Assert.Null(Reference([null], []));
+        Assert.Equal(120, Reference(left, [null])); // Below 20 known visits, ignore the outlier.
+        Assert.Equal(225, Reference(left, right));
+        Assert.Equal(225, Reference(right, left));
+        Assert.Equal(110, Reference([.. left, .. right, .. Enumerable.Repeat<double?>(10, 20)], []));
+        Assert.Equal(90, Reference(Enumerable.Repeat<double?>(5, 49).ToArray(), []));
+    }
+
+    [Theory]
+    [InlineData(0d, "0", "00")]
+    [InlineData(.499, "0", "00")]
+    [InlineData(.5, "0", "01")]
+    [InlineData(1.702, "0", "02")]
+    [InlineData(5d, "0", "05")]
+    [InlineData(59.499, "0", "59")]
+    [InlineData(59.5, "1", "00")]
+    [InlineData(60d, "1", "00")]
+    [InlineData(599.499, "9", "59")]
+    [InlineData(599.5, "10", "00")]
+    [InlineData(5998.499, "99", "58")]
+    [InlineData(5999.499, "99", "59")]
+    [InlineData(5999.5, "99", "59")]
+    [InlineData(6001d, "99", "59")]
+    [InlineData(6060d, "99", "59")]
+    public void FloorDurationRoundsToWholeSeconds(double seconds, string minutes, string remainder) =>
+        Assert.Equal((minutes, remainder), RunFormat.FloorDuration(seconds));
 }

@@ -14,6 +14,10 @@ function Assert-ComparisonResult($Result, [string]$Directory, [string[]]$Expecte
         }
         $end = $case.end
         $required = switch ($case.scenario) {
+            'decisions-tabs' { 'decisions-tabs-swapped','decisions-tabs-inventory' }
+            'decisions-cards' { 'decisions-card-inspect','decisions-routes' }
+            'decisions-potions' { 'decisions-linked-drops','decisions-replacement-discarded' }
+            'decisions-rooms' { 'decisions-relic-inspect','decisions-symbol' }
             'decisions-shop' { 'shop-removal-right','shop-courier-left','shop-purchases','shop-removal-left','shop-courier-right','shop-different-stock-filtered' }
             'fight-ordinals' { 'fight-unknown','fight-normal','fight-reset','fight-fourth','fight-second-elite','fight-elite','fight-fourth-elite','fight-boss-room' }
             'event-ordinals' { 'event-ancient-room','event-first','event-second','event-third' }

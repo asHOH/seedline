@@ -1,6 +1,7 @@
-using static Seedline.RunComparisonScreen;
-
 namespace Seedline;
+
+internal sealed record RewardFloorLinks(RunComparisonPair Pair, RoomRun Left, RoomRun Right,
+    Func<int, int, int, bool>? Visible = null);
 
 // One saved-history view. All panels share the same recorded offers.
 internal sealed class HistorySelection
@@ -24,10 +25,10 @@ internal sealed class HistorySelection
             return;
         }
 
-        var pair = new RunComparisonPair(left.ComparisonSide(), right.ComparisonSide());
+        var pair = new RunComparisonPair(left.Room.Records, right.Room.Records);
         RewardFloors = new(pair, left.Room, right.Room);
-        matches = [RunComparisonData.HoverMatches(left.Json, left.Records, pair.Rewards),
-            RunComparisonData.HoverMatches(right.Json, right.Records, pair.Rewards)];
+        matches = [RunComparisonData.HoverMatches(left.Json, pair.LeftRecords, pair.Rewards),
+            RunComparisonData.HoverMatches(right.Json, pair.RightRecords, pair.Rewards)];
         if (Columns.FirstOrDefault() is { Length: > 0 })
             Decisions = new(() => reader.Compare(left.Json, right.Json, pair, Columns));
     }

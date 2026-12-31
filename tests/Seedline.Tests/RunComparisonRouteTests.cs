@@ -180,6 +180,10 @@ public class RunComparisonRouteTests
             Assert.True(columns[^1].Shared);
             Assert.Contains(columns, c => !c.Shared);
             Assert.Equal(columns, RunComparisonData.RouteColumns(histories[1], histories[0], act));
+
+            var points = histories[0]["map_point_history"]![act]!.AsArray();
+            points.RemoveAt(points.Count - 1);
+            Assert.True(RunComparisonData.RouteColumns(histories[0], History(), act)[^1].PreBossFire);
         }
         var build = RunComparisonData.BuildFromRecords(histories[0]["seedline_comparison"] as JsonObject);
         Assert.True(build.Complete);
@@ -204,12 +208,49 @@ public class RunComparisonRouteTests
         Assert.False(RunComparisonData.UsedBootsOnFloor(new JsonObject(), 7));
     }
 
+    [Fact]
+    public void DifferentLiveLayoutsShareOnlyTheirOpeningVisits()
+    {
+        var compass = new LiveRouteAttachment(ActLayout.GoldenCompass, ActLayout.Standard);
+        var spoils = new LiveRouteAttachment(ActLayout.Standard, ActLayout.Spoils);
+        for (var i = 0; i <= 5; i++)
+        {
+            compass.Advance(i, hasNode: true, connected: i > 0);
+            spoils.Advance(i, hasNode: true, connected: i > 0);
+            Assert.Equal(i >= 2, compass.Detached);
+            Assert.Equal(i >= 5, spoils.Detached);
+        }
+    }
+
+    [Fact]
+    public void BrokenOpeningStaysDetachedOnlyOnDifferentLayouts()
+    {
+        foreach (var live in new[] { ActLayout.Standard, ActLayout.Spoils })
+        {
+            var route = new LiveRouteAttachment(ActLayout.Standard, live);
+            route.Advance(0, hasNode: true, connected: false);
+            route.Advance(1, hasNode: true, connected: false);
+            Assert.Equal(live == ActLayout.Spoils, route.Detached);
+            route.Advance(2, hasNode: true, connected: true);
+            Assert.Equal(live == ActLayout.Spoils, route.Detached);
+        }
+    }
+
+    [Fact]
+    public void MissingStartingNodeDetachesEvenBeforeAnIncomingPathIsRequired()
+    {
+        var route = new LiveRouteAttachment(ActLayout.Spoils, ActLayout.Standard);
+        route.Advance(0, hasNode: false, connected: false);
+        Assert.True(route.Detached);
+    }
+
     private static JsonObject ActTwo(bool golden = false, bool spoils = false)
     {
         var ordinary = golden ? 16 : 14;
         var h = History(Enumerable.Range(0, ordinary + 2).Select(i => (3,
             i == 0 ? "event" : i == ordinary ? "rest_site" : i == ordinary + 1 ? "boss" : "monster")).ToArray());
         h["map_point_history"]![0]![0]!["map_point_type"] = "ancient";
+        h["acts"] = new JsonArray("ACT.OVERGROWTH", "ACT.HIVE");
         h["map_point_history"]!.AsArray().Insert(0, new JsonArray());
         h["seedline_comparison"]!["map_coords"]!.AsArray().Insert(0, new JsonArray());
         h["players"] = JsonNode.Parse("""[{"deck":[],"relics":[]}]""");
@@ -224,12 +265,28 @@ public class RunComparisonRouteTests
         var a = ActTwo(); var b = ActTwo(golden: true);
         var cols = RunComparisonData.RouteColumns(a, b, 1);
         Assert.Equal(18, cols.Length);
+        Assert.True(cols[2].Shared); // Equal ordinary coordinates can still match after the live overlay splits.
         Assert.All(cols.Skip(14).Take(2), c => { Assert.Null(c.A); Assert.NotNull(c.B); });
         Assert.Equal(14, cols[16].A); Assert.Equal(16, cols[16].B); Assert.True(cols[16].Shared);
         Assert.Equal(15, cols[17].A); Assert.Equal(17, cols[17].B); Assert.True(cols[17].Shared);
         var reversed = RunComparisonData.RouteColumns(b, a, 1);
         Assert.Equal(cols.Select(c => (c.A, c.B, c.Shared)), reversed.Select(c => (c.B, c.A, c.Shared)));
         Assert.All(RunComparisonData.RouteColumns(b, (JsonObject)b.DeepClone(), 1), c => Assert.True(c.Shared));
+    }
+
+    [Fact]
+    public void AbandonedHiveFiresAlignBeforeEitherRunEntersTheBoss()
+    {
+        var compass = ActTwo(golden: true);
+        compass["map_point_history"]![1]!.AsArray().RemoveAt(17);
+        Assert.True(RunComparisonData.RouteColumns(compass, History(), 1)[^1].PreBossFire);
+        foreach (var other in new[] { ActTwo(), ActTwo(spoils: true) })
+        {
+            other["map_point_history"]![1]!.AsArray().RemoveAt(15);
+            Assert.True(RunComparisonData.RouteColumns(other, History(), 1)[^1].PreBossFire);
+            var fire = RunComparisonData.RouteColumns(other, compass, 1)[^1];
+            Assert.True(fire is { A: 14, B: 16, Shared: true, PreBossFire: true });
+        }
     }
 
     [Fact]
@@ -256,6 +313,8 @@ public class RunComparisonRouteTests
         b["map_point_history"]![0]![0]!["player_stats"]![0]!["cards_removed"] = JsonNode.Parse("""[{"id":"CARD.SPOILS_MAP"}]""");
         Assert.False(RunComparisonData.UsesSpoilsMap(b, 1));
         var both = ActTwo(golden: true, spoils: true);
+        Assert.Equal(ActLayout.GoldenCompass, RunComparisonData.RecordedLayout(both, 1));
+        Assert.False(RunComparisonData.RouteColumns(ActTwo(spoils: true), both, 1)[2].Shared);
         Assert.All(RunComparisonData.RouteColumns(ActTwo(golden: true), both, 1), c => Assert.True(c.Shared));
     }
 

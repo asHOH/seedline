@@ -21,7 +21,7 @@ public static partial class Probe
             [], normal.Seed, normal.GameMode, false, normal.Ascension);
         await RunManager.Instance.SetActInternal(1);
         var map = NMapScreen.Instance!;
-        var records = new RunComparisonScreen.SavedRun(normal).Records;
+        var records = new SavedRun(normal).Records;
         for (var i = 0; i < 12; i++)
         {
             var (x, y) = RunComparisonData.RecordedCoordinate(records, 1, i)!.Value;
@@ -49,6 +49,12 @@ public static partial class Probe
             var marks = Ink().Marks;
             Check(marks.Count == count && marks.Take(shared).All(m => m.Target is NMapPoint) &&
                 marks.Skip(shared).All(m => m.Target is TextureRect), $"first {shared} visits on live nodes, remaining visits in column ({count} total)");
+        }
+        void VisitOnlyAncient()
+        {
+            run.ClearVisitedMapCoordsDebug();
+            run.AddVisitedMapCoord(run.Map.StartingMapPoint.coord);
+            run.ActFloor = 1;
         }
         await Select(golden);
         await Delay(.2);
@@ -87,9 +93,20 @@ public static partial class Probe
         Check(NGame.Instance.HoverTipsContainer!.GetNodeOrNull<RoomDetailsBox>("LiveMapRoomDetails")?.GetChildCount() == 1,
             $"detached floor opens just its partner room at {icon.GetGlobalRect()}; hovered {PointerViewport.GuiGetHoveredControl()?.Name}");
         Move(new(30, 50));
+        // With multiple unvisited opening fights, the Compass partner must not pick a branch for us.
+        var visited = run.VisitedMapCoords.ToArray();
+        var floor = run.ActFloor;
+        VisitOnlyAncient();
+        map.Close(false);
+        map.Open(true);
+        await Delay(.2);
+        Split(1, 18);
+        run.ClearVisitedMapCoordsDebug();
+        foreach (var coord in visited) run.AddVisitedMapCoord(coord);
+        run.ActFloor = floor;
         // A partner who stopped in Act 1 can still have seen an Act 2 reward.
         golden.MapPointHistory.RemoveRange(1, golden.MapPointHistory.Count - 1);
-        var earlier = new RunComparisonScreen.SavedRun(golden);
+        var earlier = new SavedRun(golden);
         var cards = RunComparisonOffer.AtPoint(earlier.Records, 0, 1)
             .Single(o => (string?)o["source"] == "CardReward.OnSelect").DeepClone();
         cards["at"]![0] = 1;
@@ -108,15 +125,10 @@ public static partial class Probe
         Move(new(30, 50));
         await Select(normal);
         run.Map = new GoldenPathActMap(run);
+        // The Compass map has a single opening fight, even before we visit it.
+        VisitOnlyAncient();
         map.SetMap(run.Map, run.Rng.Seed, true);
         await Delay(.3);
-        // The fixture's first live visit was on the normal layout. Give this map its own first fight.
-        run.ClearVisitedMapCoordsDebug();
-        run.AddVisitedMapCoord(run.Map.StartingMapPoint.coord);
-        run.AddVisitedMapCoord(run.Map.StartingMapPoint.Children.Single().coord);
-        map.Close(false);
-        map.Open(true);
-        await Delay(.2);
         Split(2, 16);
         ink = Ink();
         boss = Descendants(map).OfType<NBossMapPoint>().First(n => n.Point == run.Map.BossMapPoint);

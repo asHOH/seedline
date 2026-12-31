@@ -1,0 +1,75 @@
+{
+  "sha256": "8dee7201f9ddde7c3af31543305673f0f435c87db1ed47dda301a55861566577",
+  "purpose": "partner",
+  "reference": {
+    "file": "1798098014.run",
+    "sha256": "52537F331E02876A219127A5F573E8F3FC893CA6245751D02782A8F60364F5F4"
+  },
+  "seedlineSha256": "217E5E8D199E1F348EE7574797173B02F2C573BA21049CBAA846BC07A04E1DD8",
+  "advisorSha256": "9C451231A4FA5702D4823EAEF277FD8F2A89F566F7024C3C2595FD574FC34F46",
+  "model": "ironclad-4m-ema.pt",
+  "modelSha256": "843ACAD778268CAC5F5C5AFE5C0C412D9AE7FD4C30AC6397B58D4082A114FC17",
+  "applied": 766,
+  "choices": [
+    {
+      "suggested": "1/event/SCROLL_BOXES.title",
+      "selected": "1/event/SCROLL_BOXES.title"
+    },
+    {
+      "suggested": "2/map/2,1",
+      "selected": "2/map/5,1"
+    },
+    {
+      "suggested": "3/map/5,2",
+      "selected": "3/map/5,2"
+    },
+    {
+      "suggested": "3/event/THE_LEGENDS_WERE_TRUE.pages.INITIAL.options.NAB_THE_MAP.title",
+      "selected": "3/event/THE_LEGENDS_WERE_TRUE.pages.INITIAL.options.NAB_THE_MAP.title"
+    },
+    {
+      "suggested": "18/event/ARCHAIC_TOOTH.title",
+      "selected": "18/event/DRIFTWOOD.title"
+    },
+    {
+      "suggested": "19/alternative/REROLL",
+      "selected": "19/card/HAVOC"
+    },
+    {
+      "suggested": "22/event/ROOM_FULL_OF_CHEESE.pages.INITIAL.options.SEARCH.title",
+      "selected": "22/event/ROOM_FULL_OF_CHEESE.pages.INITIAL.options.GORGE.title"
+    },
+    {
+      "suggested": "28/potion/POWER_POTION",
+      "selected": "28/potion/ATTACK_POTION"
+    },
+    {
+      "suggested": "28/alternative/REROLL",
+      "selected": "28/alternative/REROLL"
+    },
+    {
+      "suggested": "30/alternative/REROLL",
+      "selected": "30/alternative/REROLL"
+    },
+    {
+      "suggested": "PlayCard",
+      "selected": "33/potion/ATTACK_POTION"
+    },
+    {
+      "suggested": "34/event/JEWELRY_BOX.title",
+      "selected": "34/event/JEWELRY_BOX.title"
+    },
+    {
+      "suggested": "35/card/BLOODLETTING",
+      "selected": "35/card/BLOODLETTING"
+    },
+    {
+      "suggested": "36/alternative/REROLL",
+      "selected": "36/alternative/REROLL"
+    },
+    {
+      "suggested": "43/alternative/REROLL",
+      "selected": "43/alternative/REROLL"
+    }
+  ]
+}

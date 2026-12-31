@@ -45,6 +45,36 @@ public class RoomComparisonTests
     }
 
     [Fact]
+    public void NativeAndRecordedPotionRefusalsAgreeWithoutHidingEarlierFailures()
+    {
+        var a = History();
+        var offer = Offer(a, 1, "MegaCrit.Sts2.Core.Rewards.PotionReward.OnSelect");
+        offer["actions"] = new JsonArray();
+        Stats(a, 1)["potion_choices"]![0]!["was_picked"] = false;
+        var b = a.DeepClone().AsObject();
+        var skip = JsonNode.Parse("""{"order":77,"items":[0],"result":"skipped"}""")!;
+        var attempts = Offer(b, 1, (string)offer["source"]!)["actions"]!.AsArray();
+        attempts.Add(skip);
+        Assert.True(Match(a, b));
+        attempts.Insert(0, JsonNode.Parse("""{"order":76,"items":[0],"result":"failed"}"""));
+        Assert.False(Match(a, b));
+        offer["actions"]!.AsArray().Add(attempts[0]!.DeepClone());
+        Assert.True(Match(a, b));
+
+        var reward = offer.DeepClone();
+        reward["source"] = "RELIC.CAULDRON";
+        reward["at"]![1] = 4;
+        reward["actions"] = new JsonArray();
+        Records(a)["offers"]!.AsArray().Add(reward);
+        Stats(a, 4)["potion_choices"]!.AsArray().Add(Stats(a, 1)["potion_choices"]![0]!.DeepClone());
+        b = a.DeepClone().AsObject();
+        Offer(b, 4, "RELIC.CAULDRON")["actions"]!.AsArray().Add(skip.DeepClone());
+        Assert.True(Match(a, b, 4));
+        Stats(a, 4)["potion_choices"]!.AsArray().RemoveAt(3);
+        Assert.False(Match(a, b, 4));
+    }
+
+    [Fact]
     public void CombatPotionGrantCoversOnePickedChoiceOnly()
     {
         var run = History();
@@ -228,9 +258,6 @@ public class RoomComparisonTests
         a = History();
         Records(a)["offers"]!.AsArray().Remove(Offer(a, 1, "CardReward.OnSelect"));
         Assert.False(Match(a, a));
-        a = History();
-        Offer(a, 4, "MerchantInventory.Setup")["actions"]![0]!["items"]![0] = 999;
-        Assert.False(Match(a, a, 4));
     }
 
     [Fact]

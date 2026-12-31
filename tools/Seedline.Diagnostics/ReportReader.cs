@@ -31,11 +31,20 @@ internal static class ReportReader
             {
                 var history = Read(entry);
                 if ((bool?)history["seedline"] != true || history["players"] is not JsonArray { Count: 1 }) continue;
+                if (history["seedline_comparison"] is JsonValue packed)
+                {
+                    var records = PackedComparison.Unpack(packed, out var expanded);
+                    budget -= expanded;
+                    if (budget < 0) throw new InvalidDataException("History data exceeds 512 MiB.");
+                    if (records == null || entry.Length + expanded > 32 * 1024 * 1024)
+                        throw new InvalidDataException("Invalid compressed history.");
+                    history["seedline_comparison"] = records;
+                }
                 run = new History(history);
                 if (run.Start < 0 || string.IsNullOrEmpty(run.Seed) || string.IsNullOrEmpty(run.Character) || run.Ascension == null)
                     throw new InvalidDataException("Missing run metadata.");
             }
-            catch (Exception error) when (error is JsonException or InvalidOperationException or InvalidDataException or FormatException)
+            catch (Exception error) when (budget >= 0 && error is JsonException or InvalidOperationException or InvalidDataException or FormatException)
             {
                 warn($"Skipped invalid history {entry.Name}.");
                 continue;

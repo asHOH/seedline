@@ -31,7 +31,7 @@ public static partial class Probe
     private static void AfterDiscover(long __state) => comparisonCallbackTicks += Stopwatch.GetTimestamp() - __state;
     private static void AfterProjection(long __state) => projectionTicks += Stopwatch.GetTimestamp() - __state;
 
-    private static void TimeInventory(RunComparisonScreen.SavedRun? b, ref System.Collections.IEnumerator __result)
+    private static void TimeInventory(SavedRun? b, ref System.Collections.IEnumerator __result)
     {
         // BuildInventory yields after its view, then after each side's relic and card setup.
         __result = TimeInventorySteps(__result, b == null ? 3 : 5);
@@ -71,7 +71,7 @@ public static partial class Probe
         patch.Patch(build, postfix: new HarmonyMethod(typeof(Probe), nameof(TimeInventory)));
         patch.Patch(AccessTools.Method(typeof(RunComparisonScreen.ViewWork), "RenderSlice"),
             new HarmonyMethod(typeof(Probe), nameof(SliceStarted)), new HarmonyMethod(typeof(Probe), nameof(SliceEnded)));
-        patch.Patch(AccessTools.Method(typeof(RunComparisonScreen.SavedRun), "DisplayHistory"),
+        patch.Patch(AccessTools.Method(typeof(SavedRun), "DisplayHistory"),
             new HarmonyMethod(typeof(Probe), nameof(BeforeDiscover)), new HarmonyMethod(typeof(Probe), nameof(AfterProjection)));
         try
         {
@@ -87,7 +87,7 @@ public static partial class Probe
                 action();
                 var inputTicks = Stopwatch.GetTimestamp() - start;
                 TraceBoundary("input end");
-                var work = Screen().GetNode<RunComparisonScreen.ViewWork>("ComparisonWork");
+                var screen = Screen();
                 int frames = 0;
                 do
                 {
@@ -98,7 +98,7 @@ public static partial class Probe
                     worst = Math.Max(worst, now - last);
                     last = now;
                     if (Stopwatch.GetElapsedTime(start, now).TotalSeconds > 60) throw new TimeoutException(name);
-                } while (work.Building || !work.IsStopped());
+                } while (ComparisonPending(screen));
                 measuredAction = null;
                 static double Ms(long ticks) => ticks * 1000d / Stopwatch.Frequency;
                 Check(Named("CardSlots0").GetChildCount() > 0 && Named("CardSlots1").GetChildCount() > 0,

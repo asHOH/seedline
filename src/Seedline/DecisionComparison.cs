@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace Seedline;
@@ -12,13 +11,15 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
     internal static bool IsPotion(Section section) => section is Section.PotionUse or Section.PotionRewards;
     internal enum Difference { Match, Choice, Partial, Offer, Result, Extra, Unknown }
     private const string SkipId = "alternative/Skip";
+    private const string EmptySelection = "No cards";
     private const string RerollId = "alternative/REROLL";
     private static bool IsRelicAction(string id) => id is RerollId or "alternative/SACRIFICE";
     internal sealed record CardOption(string Id, string Key, string Text, bool Picked, JsonNode[]? Faces = null)
     {
         internal bool Skip => Id == SkipId;
         internal bool Reroll => Id == RerollId;
-        internal bool InCardGrid => !Skip && !IsRelicAction(Id);
+        internal bool ConfirmedEmpty => Id == EmptySelection;
+        internal bool InCardGrid => !Skip && !ConfirmedEmpty && !IsRelicAction(Id);
     }
     internal readonly record struct CardSlot(CardOption? Left, CardOption? Right)
     {
@@ -29,6 +30,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
     internal readonly record struct Part(string Text, JsonNode? Item = null, string? Prefix = null, string? Suffix = null,
         PotionTrace? Trace = null, string? Key = null, bool Removed = false);
     internal sealed record MenuOption(string Key, bool Picked, Part[] Parts);
+    internal sealed record TicketPayout(int Floor, int Room, Part[] Offers);
     internal sealed record ShopItem(string Type, int Slot, JsonNode? Value, int? InitialPrice,
         RunComparisonOffer.ItemOutcome Outcome, bool Restock)
     {
@@ -43,6 +45,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         internal bool Unopened { get; init; }
         internal ShopVisit? Shop { get; init; }
         internal string? RelicSource { get; init; }
+        internal TicketPayout? Ticket { get; init; }
         internal string? RepeatingEvent { get; init; }
         internal CardOption? RelicAction => Cards?.FirstOrDefault(o => IsRelicAction(o.Id));
         internal bool Rerolled => RelicAction is { Reroll: true, Picked: true };
@@ -115,7 +118,9 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         internal MenuOption[]? RestMenu { get; init; }
         internal string? ClaimStatus { get; init; }
         internal string? RelicSource { get; init; }
+        internal string? OptionArgument { get; init; }
         internal Value[]? RelicPayout { get; init; }
+        internal TicketPayout? Ticket { get; init; }
         internal string? RepeatingEvent { get; init; }
         // Compare selected originals as choices, but display them once in the original → result mappings.
         internal Value[]? TransformTargets { get; init; }
@@ -131,12 +136,14 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
     }
 
     private sealed record Visit(int Act, int Point, int Floor, string Type, string Source, JsonNode Stats,
-        JsonObject[] Offers, JsonObject[] Menus, bool Ancient, bool PreBoss, JsonArray Rooms, JsonObject[] Fights)
+        JsonObject[] Offers, JsonObject[] Menus, bool Ancient, JsonArray Rooms, JsonObject[] Fights)
     {
+        internal string[] PickedRelics { get; } = (Stats["relic_choices"] as JsonArray ?? [])
+            .Where(r => (bool?)r!["was_picked"] == true).Select(r => (string)r!["choice"]!).ToArray();
         internal int HopperRoom { get; } = Rooms.ToList().FindIndex(r => (r?["monster_ids"] as JsonArray)?
             .Any(id => (string?)id == "MONSTER.THIEVING_HOPPER") == true);
     }
-    private sealed record History(Visit[] Visits, JsonObject? Records, bool NightTerrors, bool Midas)
+    private sealed record History(Visit[] Visits, JsonObject? Records, bool NightTerrors, bool Midas, string? FatalEncounter)
     {
         internal bool Complete => (bool?)Records?["complete"] == true && Records["offers"] is JsonArray;
         internal Dictionary<int, CheckpointInventory> Entries { get; } = CheckpointInventories.Entries(Records);
@@ -174,73 +181,65 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
                         "shop" => $"shop/{++shop}",
                         _ => $"{act}/{type}/{counts[type]}/{id}"
                     };
-                    var preBoss = type == "rest_site" &&
-                        (points.ElementAtOrDefault(i + 1)?["rooms"] as JsonArray)?.FirstOrDefault()?["room_type"]?.ToString() == "boss";
                     visits.Add(new(act, i, floor, type, source, point["player_stats"]![0]!,
-                        offers[(act, i)].ToArray(), menus[(act, i)].ToArray(), ancient, preBoss, rooms, fights[(act, i)].ToArray()));
+                        offers[(act, i)].ToArray(), menus[(act, i)].ToArray(), ancient, rooms, fights[(act, i)].ToArray()));
                 }
                 act++;
             }
             bool Modifier(string id) => (history["modifiers"] as JsonArray ?? []).Any(m => (string?)m?["id"] == id);
-            return new(visits.ToArray(), records, Modifier("MODIFIER.NIGHT_TERRORS"), Modifier("MODIFIER.MIDAS"));
+            var fatal = (bool?)history["win"] == false && (bool?)history["was_abandoned"] == false
+                ? (string?)history["killed_by_encounter"] : null;
+            return new(visits.ToArray(), records, Modifier("MODIFIER.NIGHT_TERRORS"), Modifier("MODIFIER.MIDAS"), fatal);
         }
     }
 
     internal Line[] Compare(JsonObject left, JsonObject right, RunComparisonPair pair,
         RunComparisonData.RouteColumn[][] columns)
     {
-        try
+        var a = History.Read(left, pair.LeftRecords);
+        var b = History.Read(right, pair.RightRecords);
+        var rows = new List<Line>();
+        if (!a.Complete || !b.Complete)
+            rows.Add(new(Section.Coverage, Difference.Unknown, null, a.Complete ? "" : name("Incomplete history"),
+                null, b.Complete ? "" : name("Incomplete history")));
+        var fires = Campfires(a, b, columns);
+        var potions = new PotionRows(this, pair.Rewards, rows);
+        var totalsOnly = a.Visits.Concat(b.Visits).Where(v => v.Rooms.Count(room =>
+            (string?)room!["room_type"] is "monster" or "elite" or "boss") != v.Fights.Count(f => f["potion_uses"] != null))
+            .Select(v => v.Source).ToHashSet();
+        var x = Observations(a, pair.Rewards, fires, totalsOnly).ToLookup(o => (o.Section, o.Address));
+        var y = Observations(b, pair.Rewards, fires, totalsOnly).ToLookup(o => (o.Section, o.Address));
+        var endA = a.Visits.LastOrDefault()?.Floor;
+        var endB = b.Visits.LastOrDefault()?.Floor;
+        foreach (var key in x.Select(g => g.Key).Union(y.Select(g => g.Key)))
         {
-            var a = History.Read(left, pair.LeftRecords);
-            var b = History.Read(right, pair.RightRecords);
-            var rows = new List<Line>();
-            if (!a.Complete || !b.Complete)
-                rows.Add(new(Section.Coverage, Difference.Unknown, null, a.Complete ? "" : name("Incomplete history"),
-                    null, b.Complete ? "" : name("Incomplete history")));
-            var fires = Campfires(a, b, columns);
-            var potions = new PotionRows(this, pair.Rewards, rows);
-            var totalsOnly = a.Visits.Concat(b.Visits).Where(v => v.Rooms.Count(room =>
-                (string?)room!["room_type"] is "monster" or "elite" or "boss") != v.Fights.Count(f => f["potion_uses"] != null))
-                .Select(v => v.Source).ToHashSet();
-            var x = Observations(a, pair.Rewards, fires, totalsOnly).ToLookup(o => (o.Section, o.Address));
-            var y = Observations(b, pair.Rewards, fires, totalsOnly).ToLookup(o => (o.Section, o.Address));
-            var endA = a.Visits.LastOrDefault()?.Floor;
-            var endB = b.Visits.LastOrDefault()?.Floor;
-            foreach (var key in x.Select(g => g.Key).Union(y.Select(g => g.Key)))
+            var first = x[key].ToArray();
+            var second = y[key].ToArray();
+            if (first is [var l] && second is [var r])
             {
-                var first = x[key].ToArray();
-                var second = y[key].ToArray();
-                if (first is [var l] && second is [var r])
-                {
-                    if (key.Section == Section.PotionRewards) potions.Compare(l, r);
-                    else ComparePair(rows.Add, l, r);
-                    continue;
-                }
-                // An ambiguous match, absent coverage or interrupted choice cannot prove an extra opportunity.
-                var unknown = first.Length > 1 || second.Length > 1 || !a.Complete || !b.Complete;
-                foreach (var (observation, onLeft) in first.Select(o => (o, true)).Concat(second.Select(o => (o, false))))
-                    foreach (var side in observation.Standalone ?? [observation])
-                    {
-                        if (!side.ShowUnpaired || side.Floor > (onLeft ? endB : endA)) continue;
-                        var text = Describe(side);
-                        var row = new Line(side.Section, unknown || side.Unknown ? Difference.Unknown : Difference.Extra,
-                            onLeft ? side.Floor : null, onLeft ? text : "", onLeft ? null : side.Floor, onLeft ? "" : text,
-                            onLeft ? Details(side, text) : default, onLeft ? default : Details(side, text));
-                        if (side.Section == Section.PotionRewards) potions.AddUnpaired(side, row);
-                        else rows.Add(row);
-                    }
+                if (key.Section == Section.PotionRewards) potions.Compare(l, r);
+                else ComparePair(rows.Add, l, r);
+                continue;
             }
-            potions.Resolve(a, b, name);
-            a.Potions.Link(rows, left: true);
-            b.Potions.Link(rows, left: false);
-            var ordered = rows.OrderBy(r => r.Section).ThenBy(r => Math.Min(r.LeftFloor ?? int.MaxValue, r.RightFloor ?? int.MaxValue)).ToArray();
-            return KeepRerollsTogether(ordered);
+            // An ambiguous match, absent coverage or interrupted choice cannot prove an extra opportunity.
+            var unknown = first.Length > 1 || second.Length > 1 || !a.Complete || !b.Complete;
+            foreach (var (observation, onLeft) in first.Select(o => (o, true)).Concat(second.Select(o => (o, false))))
+                foreach (var side in observation.Standalone ?? [observation])
+                {
+                    if (!side.ShowUnpaired || side.Floor > (onLeft ? endB : endA)) continue;
+                    var text = Describe(side);
+                    var row = new Line(side.Section, unknown || side.Unknown ? Difference.Unknown : Difference.Extra,
+                        onLeft ? side.Floor : null, onLeft ? text : "", onLeft ? null : side.Floor, onLeft ? "" : text,
+                        onLeft ? Details(side, text) : default, onLeft ? default : Details(side, text));
+                    if (side.Section == Section.PotionRewards) potions.AddUnpaired(side, row);
+                    else rows.Add(row);
+                }
         }
-        catch (Exception error) when (error is JsonException or InvalidDataException or InvalidOperationException or
-            ArgumentException or IndexOutOfRangeException or NullReferenceException or FormatException or OverflowException)
-        {
-            return [new(Section.Coverage, Difference.Unknown, null, name("Incomplete history"), null, name("Incomplete history"))];
-        }
+        potions.Resolve(a, b, name);
+        a.Potions.Link(rows, left: true);
+        b.Potions.Link(rows, left: false);
+        var ordered = rows.OrderBy(r => r.Section).ThenBy(r => Math.Min(r.LeftFloor ?? int.MaxValue, r.RightFloor ?? int.MaxValue)).ToArray();
+        return KeepRerollsTogether(ordered);
     }
 
     internal readonly record struct RerollLink(int From, int To, bool Left, bool Right, bool Separate);
@@ -338,7 +337,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
     internal static IEnumerable<Line> EventRows(IEnumerable<Line> steps)
     {
         static bool Simple(Detail side) => side == default ||
-            side is { Menus: not null, Status: null, Outcomes: null, Parts: null };
+            side is { Menus: not null, Status: null, Outcomes: null, Parts: null, Ticket: null };
         static Detail Append(Detail first, Detail next) => next.Menus == null
             ? first : first with { Menus = [.. first.Menus!, .. next.Menus] };
 
@@ -363,11 +362,38 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         if (pending != null) yield return pending;
     }
 
+    private Value FormatOption(EventOption option)
+    {
+        var locked = option.Locked ? name("Locked") : null;
+        var suffix = locked == null ? null : $" ({locked})";
+        if (option.Payment is { } payment)
+        {
+            var title = paymentTitle?.Invoke(option.Id, payment.Item) ?? name(option.Argument!);
+            var cost = Item(payment.Item);
+            return new(option.Id, title, option.State)
+            {
+                PaymentState = payment.KnownState ? cost.State : null,
+                Parts = [new(title), cost.Inline with { Suffix = suffix }]
+            };
+        }
+        Value[] labels = option.Argument is { } argument ? [Label(option.Id), Label(argument)] : [Label(option.Id)];
+        if (labels[0].Caption != locked) labels[^1] = labels[^1] with { Suffix = suffix };
+        var choice = new Value(option.Id, Join(labels), option.State)
+        {
+            Parts = InlineParts(labels),
+            ExchangeSide = option.ExchangeSide
+        };
+        if (option.ExchangeSide != null && labels[0].Faces is [JsonObject potion] &&
+            paymentTitle?.Invoke(FuturePotionOption, potion) is { Length: > 0 } insert)
+            return choice with { Caption = $"{insert} · {choice.Caption}", Parts = [new(insert), labels[0].Inline, new("·"), labels[1].Inline] };
+        return choice;
+    }
+
     private Detail EventDetails(Observation row, Value[]? changedOutcomes)
     {
         // Keep confirmed gains with their choice. A named option below already shows its relic.
         var outcomes = (row.Results ?? []).Where(v => changedOutcomes == null ||
-            v.Grant != CardGrant.None || v.Id.StartsWith("RELIC.", StringComparison.Ordinal) ||
+            v.Grant != CardGrant.None || v.Id.StartsWith("RELIC.", StringComparison.Ordinal) || row.Picks is [{ Id: WongosLeave }] ||
             changedOutcomes.Any(c => ReferenceEquals(c, v))).ToList();
         MenuOption Option(Value value)
         {
@@ -399,7 +425,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
             .Select(p => p.Inline).ToArray();
         return new(row.Room, row.Subject, Menus: [menu], Status: unresolved ? name("Unresolved") : null,
             Parts: unresolved || targets.Length == 0 ? null : targets, Outcomes: InlineParts(outcomes.ToArray()))
-        { RepeatingEvent = row.RepeatingEvent };
+        { RepeatingEvent = row.RepeatingEvent, Ticket = row.Ticket };
     }
 
     private Detail Details(Observation row, string text,
@@ -438,6 +464,9 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         }
         // Older menus may omit alternatives. Keep an observed action visible.
         options.AddRange(picks.Select(p => new CardOption(p.Id, p.Key, p.Text, true, p.Faces)));
+        if (RunComparisonOffer.Picker((string?)row.CardOffer?["source"]) == CardPickerKind.ImplicitSkip &&
+            !options.Any(o => o.Skip))
+            options.Add(new(SkipId, SkipId, name("Skipped"), false));
         var unopened = row.UnopenedSkip != null;
         return new(row.Room, Cards: options.ToArray(), Status: unopened ? null : row.Results?.Single().Text)
         { CardOffer = row.CardOffer, Unopened = unopened };
@@ -682,10 +711,10 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         id.StartsWith("RELIC.", StringComparison.Ordinal) || id.StartsWith("POTION.", StringComparison.Ordinal);
 
     private Value Label(string id) => new(id, name(id), Faces: Previewable(id) ? [new JsonObject { ["id"] = id }] : null);
-    private Value ChangedCard(History run, Visit visit, string id, bool upgrade)
+    private Value ChangedCard(History run, Visit visit, string id, bool upgrade, RunComparisonInventory.UpgradeStep? step = null)
     {
         var downgrades = (visit.Stats["downgraded_cards"] as JsonArray)?.Count(card => (string?)card == id) ?? 0;
-        var level = RunComparisonInventory.ChangedLevel(id, upgrade, run.Entries.GetValueOrDefault(visit.Floor), downgrades);
+        var level = RunComparisonInventory.ChangedLevel(id, upgrade, run.Entries.GetValueOrDefault(visit.Floor), downgrades, step);
         // The preview shows the result. The decision still compares the selected card ID.
         return Item(new JsonObject { ["id"] = id, ["current_upgrade_level"] = level }) with { State = "" };
     }
@@ -722,8 +751,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         foreach (var visit in run.Visits)
         {
             // A Driftwood replacement has no Reroll button, but its owner still has Driftwood.
-            if (visit.Stats["relic_choices"] is JsonArray relics && relics.Any(r => (bool?)r!["was_picked"] == true &&
-                (string?)r["choice"] is "RELIC.DRIFTWOOD" or "RELIC.PAELS_WING")) hasCardRelic = true;
+            hasCardRelic |= visit.PickedRelics.Any(id => id is "RELIC.DRIFTWOOD" or "RELIC.PAELS_WING");
             if (visit.Type == "rest_site")
                 foreach (var row in RestActions(run, visit, campfires[visit])) yield return row;
             if (visit.Type == "shop" || visit.Offers.Any(o => (string?)o["kind"] == "fake_merchant"))
@@ -750,9 +778,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
             {
                 var x = a.GetValueOrDefault((act, column.A ?? -1));
                 var y = b.GetValueOrDefault((act, column.B ?? -1));
-                if (x?.PreBoss == true || y?.PreBoss == true)
+                if (column.PreBossFire)
                 {
-                    // An abandoned run might end at this fire, without a following boss record.
                     if (x != null) result[x] = $"{act}/boss";
                     if (y != null) result[y] = $"{act}/boss";
                 }
@@ -934,7 +961,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
             "SACRIFICE" => "Sacrificed",
             _ => "alternative/" + id
         }));
-        foreach (var alt in offer["alternatives"] as JsonArray ?? []) menu.Add(Alternative((string)alt!));
+        if (offer["alternatives"] is JsonArray alternatives)
+            foreach (var alt in alternatives) menu.Add(Alternative((string)alt!));
         var state = (string?)offer["state"];
         if (state == "rerolled") picked = [Alternative("REROLL")];
         else if (state == "unresolved") picked.Clear();
@@ -942,108 +970,27 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         {
             var last = offer["actions"]!.AsArray().MaxBy(a => (int)a!["order"]!);
             if ((string?)last?["alternative"] is { } id) picked.Add(Alternative(id));
+            else if (RunComparisonOffer.Picker((string?)offer["source"]) == CardPickerKind.Multiple &&
+                (string?)last?["result"] == "success" && last["items"] is JsonArray { Count: 0 }) picked.Add(Label(EmptySelection));
         }
         // Score an unopened reward as Skip without recording a pick. A separate
         // picker or a reroll already displayed its cards.
         var unopenedSkip = state == "closed" && offer["actions"] is JsonArray { Count: 0 } && offer["parent"] == null
             ? menu.FirstOrDefault(o => o.Id == SkipId) : null;
         Value[]? status = picked.Count == 0 ? [Label(state == "unresolved" ? "Unresolved" : "Unclaimed")] : null;
+        // The Knight offers the quest card once. A reload can lose the event
+        // source, but neither record has a random draw to pair by.
+        var lanternKey = cards is [{ Id: "CARD.LANTERN_KEY" }] &&
+            (string?)offer["source"] is "EVENT.THE_LANTERN_KEY" or "SpecialCardReward.OnSelect";
+        if (lanternKey) key = "EVENT.THE_LANTERN_KEY";
         var linked = links.CardOffer(offer);
         // Older relic pickers can be recorded as a lone grant. It cannot establish a choice.
-        var unknown = state == "unresolved" || (linked == null
+        var unknown = state == "unresolved" || !lanternKey && (linked == null
             ? (status != null && unopenedSkip == null) || !links.UniqueCardOffer(offer)
             : (string?)linked.Other.Record["kind"] != "reward");
         return new(Section.Cards, key, visit.Floor, picked.ToArray(), menu.ToArray(), Results: status, Unknown: unknown,
             Room: (int)offer["at"]![2]!)
         { CardOffer = offer, UnopenedSkip = unopenedSkip, HasCardRelic = hasCardRelic || menu.Any(o => IsRelicAction(o.Id)) };
-    }
-
-    private Value Deal(JsonNode item)
-    {
-        var value = item["value"]!;
-        if (value["option_id"] is JsonValue option)
-        {
-            var choice = value["relic"] is JsonObject relic ? Item(relic) : Label((string)option!);
-            return choice with
-            {
-                State = $"{option}/{choice.State}/{item["initial_price"]}",
-                ExchangeSide = item["initial_price"] is { } cost ? $"{option}/{cost}" : null,
-                Suffix = item["initial_price"] is { } price ? $" ({price})" : null
-            };
-        }
-        var selected = Item(value);
-        if (item["original"] is not { } original) return selected;
-        var outgoing = Item(original);
-        return Change(outgoing.Id, outgoing, selected, outgoing.State + selected.Key) with { ExchangeSide = selected.Id };
-    }
-
-    internal const string RanwidOptions = "RANWID_THE_ELDER.pages.INITIAL.options.";
-    internal const string FuturePotionOption = "THE_FUTURE_OF_POTIONS.pages.INITIAL.options.POTION";
-
-    internal static (JsonObject Item, bool KnownState)? RanwidPayment(string key, string id, CheckpointInventory? entry)
-    {
-        if (key is not (RanwidOptions + "POTION" or RanwidOptions + "RELIC")) return null;
-        // Menus store IDs only. A unique copy at entry also identifies a wax relic and its preview.
-        if (key == RanwidOptions + "RELIC" && entry?.UniqueActiveRelic(id) is { } relic) return (relic, true);
-        return (new JsonObject { ["id"] = id }, false);
-    }
-
-    private IEnumerable<Observation> Events(Visit visit, CheckpointInventory? entry)
-    {
-        var section = visit.Ancient ? Section.Ancients : Section.Events;
-        var subject = visit.Ancient ? null : name(visit.Source);
-        foreach (var offer in visit.Offers.Where(o => (string?)o["kind"] is "ancient" or "trade" ||
-                     (string?)o["source"] == "EVENT.WELCOME_TO_WONGOS" && (string?)o["kind"] == "shop"))
-        {
-            var menu = offer["items"]!.AsArray().Select(i => Deal(i!)).ToArray();
-            var picks = RunComparisonOffer.AcquiredItems(offer).Select(a => menu[a.Position]).ToArray();
-            yield return new(section, visit.Source, visit.Floor, picks, menu,
-                Unknown: picks.Length == 0 || (string?)offer["state"] == "unresolved", Subject: subject);
-        }
-        if (visit.Menus.Length == 0 && visit.Offers.All(o => (string?)o["kind"] is not ("ancient" or "trade" or "shop" or "fake_merchant")))
-            yield return new(section, visit.Source, visit.Floor, [Label((string)visit.Rooms[0]!["model_id"]!)], Unknown: true);
-        var branch = visit.Source;
-        var repeating = visit.Source is "EVENT.SLIPPERY_BRIDGE" or "EVENT.ENDLESS_CONVEYOR" or "EVENT.ABYSSAL_BATHS";
-        foreach (var page in visit.Menus)
-        {
-            var options = page["options"]!.AsArray();
-            if (options.Count < 2) continue;
-            var locked = (page["locked"] as JsonArray ?? []).Select(i => (int)i!).ToHashSet();
-            var menu = options.Select((option, i) =>
-            {
-                var parts = option is JsonArray pair ? pair.Select(p => (string)p!).ToArray() : [(string)option!];
-                var suffix = locked.Contains(i) ? $" ({name("Locked")})" : null;
-                var state = $"{option}/{locked.Contains(i)}";
-                if (parts is [var key, var id] && RanwidPayment(key, id, entry) is { } payment)
-                {
-                    var title = paymentTitle?.Invoke(key, payment.Item) ?? name(id);
-                    var cost = Item(payment.Item);
-                    return new Value(key, title, state)
-                    {
-                        PaymentState = payment.KnownState ? cost.State : null,
-                        Parts = [new(title), cost.Inline with { Suffix = suffix }]
-                    };
-                }
-                // Events can record an item alone or on either side of an option label.
-                var labels = parts.Select(Label).ToArray();
-                labels[^1] = labels[^1] with { Suffix = suffix };
-                // This menu stores the potion and offered card type instead of the option key.
-                var choice = new Value(parts[0], Join(labels), state) { Parts = InlineParts(labels) };
-                if (visit.Source != "EVENT.THE_FUTURE_OF_POTIONS" || labels is not [{ Faces: [JsonObject potion] } costLabel, var type])
-                    return choice;
-                choice = choice with { ExchangeSide = type.Id };
-                return paymentTitle?.Invoke(FuturePotionOption, potion) is { Length: > 0 } insert
-                    ? choice with { Caption = $"{insert} · {choice.Caption}", Parts = [new(insert), costLabel.Inline, new("·"), type.Inline] }
-                    : choice;
-            }).ToArray();
-            int? index = (int?)page["chosen"];
-            var picked = index is int n ? menu[n] : Label("Unresolved");
-            var forced = options.Count - locked.Count <= 1;
-            yield return new(section, branch, visit.Floor, [picked], menu, Unknown: index == null,
-                Subject: subject, Forced: forced)
-            { RepeatingEvent = repeating ? visit.Source : null };
-            branch += "/" + picked.Key;
-        }
     }
 
     private Observation Shop(Visit visit, CheckpointInventory? entry)

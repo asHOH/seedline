@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Text.Json.Nodes;
 using HarmonyLib;
+using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.Entities.Cards;
@@ -18,6 +19,7 @@ using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Combat;
 using MegaCrit.Sts2.Core.Nodes.Events.Custom.CrystalSphere;
 using MegaCrit.Sts2.Core.Nodes.Screens.GameOverScreen;
+using MegaCrit.Sts2.Core.Nodes.Screens.MainMenu;
 using MegaCrit.Sts2.Core.Nodes.Screens.Overlays;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
@@ -39,7 +41,11 @@ public static partial class Checks
             Harmony.GetPatchInfo(AccessTools.Method(typeof(CombatReplay), nameof(CombatReplay.Deserialize)))?.Owners
                 .Contains("Seedline.Rewind") == true, "Rewind bridge loaded in the requested order");
         // Rewind's lifetime counters are independent of the isolated game profile.
-        new Harmony("Seedline.Checks.Rewind").Patch(AccessTools.Method(AccessTools.TypeByName("Rewind.Scripts.RunStatsTracker"), "Save"),
+        var stats = AccessTools.TypeByName("Rewind.Scripts.RunStatsTracker");
+        var token = Path.Combine(root, "continue-token.json");
+        AccessTools.StaticFieldRefAccess<string>(stats, "StatsDirectory") = root;
+        AccessTools.StaticFieldRefAccess<string>(stats, "LegitimateContinueTokenPath") = token;
+        new Harmony("Seedline.Checks.Rewind").Patch(AccessTools.Method(stats, "Save"),
             prefix: new HarmonyMethod(typeof(Checks), nameof(SkipRewindStatsWrite)));
 
         var run = StartGoldRun(seed: "REWINDPROBE");
@@ -56,9 +62,13 @@ public static partial class Checks
         var load = AccessTools.Method(maps, "ParseTask");
         var mode = AccessTools.Field(load.GetParameters()[1].ParameterType, "_FunctionCreator").GetValue(null);
         Task Load(object first) => ((Task)load.Invoke(null, [first, mode])!).WaitAsync(TimeSpan.FromSeconds(30));
+        var redo = AccessTools.Method(maps, "DecodeTask");
+        Task Redo() => ((Task)redo.Invoke(null, [mode])!).WaitAsync(TimeSpan.FromSeconds(30));
         var turns = AccessTools.TypeByName("Rewind.Scripts.TurnRewindManager");
         T Status<T>(string name) => (T)AccessTools.Property(turns, name).GetValue(null)!;
         var input = AccessTools.TypeByName("Rewind.Scripts.InputHandler");
+        var dialog = AccessTools.Field(AccessTools.TypeByName("Rewind.Tagging.ValueTag"), "convertibleFunction");
+        void F9() => AccessTools.Method(input, "HandleCheckpointLoad").Invoke(AccessTools.Property(input, "Instance").GetValue(null), null);
         void F4() => AccessTools.Method(input, "HandleRewind").Invoke(AccessTools.Property(input, "Instance").GetValue(null), ["F4"]);
         RunState Active() => manager.DebugOnlyGetState() ?? throw new InvalidOperationException("Rewind lost the run.");
         bool Matches(CheckpointState saved) => saved.RunId == state.RunId && saved.Random.Position(address) == 1;
@@ -81,6 +91,100 @@ public static partial class Checks
         await CheckTurnBranches();
         await CheckOptOut();
         await CheckSphereRewind();
+        await CheckDisposableRewind();
+
+        async Task CheckDisposableRewind()
+        {
+            var game = NGame.Instance!;
+            await game.ReturnToMainMenu();
+            var live = StartGoldRun(seed: "REWINDPROBE");
+            await game.LoadRun(live, null);
+            var first = live.Map.StartingMapPoint;
+            var second = first.Children.First();
+            var third = second.Children.First();
+            foreach (var point in new[] { first, second, third })
+            {
+                point.PointType = MapPointType.RestSite;
+                await manager.EnterMapCoord(point.coord);
+            }
+            object Room(int sequence) => ((IEnumerable)AccessTools.Method(maps, "ExecuteStaticPublisher").Invoke(null, null)!)
+                .Cast<object>().Single(e => GameModels.Property<int>(e, "Sequence") == sequence);
+            await Load(Room(2));
+            var original = Active();
+            int Undos() => (int)AccessTools.Property(stats, "UndoCountThisRun").GetValue(null)!;
+            var undos = Undos();
+            Assert(original != live && original.CurrentMapCoord == second.coord && undos > 0,
+                "room rewind leaves a saved run with undo and redo history");
+            var directory = Path.GetDirectoryName(Directory.GetFiles(root, "checkpoint_0001.save", SearchOption.AllDirectories).Single())!;
+            string[] Files() => Directory.GetFiles(directory, "*", SearchOption.AllDirectories);
+            var checkpoints = Files().ToDictionary(path => path, File.ReadAllBytes);
+            var before = File.ReadAllBytes(primary);
+            bool Preserved() => before.SequenceEqual(File.ReadAllBytes(primary)) && Undos() == undos &&
+                Files().Length == checkpoints.Count &&
+                checkpoints.All(p => File.Exists(p.Key) && p.Value.SequenceEqual(File.ReadAllBytes(p.Key)));
+
+            var trial = await HistoryReplay.StartFloor(new(original, 1), null);
+            _ = Room(1); // A lazy history read also used to clear the checkpoint directory.
+            Assert(Preserved(), "disposable setup and history reads preserve Rewind checkpoints and run counters");
+            foreach (var coord in new[] { second.coord, third.coord })
+            {
+                trial.Map.GetAllMapPoints().First(p => p.coord == coord).PointType = MapPointType.RestSite;
+                await manager.EnterMapCoord(coord);
+            }
+            F9();
+            Assert(dialog.GetValue(null) == null && Preserved(), "two disposable rooms neither capture checkpoints nor offer F9");
+            // Use the same guarded entry points as Rewind's map, not the private loaders.
+            AccessTools.Method(maps, "ExecuteMixedAdapter").Invoke(null, [1, mode]);
+            AccessTools.Method(maps, "SynchronizeSequentialQueue").Invoke(null, [mode]);
+            Assert(Active() == trial && DisposableReplay.Active && !manager.ShouldSave && Preserved(),
+                "direct room rewind and redo cannot replace Continue or turn saving on");
+            var fight = trial.Map.GetAllMapPoints().First(p => p.coord == third.coord).Children.First();
+            fight.PointType = MapPointType.Monster;
+            await manager.EnterMapCoord(fight.coord);
+            await WaitFor(() => trial.Players[0].PlayerCombatState?.Phase == PlayerTurnPhase.Play && !manager.ActionExecutor.IsRunning,
+                "disposable combat turn");
+            F4();
+            Assert(!Status<bool>("CanRewind") && !Status<bool>("IsReplaying") && Active() == trial && Preserved(),
+                "F4 cannot rewind a disposable combat");
+            var marked = File.ReadAllBytes(token);
+            AccessTools.Method(stats, "MarkLegitimateContinueForActiveRun").Invoke(null, null);
+            Assert(marked.SequenceEqual(File.ReadAllBytes(token)), "Exit replay cannot replace the original Save & Quit token");
+            NRun.Instance!.ShowGameOverScreen(manager.OnEnded(false));
+            await WaitFor(() => game.MainMenu != null && !game.Transition.InTransition, "end disposable replay");
+            Assert(!DisposableReplay.Active && Preserved() &&
+                !(bool)AccessTools.Field(stats, "_settlementRecordedThisRun").GetValue(null)!,
+                "ending disposable play preserves the original run and does not settle it");
+
+            var history = new RunHistory
+            {
+                Seed = "FRESHREPLAY",
+                Players = [new() { Character = original.Players[0].Character.Id }],
+                Acts = original.Acts.Select(act => act.Id).ToList()
+            };
+            await HistoryReplay.Start(new(history), null);
+            Assert(DisposableReplay.Active && Active().Rng.StringSeed == history.Seed && Preserved(),
+                "a disposable fresh start leaves Rewind checkpoints and counters intact");
+            await game.ReturnToMainMenu();
+            Assert(!DisposableReplay.Active && Preserved() && marked.SequenceEqual(File.ReadAllBytes(token)),
+                "leaving disposable Play again preserves the original Continue token");
+
+            await (Task)AccessTools.Method(typeof(NMainMenu), "OnContinueButtonPressedAsync").Invoke(game.MainMenu, null)!;
+            Assert(Undos() == 0 && (bool)AccessTools.Property(stats, "ContinueReloadThisRun").GetValue(null)! &&
+                !(bool)AccessTools.Property(stats, "HardReloadThisRun").GetValue(null)! && !File.Exists(token),
+                "main-menu Continue resumes normal accounting without a hard reload");
+            var continued = Active();
+            AccessTools.Method(maps, "SynchronizeSequentialQueue").Invoke(null, [mode]);
+            await WaitFor(() => manager.DebugOnlyGetState() is { } current && current != continued && !Loading(), "redo after Continue");
+            Assert(Active().CurrentMapCoord == third.coord && RunCheckpoints.Require(Active()).RunId == RunCheckpoints.Require(original).RunId,
+                "Continue can still redo the original third room");
+            var later = Active();
+            AccessTools.Method(maps, "ExecuteMixedAdapter").Invoke(null, [1, mode]);
+            await WaitFor(() => manager.DebugOnlyGetState() is { } current && current != later && !Loading(), "room rewind after Continue");
+            Assert(Active().CurrentMapCoord == first.coord && manager.ShouldSave,
+                "the original room checkpoints work again after disposable play");
+        }
+
+        bool Loading() => (bool)AccessTools.Method(maps, "SynchronizeSimpleDecorator").Invoke(null, null)!;
 
         async Task CheckSphereRewind()
         {
@@ -89,6 +193,8 @@ public static partial class Checks
             sphereRun.CurrentActIndex = 1;
             sphereRun.Players[0].Gold = 200;
             await NGame.Instance.LoadRun(sphereRun, null);
+            await manager.EnterMapCoord(sphereRun.Map.GetAllMapPoints().First(p => p.PointType == MapPointType.RestSite).coord);
+            var prior = ComparisonState.FloorEntries(RunCheckpoints.Require(sphereRun).Comparison.Records).Single();
             // Force only the encounter. Let room entry create both saves and the event generate its board.
             var destination = sphereRun.Map.GetAllMapPoints().First(p => p.PointType == MapPointType.Unknown).coord;
             var odds = sphereRun.Odds.UnknownMapPoint;
@@ -98,6 +204,8 @@ public static partial class Checks
             pool.Conditions.Clear();
             pool.Conditions["gold 100"] = new EventCondition { Order = ["CRYSTAL_SPHERE"], Remaining = 1 };
             await manager.EnterMapCoord(destination);
+            Assert(ComparisonState.FloorEntries(RunCheckpoints.Require(sphereRun).Comparison.Records).Length == 2,
+                "both travel entries commit before the room rewind");
 
             async Task<CrystalSphereMinigame> PayGold()
             {
@@ -117,19 +225,21 @@ public static partial class Checks
                 SavedClues() == new CrystalSphereObservations(8, 0), "Crystal Sphere saves the first Rare discovery before F9");
 
             // Invoke F9 while the board is open and confirm the default room without editing either file.
-            AccessTools.Method(input, "HandleCheckpointLoad").Invoke(AccessTools.Property(input, "Instance").GetValue(null), null);
-            var dialog = AccessTools.Field(AccessTools.TypeByName("Rewind.Tagging.ValueTag"), "convertibleFunction");
+            F9();
             await WaitFor(() => dialog.GetValue(null) != null, "F9 confirmation");
             var popup = dialog.GetValue(null)!;
             var actions = (IList)AccessTools.Field(popup.GetType(), "_actions").GetValue(popup)!;
             var confirm = AccessTools.Method(actions[0]!.GetType(), "ParseVisualUser").Invoke(actions[0], null);
             AccessTools.Method(popup.GetType(), "InvokeAndClose").Invoke(popup, [confirm]);
-            var loading = AccessTools.Method(maps, "SynchronizeSimpleDecorator");
-            await WaitFor(() => manager.DebugOnlyGetState() is { } live && live != sphereRun && !(bool)loading.Invoke(null, null)!,
+            await WaitFor(() => manager.DebugOnlyGetState() is { } live && live != sphereRun && !Loading(),
                 "F9 Crystal Sphere reload");
             Assert(RunCheckpoints.Require(Active()).RunId == RunCheckpoints.Require(sphereRun).RunId &&
                 Active().CurrentMapCoord == destination && SavedClues() == CrystalSphereObservations.Empty,
                 "F9 restores the same room's original checkpoint without later discoveries");
+            // Rewind snapshots the room before the travel save adds the current floor's ID.
+            Assert(ComparisonState.FloorEntries(RunCheckpoints.Require(Active()).Comparison.Records).Single() == prior &&
+                ComparisonState.FloorEntries(RunCheckpoints.Require(SaveManager.Instance.LoadRunSave().SaveData!).Comparison.Records).Single() == prior,
+                "F9 restores prior entries without borrowing the later ID from the primary");
             var after = await PayGold();
             Assert(CrystalSphereSymmetry.For(after).Observations == CrystalSphereObservations.Empty,
                 "F9 clears both prior orientation constraints and banner order on the new board");
@@ -187,8 +297,6 @@ public static partial class Checks
                 RunCheckpoints.Require(SaveManager.Instance.LoadRunSave().SaveData!).CrystalSphere == clues,
                 "F9 restores the selected entry's own retry observations");
 
-            var redo = AccessTools.Method(maps, "DecodeTask");
-            Task Redo() => ((Task)redo.Invoke(null, [mode])!).WaitAsync(TimeSpan.FromSeconds(30));
             var later = Directory.GetFiles(root, "checkpoint_0002.save", SearchOption.AllDirectories).Single();
             var laterJson = File.ReadAllText(later);
             var firstRoom = Active();
@@ -233,7 +341,6 @@ public static partial class Checks
 
         async Task CheckTurnBranches()
         {
-            var stats = AccessTools.TypeByName("Rewind.Scripts.RunStatsTracker");
             int Undos() => (int)AccessTools.Property(stats, "UndoCountThisRun").GetValue(null)!;
             var initialUndos = Undos();
             var fair = AccessTools.TypeByName("Rewind.Scripts.FairModeTracker");
@@ -301,7 +408,11 @@ public static partial class Checks
             Assert(Active() != lost && EnemyHp() == branchEnemyHp && Hand() == branchHand && !Active().Players[0].Creature.IsDead &&
                 Matches(RunCheckpoints.Require(Active())) && DiskMatches(), "death-screen rewind restores the surviving branch");
 
-            JsonNode History() => JsonNode.Parse(File.ReadAllText(Directory.GetFiles(root, "*.run", SearchOption.AllDirectories).Single()))!;
+            JsonNode History()
+            {
+                var json = File.ReadAllText(Directory.GetFiles(root, "*.run", SearchOption.AllDirectories).Single());
+                return JsonNode.Parse(RunHistoryLabels.SerializeHistory(JsonSerializationUtility.FromJson<RunHistory>(json).SaveData!))!;
+            }
             bool HasTurns(JsonNode history, int count) =>
                 history["map_point_history"]![0]![0]!["rooms"]![0]!["turns_taken"]!.GetValue<int>() == count &&
                 history["seedline_comparison"]!["combat_hp_loss"]!.AsArray().Single()!["turns"]!.AsArray().Count == count;

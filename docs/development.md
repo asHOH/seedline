@@ -9,22 +9,52 @@ $game = 'D:/Games/Slay the Spire 2'
 ./scripts/verify.ps1 -GameDir $game
 ```
 
-This builds Release, checks formatting, runs tests and exercises an isolated game copy. The package goes to `artifacts/Seedline/`. Each game check reports elapsed time and saves `game.log`, `stdout.log` and `stderr.log` beside its `result.json`.
+Add `-Fast` for just the Release build and foundation tests. It leaves the package unchanged and cannot be combined with `-Deploy` or `-RitsuLibDir`.
+
+Full verification also checks formatting, runs script tests, exercises an isolated game copy and packages to `artifacts/Seedline/`. Each game check reports elapsed time and saves `game.log`, `stdout.log` and `stderr.log` beside its `result.json`.
+
+Full verification includes a [floor replay](implementation.md#floor-replay) check. It records a combat and a normal Continue, then restarts the isolated game to test launch failures, compare draws and finish an independent run. The first process's logs and result use the `record-` prefix. To run just this check after a Release build, use `./scripts/check-game.ps1 -GameDir $game -FloorReplay`.
+
+To test Act 4 Heart, add `-DependencyDirs '<Act 4 Heart package directory>'` to the `-FloorReplay` command. Confirm `record-result.json` includes “an Act 1 replay preserves The Ending without an Ancient” so a missing mod can’t pass unnoticed.
 
 - Set `-Dotnet '<dotnet.exe>'` to choose the SDK executable. Add `-RitsuLibDir '<package>'` to check [RitsuLib](implementation.md#ritsulib) in both load orders.
-- Close the game before deploying. Add `-Deploy` to verification or run `./scripts/deploy.ps1 -GameDir $game` afterward.
+- Close the game before deploying. Add `-Deploy` to full verification or run `./scripts/deploy.ps1 -GameDir $game` afterward.
 - On Windows, `./scripts/check-macos.ps1 -GameDir $game -MacApp '<SlayTheSpire2.app>'` builds both Mac architectures and runs the Intel assembly on Windows. Native macOS is untested.
 
-## Working on a feature
+### Experimental Android check
 
-| Task | Start here |
-|---|---|
-| Change gameplay | [Gameplay rules and rationale](../design/DESIGN.md), [mechanics clarifications](../.agents/MECHANICS_CLARIFICATIONS.md) and [research](../research/README.md) |
-| Change the UI | Read [UI design](ui-design.md) first. For comparison changes, [inspect the rendered result](../tests/comparison-fixtures/README.md) and leave one manual window open. |
-| Change run comparison | [Player guide](history-comparison.md), [matching rules](comparison-rules.md) and [history recording](history-recording.md) |
-| Investigate a report | [Offline diagnostics](../tools/Seedline.Diagnostics/README.md) requires no game installation. |
-| Change saves or integrations | [State and integration contracts](implementation.md) and [mod checks](#mod-integration-checks) |
-| Publish or maintain the Workshop | [Releasing](releasing.md), [Workshop assets](../workshop/README.md) and [scheduler](../workers/workshop-scheduler/README.md) |
+Run `./scripts/package-release.ps1 -GameDir $game` in place of `verify.ps1` above. It runs full verification and creates `artifacts/Seedline-<version>.zip` without publishing. [Import the ZIP](../README.md#install) into an isolated Sts2MobileLauncher profile with only Seedline enabled. The launcher can list a mod even if its initializer failed.
+
+1. Start a standard solo Ironclad run at Ascension 0. Keep the ten-card starting deck and avoid draw modifiers. Look for **Replay from room…** on the map, then end turns in the first combat without playing cards. The draw pile should be empty before turn three.
+2. In the app’s `files/logs/seedline/decisions.jsonl`, find the new `run-start`. Match its session and run IDs to two `shuffle` records in the same combat, first `opening=true` and then `opening=false`. Compare the first five cards of each order with the hands on turns one and three respectively. If the log rotated, use the merged trace in **Full diagnostics**.
+3. Save and quit during that combat. Restart the app and choose Continue. In a new trace session, check that `checkpoint-restore` matches the run and boundary of the last `checkpoint-written` before quitting, with the reload count increased by one. The next opening `shuffle` for that run should repeat the original order.
+4. Finish the fight, compare the offer with `card-reward` and take a card. Enter another room and record the saved run ID, checkpoint, progress and history.
+5. From the map, replay an earlier visit with **Do not save**. Make a different choice and travel to another room before force-stopping the app. Before continuing, verify that the original save, progress and history are unchanged. Continue should return to the original checkpoint.
+6. Replay a room again, this time saving to an empty profile. The occupied slot should be unavailable. Resume the new replay and check that a different choice persists there without changing the original save.
+7. Finish the saved replay past floor 1. Once **Compendium** is unlocked, export the run from Run History and import the file. Check that the checkpoint counts match.
+8. Using touch, choose **Play again** on the import and save to a free profile. Toggle **Full route** on the map and leave **Compare** on. After victory or defeat past floor 1, open the comparison from the results and pin a room. [Export diagnostics](../README.md#saves--issues) and open the ZIP outside the app.
+
+## Documentation map
+
+Keep each rule or procedure in one place. Summarize for other readers and link where possible.
+
+| Topic | Readers | What belongs where |
+|---|---|---|
+| Getting started | Players | [README](../README.md) — setup, supported modes, controls and bug reports. [Compatibility and saves](compatibility.md) — other mods and save safety. |
+| Workshop | Prospective and current players | [Titles](../workshop/titles.json) and [descriptions](../workshop/descriptions/) — features, limits and announced plans. [Support](../workshop/support/) — what to send, including when export fails. |
+| Releases | Players | [Release notes](releases/) and [Workshop notes](../workshop/release-notes/) — player-visible changes by version. |
+| Planning | Contributors and players | [Roadmap](../PLAN.md) — priorities, proposals and outstanding verification. |
+| Gameplay | Designers and developers | [Rules and rationale](../design/DESIGN.md) · [Reload exceptions](../design/SL.md) · [Card processing order](../design/CARD_ORDER.md) |
+| Evidence | Designers and reviewers | [Mechanics clarifications](../.agents/MECHANICS_CLARIFICATIONS.md) · [Vanilla events and conditions](StS2_Events.xlsx) · [Research methods and results](../research/README.md) |
+| UI | Designers and developers | [UI design](ui-design.md) — shared principles. Feature docs cover screen-specific rules. Player guides explain controls. |
+| Run comparison | Players | [Run comparison and replay](history-comparison.md) — eligibility, controls and interpreting results. |
+| Run comparison | Developers and reviewers | [Comparison rules](comparison-rules.md) — matching, display and evidence. [History recording](history-recording.md) — what to capture and how to save it. |
+| Comparison UI checks | Testers | [Scenarios and input overrides](../tests/comparison-fixtures/README.md) · [Manual inspection](../tests/comparison-fixtures/README.md#manual-inspection-window) · [SpireAdvisor fixture generation](../tests/comparison-fixtures/generation.md) |
+| Saves and integrations | Developers | [Checkpoint, diagnostic and mod integration contracts](implementation.md) · [Mod integration checks](#mod-integration-checks) |
+| Building and testing | Contributors | [Local builds, verification and deployment](#build-validate-and-deploy) · [Repository files and cache cleanup](#repository-files) |
+| Investigating reports | Maintainers | [Offline diagnostics](../tools/Seedline.Diagnostics/README.md) — analyzing reports without a game installation. |
+| Publishing | Maintainers | [Release preparation, translation and publication](releasing.md) · [Workshop assets](../workshop/README.md) · [Subscriber and ranking data collection](../workers/workshop-scheduler/README.md) |
+| Agent workflow | Coding agents | [Workflow and editing constraints](../AGENTS.md) |
 
 ## Mod integration checks
 
@@ -87,6 +117,8 @@ For a standalone test package, run `dotnet build src/Seedline -c Release --artif
 ## Repository files
 
 Keep reusable checks, fixtures and route notes in `tests/`, automation in `scripts/` and studies in `research/`. Use `.cache/` for disposable game copies, downloads and profiles. Copy evidence worth keeping to `artifacts/` before cleanup.
+
+Before removing cached game copies, stop the checks and close the inspection windows that use them, including in other worktrees. Remove `.cache/game-runtime/`, the `.cache/<suite>-host/` directories (including `.cache/comparison-ui-host/`), any custom host copies and leftover `.cache/comparison-ui-checks/<id>/host/` directories. Hard-linked files occupy space until the last link is gone.
 
 Check Markdown links and anchors with `node scripts/check-markdown-links.mjs`. Add `--external` for HTTP and HTTPS links.
 

@@ -2,7 +2,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Godot;
 using MegaCrit.Sts2.addons.mega_text;
-using static Seedline.NoticeText;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Helpers;
@@ -16,6 +15,10 @@ using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Runs.History;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Saves.Runs;
+using static Seedline.ComparisonUi;
+using static Seedline.NoticeText;
+using static Seedline.RunFormat;
+using static Seedline.RunSummary;
 
 namespace Seedline;
 
@@ -32,6 +35,11 @@ internal sealed class RoomRun
     internal long? FinalRunTimeSeconds { get; }
     internal int TotalFloors => MapPointHistory.Sum(a => a.Count);
     internal int Floor(int act, int point) => MapPointHistory.Take(act).Sum(a => a.Count) + point + 1;
+    internal bool IsFinalBoss(int floor, MapPointHistoryEntry point) =>
+        Win && floor == TotalFloors && point.Rooms.Any(r => r.RoomType == RoomType.Boss);
+
+    internal RunComparisonData.FloorTiming Timing(int floor, bool finalBoss) =>
+        RunComparisonData.FloorTimes(Records, floor, TotalFloors, finalBoss, IsFinished, FinalRunTimeSeconds);
 
     private RoomRun(
         IReadOnlyList<IReadOnlyList<MapPointHistoryEntry>> mapPointHistory,
@@ -46,7 +54,15 @@ internal sealed class RoomRun
         MapPointHistory = mapPointHistory;
         PlayerId = playerId;
         Ascension = ascension;
-        Records = RunComparisonData.KnownSchema(records) ? records : null;
+        Records = RunComparisonData.KnownSchema(records) ? RunComparisonOffer.WithToothSources(records, Removed) : null;
+        IEnumerable<string?> Removed(int act, int point)
+        {
+            var visit = mapPointHistory.ElementAtOrDefault(act)?.ElementAtOrDefault(point);
+            if (visit == null) yield break;
+            foreach (var card in visit.GetEntry(playerId).CardsRemoved)
+                if (card.Props?.strings?.FirstOrDefault(p => p.name == CardOccurrences.SavedName).value is { } json)
+                    yield return RunComparisonInventory.OccurrenceAddress(json);
+        }
         IsFinished = isFinished;
         Win = win;
         Defeated = defeated;
@@ -82,8 +98,6 @@ internal sealed partial class RunComparisonScreen
     private const int RoomContentWidth = 614;
     private static int CardColumns(int count) => count == 4 ? 4 : Math.Clamp(count, 1, 3);
     private const int PotionChangeSize = 21;
-    private static readonly Color Gain = new("99df9e");
-    private static readonly Color Loss = new("ff8a84");
     private static readonly Color HpSeparatorGray = new("858585");
     private static readonly Color GoldRoomFill = new("574b1e");
     private static readonly Color BlueRoomFill = new("233c4d");
@@ -136,7 +150,7 @@ internal sealed partial class RunComparisonScreen
 
     internal static Control RoomPanel(SavedRun run, int side, int act, int index, float maxHeight, string? sideTitle = null,
         RewardFloorLinks? rewardFloors = null) =>
-        RoomPanel(run.Room, run.InventoryOwner, side, act, index, maxHeight, sideTitle, rewardFloors: rewardFloors);
+        RoomPanel(run.Room, run.Previews.Owner, side, act, index, maxHeight, sideTitle, rewardFloors: rewardFloors);
 
     internal static Control RoomPanel(RoomRun run, Player player, int side, int act, int index, float maxHeight,
         string? sideTitle = null, Control? pinButton = null, bool persistent = false, RewardFloorLinks? rewardFloors = null)
@@ -181,12 +195,7 @@ internal sealed partial class RunComparisonScreen
             var room = point.Rooms[subroom];
             var special = point.MapPointType is MapPointType.Ancient or MapPointType.Boss;
             var path = ImageHelper.GetRoomIconPath(point.MapPointType, room.RoomType, special ? room.ModelId : null);
-            var name = room.RoomType switch
-            {
-                RoomType.Event when room.ModelId != null => SaveUtil.EventOrDeprecated(room.ModelId).Title.GetFormattedText(),
-                _ when room.RoomType.IsCombatRoom() && room.ModelId != null => SaveUtil.EncounterOrDeprecated(room.ModelId).Title.GetFormattedText(),
-                _ => Comparison(room.RoomType.ToString())
-            };
+            var name = RoomSource.RoomName(room);
             if (room != point.Rooms[0])
             {
                 header = Row(7);
@@ -236,7 +245,7 @@ internal sealed partial class RunComparisonScreen
             firstHeader.AddChild(pinButton);
         }
         var previous = run.MapPointHistory.SelectMany(a => a).Take(floor - 1).LastOrDefault()?.GetEntry(run.PlayerId);
-        var finalBoss = run.Win && lastFloor && point.Rooms.Any(r => r.RoomType == RoomType.Boss);
+        var finalBoss = run.IsFinalBoss(floor, point);
         var entry = snapshots.FirstOrDefault(c => c.Kind == "entry").Slots;
         var victory = snapshots.LastOrDefault(c => c.Kind == "victory").Slots;
         var fights = Enumerable.Range(0, point.Rooms.Count).SelectMany(i => AtRoom(records, "combat_hp_loss", act, index, i)).ToArray();
@@ -252,7 +261,7 @@ internal sealed partial class RunComparisonScreen
             .Select(item => item!)).ToArray();
         var potionChanges = entry != null && victory != null && (combatUses.Count > 0 || combatGrants.Length > 0)
             ? new HBoxContainer { Name = "PotionChanges", SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin } : null;
-        var checkpoints = CheckpointRows(snapshots, player, FloorTimes(run, floor, finalBoss), potionChanges != null, showReloads: combatRoom == null)
+        var checkpoints = CheckpointRows(snapshots, player, run.Timing(floor, finalBoss).Details(), potionChanges != null, showReloads: combatRoom == null)
             .ToLookup(row => row.Kind is "entry" or "floor", row => row.Line);
         var hpCell = RoomVitals(body, stats, previous, run.Ascension, point, checkpoints, potionChanges, offers);
         if (hpCell != null && fights.Length > 0) HpHistory(body, hpCell, fights, stats.HpHealed);
@@ -308,7 +317,7 @@ internal sealed partial class RunComparisonScreen
             else DrawOffer(body, offer, player, floors);
         }
         // The Architect has no map node. Native history attributes its potion use to the final boss floor.
-        RoomActions(body, stats, offers, player, tradedPotions, potionChanges, combatUses, combatGrants, finalBoss, new(run, floor), steps, paymentEntry, floors);
+        RoomActions(body, point, offers, player, tradedPotions, potionChanges, combatUses, combatGrants, finalBoss, new(run, floor), steps, paymentEntry, floors);
 
         void Fit() => scroll.CustomMinimumSize = new(Math.Max(shop ? 510 : 300, Math.Min(body.GetCombinedMinimumSize().X, RoomContentWidth) + 16),
             Math.Min(body.GetCombinedMinimumSize().Y + headerGap, maxHeight - (fixedHeader != null ? firstHeader.GetCombinedMinimumSize().Y : 0)));
@@ -514,6 +523,27 @@ internal sealed partial class RunComparisonScreen
         return slot;
     }
 
+    internal static HBoxContainer RoomHp(int hp, int maxHp, bool showCurrent = true, bool showMax = true,
+        List<Control[]>? columns = null)
+    {
+        static Label Number(int? value)
+        {
+            var label = Text(value?.ToString() ?? "", 23, Muted);
+            label.HorizontalAlignment = HorizontalAlignment.Right;
+            return label;
+        }
+        var metric = Row(5);
+        // Exit labels omit unchanged values, but the heart needs both.
+        metric.AddChild(RoomHeart(hp, maxHp));
+        var digits = Row(0);
+        metric.AddChild(digits);
+        Control[] parts = [Number(showCurrent ? hp : null), Text(showCurrent && showMax ? "/" : "", 14, HpSeparatorGray),
+            Number(showMax ? maxHp : null)];
+        foreach (var part in parts) digits.AddChild(part);
+        columns?.Add(parts);
+        return metric;
+    }
+
     private static MarginContainer? RoomVitals(VBoxContainer body, PlayerMapPointHistoryEntry stats,
         PlayerMapPointHistoryEntry? previous, int ascension, MapPointHistoryEntry point, ILookup<bool, Control> checkpoints, HBoxContainer? potionChanges, JsonObject[] offers)
     {
@@ -544,11 +574,6 @@ internal sealed partial class RunComparisonScreen
             grid.AddChild(metric);
         }
         var hpRows = new List<Control[]>();
-        void HpParts(HBoxContainer row, params Control[] parts)
-        {
-            foreach (var part in parts) row.AddChild(part);
-            hpRows.Add(parts);
-        }
         void AlignHpColumns()
         {
             if (hpRows.Count < 2) return;
@@ -579,26 +604,11 @@ internal sealed partial class RunComparisonScreen
             if (stats.MaxHpLost != 0 || stats.MaxHpGained != 0) CenterOn(2, hasHpChanges ? 1 : 0);
         }
         grid.Ready += AlignHpColumns;
-        Label HpText(string text)
-        {
-            var label = Text(text, 23, Muted);
-            label.HorizontalAlignment = HorizontalAlignment.Right;
-            return label;
-        }
         void Totals(int? current, int? max, int coins, bool showGold = true)
         {
-            if (current.HasValue || max.HasValue)
-            {
-                var hpMetric = Row(5);
-                // Exit labels omit unchanged values, but the heart needs both.
-                hpMetric.AddChild(RoomHeart(current ?? stats.CurrentHp, max ?? stats.MaxHp));
-                var parts = Row(0);
-                hpMetric.AddChild(parts);
-                HpParts(parts, HpText(current?.ToString() ?? ""), Text(current.HasValue && max.HasValue ? "/" : "", 14, HpSeparatorGray),
-                    HpText(max?.ToString() ?? ""));
-                grid.AddChild(hpMetric);
-            }
-            else grid.AddChild(new Control());
+            grid.AddChild(current.HasValue || max.HasValue
+                ? RoomHp(current ?? stats.CurrentHp, max ?? stats.MaxHp, current.HasValue, max.HasValue, hpRows)
+                : new Control());
             AddTotal(showGold, "gold", coins.ToString(), "Gold", Gold);
         }
 
@@ -665,7 +675,10 @@ internal sealed partial class RunComparisonScreen
             Change(maxChanges, stats.MaxHpGained, "Max HP gained");
             var slash = Text(maxChanges.GetChildCount() == 0 ? "" : "/", 11, HpSeparatorGray);
             slash.HorizontalAlignment = HorizontalAlignment.Center;
-            HpParts(hpLine, hpChanges, slash, maxChanges);
+            hpLine.AddChild(hpChanges);
+            hpLine.AddChild(slash);
+            hpLine.AddChild(maxChanges);
+            hpRows.Add([hpChanges, slash, maxChanges]);
             Change(goldChanges, -stats.GoldSpent, "Spent");
             Change(goldChanges, -stats.GoldLost, "Lost");
             Change(goldChanges, -stats.GoldStolen, "Stolen");
@@ -731,8 +744,9 @@ internal sealed partial class RunComparisonScreen
         row.Visible = row.GetChildCount() != 0;
     }
 
-    private static void RoomActions(VBoxContainer body, PlayerMapPointHistoryEntry stats, JsonObject[] offers, Player player, List<string> tradedPotions, HBoxContainer? potionChanges, List<string> combatUses, JsonNode[] combatGrants, bool finalBoss, HistoryCards.Floor cards, RoomSequenceStep[] steps, CheckpointInventory? paymentEntry, RewardFloors floors)
+    private static void RoomActions(VBoxContainer body, MapPointHistoryEntry point, JsonObject[] offers, Player player, List<string> tradedPotions, HBoxContainer? potionChanges, List<string> combatUses, JsonNode[] combatGrants, bool finalBoss, HistoryCards.Floor cards, RoomSequenceStep[] steps, CheckpointInventory? paymentEntry, RewardFloors floors)
     {
+        var stats = point.GetEntry(cards.Run.PlayerId);
         // Offers own the candidate list. Native history also has acquisitions and changes that were never offers.
         var taken = offers.SelectMany(o => o["items"]!.AsArray().Where((item, i) =>
             (string?)item?["type"] == "card" && RunComparisonOffer.ForItem(o, i).Taken).Select(item => (string?)item!["value"]!["id"])).ToList();
@@ -766,7 +780,6 @@ internal sealed partial class RunComparisonScreen
             change.AddChild(item);
             (destination ?? actions).AddChild(change);
         }
-        void Removed(Control item) => AddAction(Text("−", 20, Loss), item);
 
         var uses = RoomSequenceStep.PotionActions(steps, stats.PotionUsed.Select(id => id.Entry), "use");
         for (int i = 0; i < stats.PotionUsed.Count; i++)
@@ -807,17 +820,30 @@ internal sealed partial class RunComparisonScreen
             var relic = paymentEntry?.UniqueActiveRelic(id.ToString()) is { } saved
                 ? RelicModel.FromSerializable(saved.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableRelic>())!)
                 : SaveUtil.RelicOrDeprecated(id);
-            var frame = Marked(RelicIcon(relic, 38), "removed", Comparison("removed"));
+            var icon = RelicIcon(relic, RewardIconSize);
+            var frame = Trashed(icon, icon.AccessibilityName);
             frame.SetMeta(RoomDetailsBox.InventoryRelic, id.ToString());
-            Removed(frame);
+            actions.AddChild(frame);
         }
         void CardAction(CardModel card, Control title, string detail) =>
             actions.AddChild(WithRoomTip(title, () => new HoverTip(card.TitleLocString, detail)));
-        foreach (var card in stats.UpgradedCards.Select(id =>
-            cards.Changed(id, upgrade: true, downgrades: stats.DowngradedCards.Count(other => other == id))))
-            CardAction(card, Text("↑ " + card.Title, 20, Gain), Comparison("Upgraded"));
+        void LevelChange(CardModel card, bool upgrade)
+        {
+            var color = upgrade ? Gain : Loss;
+            var mark = UpgradeMark(upgrade, color);
+            var row = Row(4);
+            row.AddChild(mark);
+            row.AddChild(Text(card.Title, 20, color));
+            CardAction(card, row, mark.AccessibilityName);
+        }
+        var gainedDaggers = stats.CardsGained.Count(c => c.Id?.Entry == "DINGY_DAGGER");
+        var upgrades = stats.UpgradedCards.Select(c => c.ToString());
+        foreach (var card in stats.UpgradedCards.Select((id, index) =>
+            cards.Changed(id, upgrade: true, downgrades: stats.DowngradedCards.Count(other => other == id),
+                step: new(point.Rooms.FirstOrDefault()?.ModelId?.ToString(), upgrades, index, gainedDaggers))))
+            LevelChange(card, upgrade: true);
         foreach (var card in stats.DowngradedCards.Select(id => cards.Changed(id, upgrade: false)))
-            CardAction(card, Text("↓ " + card.Title, 20, Loss), Comparison("Downgraded"));
+            LevelChange(card, upgrade: false);
         foreach (var card in stats.CardsRemoved)
             if (!offers.Any(o => (string?)o["kind"] == "shop_removal" && o["actions"]!.AsArray().Count > 0 && (string?)o["items"]![0]!["value"]?["id"] == card.Id?.ToString()))
                 actions.AddChild(RemovedCard(cards.Read(card), player));
@@ -1037,7 +1063,7 @@ internal sealed partial class RunComparisonScreen
 
     private static Control Trashed(Control visual, string title)
     {
-        var trash = TrashIcon();
+        var trash = TrashIcon("Discard / remove");
         CornerMark(visual, trash, "TrashMark");
         // Align the icon's right and bottom edges with the item's inner corner.
         trash.OffsetLeft = -18;
@@ -1165,11 +1191,21 @@ internal sealed partial class RunComparisonScreen
         return column;
     }
 
-    private static TextureRect TrashIcon()
+    private static TextureRect UpgradeMark(bool upgrade, Color color)
     {
-        const string path = "M5 8h22M11 8V4h10v4M8 10l1 18h14l1-18M13 13v11m6-11v11";
-        return Icon(SvgIcon($"<path d='{path}' stroke='#343d47' stroke-width='6'/><path d='{path}' stroke='#aeb7c4' stroke-width='2.8'/>"),
-            Comparison("Discard / remove"), 18);
+        var mark = Icon(Marks.Upgrade, Comparison(upgrade ? "Upgraded" : "Downgraded"), 20);
+        mark.FlipV = !upgrade;
+        mark.Modulate = color;
+        mark.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        mark.MouseFilter = Control.MouseFilterEnum.Ignore;
+        return mark;
+    }
+
+    private static TextureRect TrashIcon(string action)
+    {
+        var mark = Icon(Marks.Trash, Comparison(action), 18);
+        mark.SelfModulate = Muted;
+        return mark;
     }
 
     private static (string Kind, string Source, int Room)? DirectCardSource(JsonObject offer)

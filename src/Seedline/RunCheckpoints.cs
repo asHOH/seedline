@@ -52,17 +52,61 @@ internal static class RunCheckpoints
 
     // A ToSave for a replay is not a checkpoint. Publish only after the store commits
     // the entry (or its reload-count rewrite) for the still-active attempt.
-    internal static void Written(TraceAttempt? attempt, CheckpointStore.Entry? entry)
+    internal static void Written(TraceAttempt? attempt, CheckpointStore.Entry? entry, ComparisonState snapshot)
     {
         if (attempt == null || RunManager.Instance.DebugOnlyGetState() is not { } run ||
-            !ReferenceEquals(Find(run)?.Attempt, attempt)) return;
+            Find(run) is not { } live || !ReferenceEquals(live.Attempt, attempt)) return;
+        if (snapshot.NewCheckpointId != null) live.Comparison.CommitCheckpoint(snapshot);
         if (entry == null) entries.Remove(run);
         else entries.AddOrUpdate(run, entry);
     }
 
+    // A failed victory or Ancient save can leave a valid-looking entry on the same floor.
+    internal static void BeginSave(RunState run) => entries.Remove(run);
+
     internal static CheckpointStore.Entry? CurrentEntry(RunState run) =>
+        CurrentCheckpoint(run) is { IsEntry: true } entry ? entry : null;
+
+    internal static CheckpointStore.Entry? CurrentCheckpoint(RunState run) =>
         ReferenceEquals(RunManager.Instance.DebugOnlyGetState(), run) && entries.TryGetValue(run, out var entry) &&
         entry.Matches(run) ? entry : null;
+
+    // Setup can write before the room is appended, too early for CurrentCheckpoint's floor check.
+    internal static bool HasWrittenCheckpoint(RunState run) => entries.TryGetValue(run, out _);
+
+    internal static void Fork(SerializableRun save, HistoryId? source, Guid? revision, int floor, long startTime)
+    {
+        // Resolve returns a fresh, private snapshot. Keep its full modifier and RitsuLib bindings.
+        var parent = Require(save);
+        var records = parent.Comparison.Records;
+        var link = new JsonObject
+        {
+            ["run_id"] = parent.RunId.ToString(),
+            ["floor"] = floor,
+            ["reloads"] = save.NumReloads,
+            ["seconds"] = save.RunTime,
+            ["wongo"] = save.Players[0].ExtraFields.WongoPoints,
+            ["kills"] = save.ExtraFields.TestSubjectKills
+        };
+        if (source != null)
+        {
+            link["history"] = JsonSerializer.SerializeToNode(source);
+            link["history_revision"] = revision.ToString();
+        }
+        var point = save.PreFinishedRoom == null ? ReplayPoint.Entry : ReplayPoint.Victory;
+        if (point == ReplayPoint.Victory) link["victory"] = true;
+        records["replay_source"] = link;
+        records.Remove("trace_path");
+        parent.Comparison.ForkCheckpoints(parent.RunId, save.StartTime, floor, point);
+        save.StartTime = startTime;
+        save.IsCustomGame = true;
+        snapshots.AddOrUpdate(save, parent with
+        {
+            RunId = Guid.NewGuid(),
+            ExplicitSeed = true,
+            CrystalSphere = CrystalSphereObservations.Empty
+        });
+    }
 
     internal static void Start(RunState run)
     {
@@ -110,8 +154,16 @@ internal static class RunCheckpoints
     internal static void Restore(RunState run, SerializableRun save)
     {
         if (run.Players.Count == 1) SeededRunOptOut.Carry(save, run.Players[0]);
+        // Only the initial load of a fork has an unpublished checkpoint. Continue reads the IDs from disk.
+        var fork = Find(save)?.Comparison.NewCheckpointId != null;
         if (RunScope.Bypasses(run))
+        {
+            // Saved-run bridges admit live modifiers just before Restore. A new fork
+            // must fail here, before vanilla rewrites the entry as an inactive run.
+            if (fork)
+                throw new InvalidDataException("The floor replay could not activate Seedline.");
             return;
+        }
         ModEntry.LogLoadedMods();
         try
         {
@@ -120,13 +172,12 @@ internal static class RunCheckpoints
             if (run.Rng.StringSeed != state.Seed)
                 throw new InvalidDataException($"Seedline checkpoint seed mismatch: saved={state.Seed}, live={run.Rng.StringSeed}.");
             RitsuBridge.ValidateRestored(run, state.Ritsu);
-            // SetUpSavedSingleplayer immediately increments and rewrites this snapshot.
             // Menu abandonment does not call Restore and must not add the installed build.
-            var reload = checked(save.NumReloads + 1);
+            var reload = fork ? save.NumReloads : checked(save.NumReloads + 1);
             var origin = save.VisitedMapCoords.Count > 0 ? Location(save) : null;
             state.Attempt = new(Guid.NewGuid(), reload, origin?.Floor, origin?.Kind);
             ComparisonLifecycle.EnterEnvironment(state.Comparison, reload);
-            if (origin is { } location)
+            if (!fork && origin is { } location)
                 state.Comparison.RecordReload(location.Floor, location.Kind);
             // Keep observations on the loaded snapshot for its rewrite. Live boards read the committed entry.
             runs.Add(run, state.Copy() with { CrystalSphere = CrystalSphereObservations.Empty });
@@ -139,6 +190,9 @@ internal static class RunCheckpoints
         Log.Info($"Seedline: run state restored; {Describe(run)}; reloads={Require(run).Attempt!.Reload}.");
         DecisionTrace.Record("checkpoint-restore", () => new { run = Require(run).RunId, seed = run.Rng.StringSeed, floor = run.TotalFloor, reloads = Require(run).Attempt!.Reload, boundary = TraceBoundary(save) },
             () => ModEntry.TraceContext(run));
+        // SetUpSavedSingleplayer increments before saving or initializing the run.
+        // Keep that first write for the fork's Continue without counting the launch as a reload.
+        if (fork) save.NumReloads--;
     }
 
     internal static object TraceBoundary(SerializableRun save)
@@ -198,10 +252,10 @@ internal static class RunCheckpoints
     internal static SerializableRun Decode(string json, int gameSchema)
     {
         using var document = JsonDocument.Parse(json);
-        return Decode(document.RootElement, gameSchema);
+        return Decode(document.RootElement, gameSchema, allowUnmarked: false);
     }
 
-    internal static SerializableRun Decode(JsonElement root, int gameSchema)
+    internal static SerializableRun Decode(JsonElement root, int gameSchema, bool allowUnmarked)
     {
         if (root.ValueKind != JsonValueKind.Object)
             throw new InvalidDataException("Checkpoint root must be an object.");
@@ -222,7 +276,21 @@ internal static class RunCheckpoints
         if (save.SchemaVersion != gameSchema)
             throw new InvalidDataException($"Vanilla checkpoint schema mismatch: expected={gameSchema}, actual={save.SchemaVersion}.");
         if (Find(save) == null)
-            throw new InvalidDataException("Missing checkpoint field seedline.");
+        {
+            // Only disk loads can adopt an ordinary save. Never downgrade a broken checkpoint or marker.
+            if (!allowUnmarked || root.TryGetProperty("seedline", out _) || root.TryGetProperty(SeededRunOptOut.SavedName, out _))
+                throw new InvalidDataException("Missing checkpoint field seedline.");
+            Validate(save, null);
+            // These fields otherwise deserialize to plausible defaults even when progress is missing.
+            RequiredField(root, "current_act_index");
+            RequiredField(root, "modifiers");
+            var player = RequiredField(root, "players")[0];
+            RequiredField(player, "current_hp");
+            RequiredField(player, "max_hp");
+            RequiredField(player, "max_energy");
+            RequiredField(player, "net_id");
+            SeededRunOptOut.SetMarker(save, true);
+        }
         return save;
     }
 
@@ -283,11 +351,14 @@ internal static class RunCheckpoints
     private static JsonElement RequiredField(JsonElement parent, string name) => parent.TryGetProperty(name, out var value)
         ? value : throw new InvalidDataException($"Missing checkpoint field {name}.");
 
-    private static void Validate(SerializableRun save, CheckpointState state)
+    private static void Validate(SerializableRun save, CheckpointState? state)
     {
-        RitsuBridge.CheckConfiguration(state.Ritsu != null);
-        if (string.IsNullOrEmpty(state.Seed) || save.SerializableRng?.Seed != state.Seed)
-            throw new InvalidDataException($"Checkpoint seed mismatch: seedline={state.Seed}, vanilla={save.SerializableRng?.Seed ?? "missing"}.");
+        if (state != null)
+        {
+            RitsuBridge.CheckConfiguration(state.Ritsu != null);
+            if (save.SerializableRng?.Seed != state.Seed)
+                throw new InvalidDataException($"Checkpoint seed mismatch: seedline={state.Seed}, vanilla={save.SerializableRng?.Seed ?? "missing"}.");
+        }
         if (save.Players == null || save.Players.Any(player => player == null))
             throw new InvalidDataException("Checkpoint players is missing or contains null entries.");
         if (save.Modifiers == null || save.Modifiers.Any(modifier => modifier?.Id == null))
@@ -310,7 +381,7 @@ internal static class RunCheckpoints
         if (save.VisitedMapCoords == null || save.EventsSeen == null || save.MapPointHistory == null ||
             save.MapPointHistory.Any(act => act == null || act.Any(point => point == null)))
             throw new InvalidDataException("Incomplete checkpoint route.");
-        if (save.SerializableRng.Rngs == null || save.SerializableRng.Rngs.ContainsValue(null!))
+        if (string.IsNullOrEmpty(save.SerializableRng?.Seed) || save.SerializableRng.Rngs == null || save.SerializableRng.Rngs.ContainsValue(null!))
             throw new InvalidDataException("Incomplete checkpoint RNG state.");
         var player = save.Players[0];
         if (player.CharacterId == null || player.Rng?.Rngs == null || player.Rng.Rngs.ContainsValue(null!) ||
@@ -326,7 +397,7 @@ internal static class RunCheckpoints
         if (player.Deck == null || player.Relics == null || player.Relics.Any(r => r?.Id == null) ||
             player.Potions == null || player.Potions.Any(p => p?.Id == null))
             throw new InvalidDataException("Incomplete checkpoint inventory.");
-        CardOccurrences.Validate(save);
+        CardOccurrences.Validate(save, expectOccurrences: state != null);
     }
 
     private static void CheckLiveScope(RunState run)

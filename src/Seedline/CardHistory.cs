@@ -139,6 +139,12 @@ internal sealed class CardHistory
         }
     }
 
+    internal static bool StoredByTooth(Player player, string address) =>
+        player.Relics.Where(r => r.Id.Entry == "PAELS_TOOTH")
+            .SelectMany(r => GameModels.Property<IEnumerable<SerializableCard>>(r, "SerializableCards"))
+            .Any(c => c.Props?.strings?.Any(p => p.name == CardOccurrences.SavedName &&
+                CardOccurrences.Read(p.value).Address == address) == true);
+
     [HarmonyPatch(typeof(CardPile), nameof(CardPile.RemoveInternal))]
     private static class RemovedCard
     {
@@ -149,11 +155,7 @@ internal sealed class CardHistory
                 CardOccurrences.Find(card) is not { Acquisition: not null } info ||
                 card.Owner?.RunState is not RunState run || RunCheckpoints.Find(run) is not { } state)
                 return;
-            var stored = card.Owner.Relics.Where(r => r.Id.Entry == "PAELS_TOOTH")
-                .SelectMany(r => GameModels.Property<IEnumerable<SerializableCard>>(r, "SerializableCards"));
-            if (stored.Any(c => c.Props?.strings?.Any(p => p.name == CardOccurrences.SavedName &&
-                CardOccurrences.Read(p.value).Address == info.Address) == true))
-                return;
+            if (StoredByTooth(card.Owner, info.Address)) return;
             state.Cards.Removed[info.Address] = JsonSerializer.Serialize(card.ToSerializable(), JsonSerializationUtility.GetTypeInfo<SerializableCard>());
         }
     }

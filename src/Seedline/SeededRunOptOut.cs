@@ -112,7 +112,7 @@ internal static class SeededRunOptOut
                 if (await Task.WhenAny(lookup, Task.Delay(300)) != lookup && start.CanProceed())
                 {
                     var input = setup.GetNode<LineEdit>("%SeedInput");
-                    loading = RunComparisonScreen.Text(new LocString("main_menu_ui", "LOADING_OVERLAY.label").GetFormattedText(), 22, Colors.White);
+                    loading = ComparisonUi.Text(new LocString("main_menu_ui", "LOADING_OVERLAY.label").GetFormattedText(), 22, Colors.White);
                     loading.Name = "SeedlineHistoryLookup";
                     setup.AddChild(loading);
                     loading.GlobalPosition = input.GlobalPosition + new Vector2(0, input.Size.Y + 6);

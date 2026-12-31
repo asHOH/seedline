@@ -1,35 +1,42 @@
 $roomProbes = 'fight-ordinals','event-ordinals','unknown-ordinals','potion-checks','potion-effects'
+$standardHistoryProbes = 'standard','run-years','long-duration','portrait-retry','inventory-overflow','seeded-opt-out','act-map-legacy',
+    'vanilla-seed','content-notice','live-no-match','live-unseeded','large-profile','sweep','timing-standard',
+    'discovery-small','discovery-early','discovery-late','discovery-none','discovery-dense','discovery-interrupt',
+    'discovery-same-start','discovery-backup','discovery-legacy','discovery-picker-fallback'
 
 function Get-ComparisonCases([string[]]$Scenario, [string[]]$Language, [string]$FixtureDir,
                              [switch]$WithStandard, [switch]$KeepOpen, [switch]$InspectionOnly) {
     if ($KeepOpen -and $InspectionOnly) { throw 'Use -KeepOpen to run checks first, or -InspectionOnly to skip them, not both.' }
     if ($WithStandard -and $InspectionOnly) { throw '-WithStandard runs checks and cannot be combined with -InspectionOnly.' }
-    if ($InspectionOnly -and ($Scenario.Count -ne 1 -or $Language.Count -ne 1)) { throw '-InspectionOnly opens one scenario in one language.' }
     if ($Scenario -match '[,\s]') { throw 'Pass separate scenario names to PowerShell, for example -Scenario decisions,decisions-shop without enclosing quotes.' }
-    if (!$InspectionOnly) {
-        if ('inspection' -in $Scenario) { throw 'Use -InspectionOnly for the inspection library.' }
-        $english = 'standard','solo-switch','observations','double-boss',
-            'millisecond-replay','boots-compass','natural-drift','counter-pair'
-        foreach ($name in $Scenario) {
-            if ($name -in $english -and ($Language -ne 'eng')) { throw "The $name rendered checks expect English." }
-            if ($name -eq 'localized' -and 'eng' -in $Language) { throw 'The localized checks expect Chinese.' }
+    $english = 'standard','solo-switch','observations','double-boss',
+        'millisecond-replay','boots-compass','natural-drift','counter-pair'
+    $cases = @(foreach ($item in $Scenario) {
+        $name, $override = $item -split ':', 2
+        if (!$name -or ($null -ne $override -and $override -notin 'eng','zhs','zht')) {
+            throw "Invalid scenario '$item'. Use a name or name:eng, name:zhs or name:zht."
         }
-    }
-    if ($WithStandard -and 'standard' -notin $Scenario) {
-        @{ Scenario = 'standard'; Language = 'eng' }
-    } elseif ($WithStandard -and $Scenario[0] -ne 'standard') {
-        throw 'Put standard first or let -WithStandard add it.'
-    }
-    $remaining = $Scenario.Count * $Language.Count
-    foreach ($name in $Scenario) {
-        foreach ($locale in $Language) {
-            $remaining--
+        $locales = $override ?? $Language
+        if (!$InspectionOnly) {
+            if ($name -eq 'inspection' -and !$FixtureDir) { throw 'Use -InspectionOnly for the inspection library or supply -FixtureDir with room archives.' }
+            if ($name -in $english -and ($locales -ne 'eng')) { throw "The $name rendered checks expect English." }
+            if ($name -eq 'localized' -and 'eng' -in $locales) { throw 'The localized checks expect Chinese.' }
+        }
+        foreach ($locale in $locales) {
             @{
                 Scenario = $name.ToLowerInvariant(); Language = $locale.ToLowerInvariant(); FixtureDir = $FixtureDir
-                InspectionOnly = $InspectionOnly; KeepOpen = $KeepOpen -and $remaining -eq 0
+                InspectionOnly = $InspectionOnly; KeepOpen = $false
             }
         }
+    })
+    if ($InspectionOnly -and $cases.Count -ne 1) { throw '-InspectionOnly opens one scenario in one language.' }
+    if ($WithStandard -and 'standard' -notin $cases.Scenario) {
+        @{ Scenario = 'standard'; Language = 'eng' }
+    } elseif ($WithStandard -and $cases[0].Scenario -ne 'standard') {
+        throw 'Put standard first or let -WithStandard add it.'
     }
+    $cases[-1].KeepOpen = [bool]$KeepOpen
+    $cases
 }
 
 function Get-ComparisonSessions($Cases, [switch]$Isolated) {
@@ -78,15 +85,16 @@ function Get-ComparisonFixture([string]$Scenario, [string]$FixtureDir, [string]$
             if (!$FixtureDir) {
                 # Pair the Relic Trader run with its Wing partner. Keep the routes probe's pair intact.
                 "$replays/routes/1797618458.run"
-                foreach ($set in 'candy-gem','conveyor','leaf-draw','live-boots','ordinals','potion-cards','potion-grants') {
+                foreach ($set in 'candy-gem','leaf-draw','live-boots','ordinals','potion-grants') {
                     "$set/histories"
                 }
             }
             break
         }
-        { $_ -in 'replay-entry','replay-profiles','blocked-replay','active-replay','reset-prompts','cross-profile' } { 'Host', $replays; break }
+        { $_ -in 'replay-entry','replay-profiles','blocked-replay','active-replay','reset-prompts','cross-profile','run-sharing',
+            'run-end-victory','run-end-defeat','run-end-disabled','run-end-floor-one' } { 'Host', $replays; break }
         # These probes open specific recordings by filename, including with -FixtureDir.
-        { $_ -in 'run-end-victory','run-end-defeat','run-end-disabled','run-end-floor-one','extended-profiles' } {
+        'extended-profiles' {
             $requiredNames = '1797361345.run'
             'Host', $replays; break
         }
@@ -108,17 +116,19 @@ function Get-ComparisonFixture([string]$Scenario, [string]$FixtureDir, [string]$
         { $_ -in $roomProbes } { 'Current', $replays; break }
         { $_ -in 'candy-gem','reward-ordinals' } { 'Current', 'candy-gem/histories'; break }
         'ancient-cards' { 'Current', "$replays/1797362837.run", 'candy-gem/histories/1797358573.run'; break }
-        { $_ -in 'potion-grants','potion-cards' } { 'Current', "$_/histories"; break }
+        { $_ -in 'potion-grants','potion-cards','relic-order' } { 'Current', "$_/histories"; break }
         { $_ -in 'permanent-ordinals','potion-discard' } { 'Current', 'ordinals/histories'; break }
         'transform-ordinals' { 'Current', 'leaf-draw/histories'; break }
-        'decisions-unclaimed' { 'Current', "$replays/coverage/1797861429.run", "$replays/coverage/1797861603.run"; break }
+        'decisions-unclaimed' { 'Current', 'unclaimed/histories/1797861429.run', 'unclaimed/histories/1797861603.run'; break }
         'dish-ordinals' { 'Current', 'conveyor/histories'; break }
         { $_ -eq 'decisions-wing' -and !$FixtureDir } {
             'Current', "$replays/routes/1797618458.run", "$replays/coverage/1797861591.run"; break
         }
-        { $_ -in 'decisions','decisions-wing','decisions-shop','entry-inventory','timing-entry' } { 'Current', "$replays/routes"; break }
+        { $_ -in 'decisions','decisions-tabs','decisions-cards','decisions-potions','decisions-rooms',
+            'decisions-wing','decisions-shop','entry-inventory','timing-entry' } { 'Current', "$replays/routes"; break }
         'decisions-branch' { 'Current', "$replays/branch"; break }
-        'entry-offset' { 'Current', 'live-boots/histories'; break }
+        'inventory-filter' { 'Current', "$replays/coverage/1798098014.run", "$replays/coverage/1798098197.run"; break }
+        { $_ -in 'entry-offset','time-trend' } { 'Current', 'live-boots/histories'; break }
         { $_ -in 'hp-trend','double-boss','defeat-floor','room-spacing','history-picker-modes' } { 'Legacy', 'a9-a10/histories'; break }
         { $_ -in 'boots-compass','back-layout' } { 'Legacy', 'boots-compass/histories', 'boots-compass/alternate/1796563355.run'; break }
         'compass-ordinals' { 'Legacy', 'boots-compass/histories'; break }
@@ -140,12 +150,7 @@ function Get-ComparisonFixture([string]$Scenario, [string]$FixtureDir, [string]$
             'Mixed', 'histories/1796503033.run', 'histories/1796503236.run',
                 'boots-compass/histories/1796556208.run', 'millisecond-replay/histories/1796580546.run'; break
         }
-        { $_ -in 'standard','run-years','long-duration','portrait-retry','inventory-overflow','seeded-opt-out','act-map-legacy',
-            'vanilla-seed','content-notice','live-no-match','live-unseeded','large-profile','sweep','timing-standard',
-            'discovery-small','discovery-early','discovery-late','discovery-none','discovery-dense','discovery-interrupt',
-            'discovery-same-start','discovery-backup','discovery-legacy','discovery-picker-fallback' } {
-            'Legacy', 'histories'; break
-        }
+        { $_ -in $standardHistoryProbes } { 'Legacy', 'histories'; break }
         default { throw "Unknown comparison scenario '$Scenario'." }
     }
     $files = @(foreach ($source in $sources) {
@@ -173,17 +178,70 @@ function Initialize-ComparisonProfiles([string]$Account) {
     Copy-Item -LiteralPath "$tests/inspection-histories/branch/1797513936.run" -Destination "$Account/modded/profile1/saves/history"
     Copy-Item -LiteralPath "$tests/inspection-histories/branch/1797514382.run" -Destination $three
     Copy-Item -Path "$tests/comparison-fixtures/candy-gem/histories/*.run" -Destination $three
-    # Same name and start as the active profile's newest run, but a different route.
+    # Same name and start as the active profile's newest run, with a different route and Ascension.
     $collision = Get-Content -Raw -LiteralPath "$tests/inspection-histories/1797361345.run" | ConvertFrom-Json -AsHashtable
     $collision.start_time = 1797513936
+    $collision.ascension = 9
     $collision | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath "$two/1797513936.run"
 }
 
-function Assert-ComparisonFixtureBuild($Fixture, [IO.FileInfo[]]$Files = $Fixture.Files, [switch]$Automated) {
+function Assert-ComparisonProfiles($Fixture, [string]$Account, [switch]$InspectionOnly) {
+    function Get-ProfileHistories([int]$Profile) {
+        $files = @(Get-ChildItem -LiteralPath "$Account/modded/profile$Profile/saves/history" -File -Filter '*.run')
+        [Array]::Sort($files, [Comparison[object]]{ param($a, $b) [string]::CompareOrdinal($b.Name, $a.Name) })
+        $files
+    }
+    $one = @(Get-ProfileHistories 1)
+    $two = @(Get-ProfileHistories 2)
+    $three = @(Get-ProfileHistories 3)
+    if ($one.Count -ne 3 -or $two.Count -ne 1 -or $three.Count -ne 3) {
+        throw 'cross-profile needs 3, 1 and 3 histories in profiles 1, 2 and 3. Check -FixtureDir for overlapping filenames.'
+    }
+    # Manual inspection only needs the initial pairing. The game decides full partner eligibility.
+    if ($InspectionOnly) {
+        $local = Assert-ComparisonFixtureBuild $Fixture $one -PassThru
+        Assert-ComparisonFixtureBuild $Fixture $two
+        $foreign = Assert-ComparisonFixtureBuild $Fixture $three -PassThru
+        $seed = $local[0].seed
+        if (!$seed -or $seed -cnotin $foreign.seed) {
+            throw "cross-profile needs a Profile 3 partner for the newest Profile 1 run on seed $seed. Check -FixtureDir."
+        }
+        return
+    }
+    # HistoryLibrary merges by descending ordinal filename, active profile first on ties.
+    if ($one[0].Name -cne $two[0].Name -or [string]::CompareOrdinal($three[0].Name, $one[0].Name) -le 0 -or
+        [string]::CompareOrdinal($one[2].Name, $three[1].Name) -lt 0) {
+        throw 'cross-profile needs the input pair between the colliding runs and the unrelated histories in the picker. Check -FixtureDir.'
+    }
+    $active, $collision, $partners = Assert-ComparisonFixtureBuild $Fixture ($one[0], $two[0], $one[1], $one[2], $three[0]) -PassThru
+    $others = Assert-ComparisonFixtureBuild $Fixture $three[1..2] -PassThru
+    if (!$active.seed -or $collision.seed -cne $active.seed -or $partners.Where({ $_.seed -cne $active.seed }).Count -or
+        $active.seed -cin $others.seed) {
+        throw "cross-profile needs five runs on seed $($active.seed) and two unrelated histories. Check -FixtureDir."
+    }
+    $route = $active.seedline_comparison.map_coords
+    $otherRoute = $collision.seedline_comparison.map_coords
+    if (!$active.start_time -or $collision.start_time -ne $active.start_time -or !$route -or !$otherRoute -or
+        (ConvertTo-Json -InputObject $route -Compress -Depth 4) -ceq (ConvertTo-Json -InputObject $otherRoute -Compress -Depth 4)) {
+        throw 'cross-profile needs a different route with the same filename and start time in profile 2.'
+    }
+}
+
+function Remove-ComparisonProfileStage([string]$Directory) {
+    $root = Get-Item -LiteralPath $Directory
+    $checks = Join-Path (Split-Path -Parent $PSScriptRoot) '.cache/comparison-ui-checks'
+    if ($root.Parent.FullName -ne $checks -or $root.Name -notmatch '^[a-f0-9]{32}$' -or
+        $root.LinkType -or $root.Parent.LinkType -or $root.Parent.Parent.LinkType -or (Test-Path -LiteralPath "$Directory/host")) {
+        throw "Not a disposable comparison profile stage in $checks."
+    }
+    Remove-Item -LiteralPath $root.FullName -Recurse -Force
+}
+
+function Assert-ComparisonFixtureBuild($Fixture, [IO.FileInfo[]]$Files = $Fixture.Files, [switch]$Automated, [switch]$PassThru) {
     $scenario = $Fixture.Scenario
     if (!$Files) { throw "No histories for $scenario. Check -FixtureDir." }
     if ($Fixture.Policy -eq 'Mixed') { return }
-    if ($Automated -and $Fixture.Policy -eq 'Host' -and $Files.Count -ne 2) {
+    if ($Automated -and $Fixture.Policy -eq 'Host' -and $scenario -ne 'inspection' -and $Files.Count -ne 2) {
         throw "$scenario requires exactly two input histories. Found $($Files.Count). Check -FixtureDir."
     }
     $build = $Fixture.Build
@@ -197,6 +255,7 @@ function Assert-ComparisonFixtureBuild($Fixture, [IO.FileInfo[]]$Files = $Fixtur
             $required = if ($Fixture.Policy -eq 'Host') { "the running game build $build" } else { $build }
             throw "$scenario requires $required in every environment. $($file.Name) records $observed. Check -FixtureDir or regenerate the histories."
         }
+        if ($PassThru) { $history }
     }
     foreach ($name in $Fixture.RequiredNames) {
         if ($name -notin $Files.Name) { throw "$scenario requires $name. Check -FixtureDir." }

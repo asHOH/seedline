@@ -5,6 +5,7 @@ using HarmonyLib;
 using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.Entities.CardRewardAlternatives;
 using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Entities.RestSite;
 using MegaCrit.Sts2.Core.Factories;
 using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Map;
@@ -28,10 +29,11 @@ public static class Probe
 {
     private sealed record Request(string seed, int ascension, string[] acts, string[] picks, int stopFloor,
         int start, int count, string neow, string firstPotion, string act1, string firstEvent,
-        string act2Relic, string[] act2Fights, string firstRelic);
+        string act2Relic, string[] act2Fights, string firstRelic, bool recordEntries);
     private static readonly string Root = System.Environment.GetEnvironmentVariable("GENERATION_ROOT")
         ?? throw new InvalidOperationException("Missing isolated profile");
     private static readonly List<object> choices = [];
+    private static int attackPotionFloor;
     private static readonly HashSet<string> pending = [];
     private static RunState run = null!;
     private static SceneTree Tree => (SceneTree)Engine.GetMainLoop();
@@ -124,10 +126,16 @@ public static class Probe
             return $"{floor + 1}/map/{point.coord.col},{point.coord.row}";
         if (d.Kind == DecisionKind.Event && action.Verb == Verb.ChooseOption && action.Source.EventOption is { } option)
             return $"{floor}/event/{option.Title.LocEntryKey}";
+        if (d.Kind == DecisionKind.Rest && action.Source.Object is RestSiteOption rest)
+            return $"{floor}/rest/{rest.OptionId}";
         if (d.Kind == DecisionKind.Combat && action.Verb == Verb.UsePotion)
             return $"{floor}/potion/{run.Players[0].PotionSlots[action.Source.Index]!.Id.Entry}";
+        if (floor == attackPotionFloor && d.Kind == DecisionKind.CardSelect && action.Verb == Verb.Skip)
+            return $"{floor}/attack-potion/SKIP";
         if (d.Kind == DecisionKind.CardReward && action.Source.Object is CardRewardAlternative alternative)
             return $"{floor}/alternative/{alternative.OptionId}";
+        if (d.Kind == DecisionKind.CardReward && action.Verb == Verb.PickOfferCard && action.Source.Object is CardModel card)
+            return $"{floor}/card/{card.Id.Entry}";
         if (d.Kind == DecisionKind.Reward && action.Verb == Verb.Proceed &&
             run.CurrentRoom?.ModelId?.Entry == "THIEVING_HOPPER_WEAK" &&
             d.Actions.Any(a => a.Source.Object is SpecialCardReward))
@@ -145,8 +153,9 @@ public static class Probe
                 (d.Kind != DecisionKind.Event || !pending.Remove("any" + selected[selected.IndexOf('/')..]))) continue;
             choices.Add(new { suggested = Target(d, index) ?? d.Actions[index].Verb.ToString(), selected });
             index = i;
-            return;
+            break;
         }
+        attackPotionFloor = Target(d, index) == $"{run.TotalFloor}/potion/ATTACK_POTION" ? run.TotalFloor : 0;
     }
 
     private static async Task Play(Request request)
@@ -160,6 +169,7 @@ public static class Probe
         auto.Enabled = false;
         var player = Ironclad();
         HistoryReplay.MarkSeeded(player);
+        using var recorder = request.recordEntries ? new EntryRecorder() : null;
         run = await NGame.Instance!.StartNewSingleplayerRun(player, true, Acts(request.seed, request.acts), [],
             request.seed, GameMode.Standard, false, request.ascension);
         for (var i = 0; loop.AskReply == null && i < 600; i++) await Delay(.1);
@@ -187,6 +197,7 @@ public static class Probe
             await Delay(.2);
         }
         await Delay(5);
+        recorder?.Export(Root);
         File.WriteAllText(Path.Combine(Root, "result.json"), JsonSerializer.Serialize(new
         {
             applied = Assist.Applied, failed = Assist.Failed, choices

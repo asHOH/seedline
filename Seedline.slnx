@@ -2,6 +2,7 @@
   <Project Path="tools/Seedline.Diagnostics/Seedline.Diagnostics.csproj" />
   <Project Path="src/Seedline/Seedline.csproj" />
   <Project Path="tests/Seedline.Checks/Seedline.Checks.csproj" />
+  <Project Path="tests/Seedline.ComparisonUi/Seedline.ComparisonUi.csproj" />
   <Project Path="tests/Seedline.Prewarm/Seedline.Prewarm.csproj" />
   <Project Path="tests/Seedline.Tests/Seedline.Tests.csproj" />
 </Solution>

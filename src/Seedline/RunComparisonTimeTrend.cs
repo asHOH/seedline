@@ -1,0 +1,170 @@
+using Godot;
+using static Seedline.ComparisonUi;
+
+namespace Seedline;
+
+internal sealed record TimeChartData(double?[] Left, double?[] Right, double ReferenceSeconds)
+{
+    private readonly double?[] _longest = [Left.Max(), Right.Max()];
+
+    internal bool IsLongest(int side, double seconds) => seconds == _longest[side];
+
+    internal static TimeChartData? Create(RoomRun a, RoomRun? b)
+    {
+        static double?[] Seconds(RoomRun run) => run.MapPointHistory.SelectMany(act => act)
+            .Select((point, i) => point.Rooms.Count == 0 ? null :
+                run.Timing(i + 1, run.IsFinalBoss(i + 1, point)).TotalSeconds).ToArray();
+        return FromSeconds(Seconds(a), b == null ? [] : Seconds(b));
+    }
+
+    internal static TimeChartData? FromSeconds(double?[] left, double?[] right)
+    {
+        var times = left.Concat(right).OfType<double>().OrderDescending().ToArray();
+        if (times.Length == 0) return null;
+        // Pool all acts and both runs. Below 20 observations the nearest-rank
+        // 95th percentile is the maximum, so one pause could set the scale.
+        var reference = times.Length < 20 ? 120 : Math.Max(90, times[times.Length / 20]);
+        return new(left, right, reference);
+    }
+}
+
+internal sealed partial class RunComparisonScreen
+{
+    private const int TimeLabelHeight = 20;
+
+    // The gold and blue peaks have the same relative luminance.
+    private static readonly Gradient[] TimeGradients = [TimeGradient("f1c255"), TimeGradient("6bd5ff")];
+
+    private static Gradient TimeGradient(string peak) => new()
+    {
+        InterpolationColorSpace = Gradient.ColorSpace.Oklab,
+        Offsets = [0, 1],
+        Colors = [Background, new(peak)]
+    };
+
+    private static (Color Prefix, Color Digits) SubminuteInk(double seconds, Color linearTile, Color ink)
+    {
+        var full = ink.SrgbToLinear();
+        var contrast = (full.Luminance + .05f) / (linearTile.Luminance + .05f);
+        var scale = .3f + .7f * Math.Min(1, (float)seconds / 10);
+        // In linear RGB the contrast ratio interpolates from 1 (tile) to full contrast.
+        Color Scaled(float ratio) => linearTile.Lerp(full, (ratio * scale - 1) / (contrast - 1)).LinearToSrgb();
+        return (Scaled(4.65f), seconds < 10 ? Scaled(contrast) : ink);
+    }
+
+    private static Control TimeValue(double? seconds, Color background, Color ink)
+    {
+        const int minutesSize = 17;
+        const int zeroSize = 11;
+        const int secondsSize = 13;
+        var value = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
+        float width = 0;
+        void AddPart(string part, int size, Color color, string field,
+            HorizontalAlignment alignment = HorizontalAlignment.Left, int? fieldSize = null)
+        {
+            var label = Text(part, size, color, false);
+            label.HorizontalAlignment = alignment;
+            var font = label.GetThemeFont("font");
+            var baseline = (TimeLabelHeight - font.GetHeight(minutesSize)) / 2 + font.GetAscent(minutesSize);
+            label.Position = new(width, baseline - font.GetAscent(size));
+            // Measure the final font before entering the tree. Label keeps the last glyph's spacing.
+            var bounds = font.GetStringSize(field, fontSize: fieldSize ?? size);
+            label.Size = new(bounds.X + font.GetSpacing(TextServer.SpacingType.Glyph), bounds.Y);
+            value.AddChild(label);
+            width += label.Size.X;
+        }
+        if (seconds is not double duration) AddPart("–", 16, ink, "–", HorizontalAlignment.Center);
+        else
+        {
+            var (minutes, remainder) = RunFormat.FloorDuration(duration);
+            var zero = minutes == "0";
+            var (prefix, digits) = zero ? SubminuteInk(duration, background.SrgbToLinear(), ink) : (ink, ink);
+            // Reserve a full minute digit even for a smaller zero so the seconds stay aligned.
+            AddPart(minutes, zero ? zeroSize : minutesSize, prefix, new string('0', minutes.Length),
+                HorizontalAlignment.Right, minutesSize);
+            AddPart(":", secondsSize, prefix, ":");
+            AddPart(remainder, secondsSize, digits, "00");
+        }
+        value.Size = new(width, TimeLabelHeight);
+        return value;
+    }
+
+    private static (Color Tile, Color Ink) TimeColors(double? seconds, int side, TimeChartData times)
+    {
+        if (seconds is not { } duration) return (Background, Muted);
+
+        // Heat rises linearly until a displayed 1:30, then approaches the peak without clipping.
+        const double pivot = 89.5;
+        const double pivotHeat = .59;
+        var extra = duration - pivot;
+        var heat = (float)(extra < 0
+            ? pivotHeat * duration / pivot
+            : pivotHeat + (1 - pivotHeat) * extra / (extra + times.ReferenceSeconds / 2));
+        var tile = TimeGradients[side].Sample(heat);
+        if (times.IsLongest(side, duration))
+        {
+            var shade = tile.SrgbToLinear().Luminance + .05f;
+            var blackContrast = shade / .05f;
+            var whiteContrast = 1.05f / shade;
+            if (blackContrast >= whiteContrast) return (tile, Colors.Black);
+        }
+        var ink = ChartRunColors[side].Lerp(Colors.White, Math.Min(1, (float)(1.1 * duration / pivot)));
+        return (tile, ink);
+    }
+
+    internal static Control TimeTile(string name, TimeChartData times, int side, int floor, float width)
+    {
+        var seconds = (side == 0 ? times.Left : times.Right)[floor - 1];
+        var (background, ink) = TimeColors(seconds, side, times);
+        var tile = new Panel
+        {
+            Name = $"TimeTile{name}",
+            Size = new(width, 24),
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        var style = new StyleBoxFlat { BgColor = background };
+        style.SetCornerRadiusAll(4);
+        tile.AddThemeStyleboxOverride("panel", style);
+
+        var label = TimeValue(seconds, background, ink);
+        label.Name = $"TimeValue{name}";
+        label.Scale = Vector2.One * Math.Min(1, (width - 3) / label.Size.X);
+        label.Position = (tile.Size - label.Size * label.Scale) / 2;
+        tile.AddChild(label);
+        return tile;
+    }
+
+    private static Control BuildTimeChart(HistorySelection selection, int act,
+        Dictionary<(int Side, int Slot), Texture2D> icons, float gap, HpChartLayout layout, TimeChartData times)
+    {
+        var layer = new Control { Name = $"TimeChart{act}", MouseFilter = Control.MouseFilterEnum.Ignore };
+        var solo = selection.Right == null;
+        var middle = layout.Height / 2f;
+        var size = layout.IconSize;
+        foreach (var column in selection.Columns[act])
+        {
+            var x = 27 + column.Index * gap;
+            void Plot(int side, RoomRun run, int index)
+            {
+                var name = $"{side}_{act}_{column.Index}";
+                var direction = side == 0 ? -1 : 1;
+                var tile = TimeTile(name, times, side, run.Floor(act, index), Math.Min(52, gap - 4));
+                if (!column.Shared || side == 0)
+                {
+                    var point = run.MapPointHistory[act][index];
+                    var icon = ChartRoom(icons[(side, column.Index)], size, solo ? null : side, point, column.Shared);
+                    var offset = solo ? tile.Size.Y / 2 : column.Shared ? 0 : direction * size / 2f;
+                    icon.Name = $"TimeRoom{name}";
+                    icon.Position = new Vector2(x, middle + offset) - Vector2.One * size / 2;
+                    layer.AddChild(icon);
+                }
+                var y = middle + (solo ? -size / 2f : direction * (size + tile.Size.Y / 2));
+                tile.Position = new Vector2(x, y) - tile.Size / 2;
+                layer.AddChild(tile);
+            }
+            if (column.A is int left) Plot(0, selection.Left.Room, left);
+            if (column.B is int right) Plot(1, selection.Right!.Room, right);
+        }
+        return layer;
+    }
+}

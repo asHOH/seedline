@@ -113,7 +113,7 @@ public static partial class Checks
         var legacy = JsonSerializationUtility.FromJson<SerializableRun>(WithoutCheckpoint(snapshot)).SaveData!;
         RunHistoryUtilities.CreateRunHistoryEntry(snapshot, false, true, 0, default);
         var history = recordedHistory!;
-        var savedRun = new RunComparisonScreen.SavedRun(history);
+        var savedRun = new SavedRun(history);
         var setup = savedRun.Setup;
         var replay = RunModifiers.Settings(history.Modifiers);
         Assert(HistoryReplay.CanReplay(history) && history.Modifiers.Count == 2 && replay.Count == 1 &&
@@ -124,7 +124,7 @@ public static partial class Checks
         Assert(RunModifiers.Settings([.. history.Modifiers, regular]).Last() == regular &&
             !RunModifiers.SupportsHistory(new() { Id = new("MODIFIER", "UNKNOWN") }), "unrelated modifier settings and restrictions survive");
         var deck = savedRun.Inventory.Final(null).Left.Cards;
-        var generatedCard = deck.Select(savedRun.Card).First(HistoryCards.NeedsBinding);
+        var generatedCard = deck.Select(savedRun.Previews.Card).First(HistoryCards.NeedsBinding);
         Assert((bool)AccessTools.Property(generatedCard.GetType(), "IsHistoricalCard").GetValue(generatedCard)! &&
             AccessTools.Field(AccessTools.TypeByName("AutoAnthony.Patches.RunHistoryCards"), "CurrentPage").GetValue(null) == null,
             "inventory uses the saved card definition and releases the history scope");
@@ -136,7 +136,7 @@ public static partial class Checks
             var displayed = HistoryCards.Read(offer);
             Assert(displayed.Id == skipped.Id && displayed.Title == skipped.Title &&
                 (bool)AccessTools.Property(displayed.GetType(), "IsHistoricalCard").GetValue(displayed)! &&
-                savedRun.Card(new(offer)).Title == skipped.Title, "skipped cards retain their own history outside the final deck");
+                savedRun.Previews.Card(new(offer)).Title == skipped.Title, "skipped cards retain their own history outside the final deck");
             var records = new JsonObject
             {
                 ["schema_version"] = 1,
@@ -178,7 +178,39 @@ public static partial class Checks
             "Play again starts a new pool with the recorded switch, fresh counters and no profile change");
 
         await CheckAnthonyPandora(player, expectRemoved: false);
-        manager.CleanUp();
+        probe.UnpatchAll(probe.Id);
+        TestMode.IsOn = false;
+        var combat = await ArchiveCombat(reloadOpening: false, run);
+        var archived = JsonNode.Parse(combat.Entry)!["modifiers"]!;
+        // Saved counters are not starting settings. Only a room replay needs to restore them.
+        var broken = JsonNode.Parse(combat.Entry)!;
+        var adjustments = broken["modifiers"]!.AsArray().Single(m => (string?)m!["id"] == modifier.Id.ToString())!;
+        adjustments["props"] = JsonNode.Parse("""{"strings":[{"name":"CompletedCombats","value":"invalid"}]}""");
+        var ending = JsonNode.Parse(RunHistoryLabels.SerializeHistory(combat.Source.History))!;
+        ending["modifiers"] = broken["modifiers"]!.DeepClone();
+        var damaged = new SavedRun(JsonSerializationUtility.FromJson<RunHistory>(ending.ToJsonString()).SaveData!);
+        Assert(HistoryReplay.CanReplay(damaged.History), "Play again discards malformed saved balance counters");
+        var reference = FloorReference.Find(damaged.Records, 2)!.Value;
+        // Hold the history fixed. Only the archived modifier changes between the two reads.
+        FloorReplay.Decode(damaged, 2, reference, combat.Entry);
+        try
+        {
+            FloorReplay.Decode(damaged, 2, reference, System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(broken));
+            throw new Exception("Room replay accepted malformed saved balance counters.");
+        }
+        catch (InvalidDataException) { Assert(true, "room replay validates the full balance modifier"); }
+        SaveManager.Instance.DeleteCurrentRun();
+        await NGame.Instance!.ReturnToMainMenu();
+        var origin = new ReplayProfiles().Origin;
+        var fork = await HistoryReplay.StartFloor(new(combat.Source, 2), new(origin, origin));
+        // Entering combat updates SurpriseKnowledge alongside the saved pool.
+        static string Pool(SerializableRun saved) => saved.Modifiers.SelectMany(m => m.Props?.strings ?? [])
+            .Single(p => p.name == "PoolSnapshot").value;
+        var pool = Pool(SaveManager.Instance.LoadRunSave().SaveData!);
+        Assert(!RunScope.Bypasses(fork) && fork.Modifiers.Single().Id == modifier.Id &&
+            pool.Length > 0 && Pool(manager.ToSave(null)) == pool &&
+            JsonNode.DeepEquals(archived, JsonNode.Parse(File.ReadAllBytes(SwitchCheckpoint))!["modifiers"]) &&
+            !(bool)setting.GetValue(null)!, "floor replay keeps the archived balance and pool without changing the profile");
     }
 
     private static async Task CheckAnthonyPandora(Player player, bool expectRemoved)

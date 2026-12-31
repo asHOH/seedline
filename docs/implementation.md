@@ -12,7 +12,7 @@ State and integration contracts for developers. See [Development](development.md
 | `CardOffers` | Tracks offers and key assignment. |
 | `CardHistory` | Stores frozen removals. |
 
-Append saved card metadata after ordinary property IDs and before bit widths finalize so solo checksums/replays preserve it without shifting IDs; exclude it from the multiplayer hash.
+Run saves use `props.seedline_occurrence` so vanilla ignores it. Also read legacy `SeedlineOccurrence` strings. For solo checksums and replays, append the property ID after ordinary IDs and before bit widths finalize. Exclude it from the multiplayer hash.
 
 ### Checkpoint contract
 
@@ -22,6 +22,42 @@ Store vanilla, Seedline, and required RitsuLib state in one checkpoint at the [m
 - **Loading & recovery:** Load all payloads from the same primary or backup; recover from a complete backup only when primary is missing, empty, or malformed JSON.
 - **Failure handling:** Reject missing/incompatible state, invalid run data, or incompatible version/setup while preserving files. Capture/write/restore failures abort without overwriting prior checkpoints. Emit `Saved` only after a successful write.
 - **Save & cloud ops:** Delegate discovery, deletion, cleanup, and cloud ops to game facilities. Ordinary cloud writes exclude `.backup`; `CloudSaveStore.OverwriteCloudWithLocal` bypasses backup/repair filtering. Cloud handling is covered by simulated tests; live Steam Cloud sync is unverified.
+
+### Local floor archive
+
+Give each travel entry and nonterminal combat victory a fresh [checkpoint ID](history-recording.md#provenance-and-checkpoints). The game sets `WinTime` before saving the final boss victory. Keep that save for Continue and comparison only. After the local save commits and before `Saved`, publish the updated list to the matching live attempt and queue the original bytes. Reloads and Ancient saves carry both lists without archiving again. Continue does not depend on these files.
+
+One background writer stores compressed entries in account-local `ModStorage`, outside Steam Cloud and diagnostic exports. On successful history save, [pack](../src/Seedline/FloorArchive.cs) the referenced entries that are readable and delete only those loose copies after publication. Later branches keep the first pack and any additional loose entries. Match by run and checkpoint ID, checking the pack first. Interruption can leave gaps or duplicates.
+
+### Shared runs
+
+[Export](../src/Seedline/RunBundle.cs) one personal Seedline history with only its referenced, readable checkpoints. Omit earlier-room groups and parent history locators from both history and saves. Both local and shared packs order checkpoints by floor, entry before victory, so adjacent saves compress together.
+
+A `.seedline` file contains `SLN1`, the compressed and expanded history lengths in bytes, the Brotli-compressed UTF-8 history (up to 8 MiB expanded), an optional [floor pack](#local-floor-archive) and a CRC32 of all preceding bytes. Lengths and checksum are little-endian 32-bit values. Browsing expands only the history.
+
+Store original bytes in account-local `ModStorage` under `imports/`. Saved replays reference filenames derived from start time and the first 128 bits of SHA-256. Recheck identity on read. Only [Run History](../src/Seedline/RunSharing.cs) and [Seedline’s readers](../src/Seedline/HistoryLibrary.cs) access imports. Never register them with the game’s save manager.
+
+Restore only when reimporting the validated original. Require a readable copy under 16 bytes or with a failed CRC32. Never reconstruct imports or migrate checkpoint saves.
+
+Require the current game history schema on export, import and reopen. Check the schema before deserialization and validate single-player histories. After schema 12, revisit migration for shared files and stored imports.
+
+Within `SLN1`, each pack has a length-prefixed JSON header (up to 64 KiB), a nonempty payload and a CRC32 over both, including the length. The header keeps a positive integer `Version` and the owning `Run` GUID. Check both checksums and the owner before accepting a newer pack. Its index and payload can change, so hide room checkpoints.
+
+Newer [comparison schemas](history-recording.md#provenance-and-checkpoints) permit only native history browsing. Keep the positive integer `schema_version` and, for packed runs, nonempty `run_id` and `history_revision` GUIDs. With a supported pack, keep `floor_entries` and `floor_victories` as `[floor, checkpoint GUID]` rows. Floors must be positive and strictly increasing within each list. IDs must be nonempty and unique across both lists. On import and checkpoint access, decode supported packs and match their IDs exactly to the readable references, even for newer comparisons.
+
+### Floor replay
+
+The [launcher](../src/Seedline/HistoryReplay.cs) starts a separate seeded Custom Run. From a [live map](../src/Seedline/LiveFloorReplay.cs), wait for pending writes and match the active attempt, visit and primary bytes against the last committed entry, victory or Ancient checkpoint. Invalidate the previous checkpoint before a new save attempt, even on the same floor. Resolve the chosen checkpoint before leaving play and recheck the destination after cleanup. For a saved replay resolve the source before switching to an unoccupied profile and pin the source profile. Restore the origin on failure before the first save commits. After commit keep the destination active for Continue. Use [isolated checks](development.md#build-validate-and-deploy).
+
+[Disposable replay](../src/Seedline/DisposableReplay.cs) stays on the active profile. For Play again, start a new run with saving off. For room replay, block the initial checkpoint write before vanilla initializes saving. Keep discoveries on a deep copy of progress and disable progress writes, recording and run credit. Skip the history-dependent summary and restore the original profile on cleanup.
+
+[Progress credit](../src/Seedline/FloorReplayCredit.cs) uses only new visits and increases in time, Wongo points and Test Subject kills. Keep the original act positions for score but omit unplayed acts from discovery. The saved route and gameplay remain intact. The vanilla summary can still describe the whole route while the credited score covers only the replay.
+
+For completed runs, [resolve](../src/Seedline/FloorReplay.cs) the exact history revision and checkpoint before setup. Resolve imports only from their own file, including [earlier rooms](history-recording.md#provenance-and-checkpoints) in a saved replay. Require matching kind, settings, destination, game build, compatible Seedline version, available models and complete random streams. Never replace an occupied Continue or substitute a different checkpoint.
+
+After combat, restore the finished fight and exclude that visit from progress and score. When starting a replay, skip the parent event's room-entry effects because the checkpoint already includes them. Continue retains the game's behavior, even when resuming a saved replay.
+
+Use a fresh run ID and start time. Before room generation, the normal saved-run setup rewrite commits Continue and queues the fork's starting checkpoint for archiving. If setup or room loading fails, refresh the menu without deleting a committed save, even if `Saved` threw. See [source metadata](history-recording.md#provenance-and-checkpoints).
 
 ### Retry observations
 
@@ -56,29 +92,29 @@ Trace numbers are decimal strings. Compare them numerically with history values.
 
 Pair a log with a [compact history observation](history-recording.md#choosing-persistent-evidence) only when it meets the persistence criteria. Exercise a success, a rejected or bypassed path and checkpoint replay where applicable. Verify unchanged RNG positions against the pre-existing gameplay contract.
 
-| Decision | Evidence |
+| Trace record | Evidence |
 |---|---|
-| Combat potion checks | `potion-drop` records encounter when known, room type, check ordinal, roll, base chance, bonus, result and next base chance. Forced drops preserve base chance and have null ordinal, positions and roll. `potion-generation` identifies the potion. |
-| Bypassed potion checks | `potion-drop-bypassed` records encounter and reason (last-act boss, tutorial, replaced or empty rewards, or direct progression without rewards). No miss or ordinal enters history. Replacement rewards can still grant potions. |
-| Unknown map point | `unknown-room` records allowed rooms, stored odds before and after, act-local ordinal, roll and outcome. Forced events preserve odds and consume no roll. |
-| Event selection | Ordinary `event-choice` attempts share one act-local ordinal. A failed condition spends an attempt without taking an ID. A rejected candidate advances the ID position. Fallback and Lantern Key identify their source. |
-| Two-Tailed Rat | `rat-summon-check` records the roll and chance when eligible. Both are null when blocked. |
-| Card rarity | `card-reward` already records rarity state before and after, including progress toward a Rare when none appears. |
-| Triple slots | `card-slot` records requested and effective rarity and the exact eligible cards after earlier picks. The broader `card-reward` pool alone cannot establish slot eligibility. |
-| Direct potion grants | Compare the preview in `potion-generation` with `potion-grant-result` and `potion-grant-commit`. Failed grants do not advance the live supply. |
-| Potion effects | `potion-effect` distinguishes use, discard or trade, skipped rewards and blocked claims. The counter stays fixed when an exemption is spent. `cauldron-exemption` shows grants and expiry. |
-| Endless Conveyor | Each `dish-selection` consumes a roll even if the candidate is rejected. |
-| Merchant cards | `shop-card` separates requested rarity, the original result, hook modification and eligibility fallback. Only a rolled Courier restock advances a shared rarity counter. |
-| Individual card rewards | `individual-card-rarity` records roll and fallback. Event RNG has no Seedline counter. `rug-color` records the subsequent color choice for Lasting Candy with Rug. |
-| Relics and potions | `relic-rarity` and `potion-generation` record their rarity roll separately from the resulting identity draw. |
-| Random orbs | `orb-type` previews the current position. Only a successful channel commits it. |
+| `potion-drop` | Encounter when known, room type, ordinal, roll, base chance, bonus, result and next base chance. Forced drops have null ordinal, positions and roll. |
+| `potion-drop-bypassed` | Encounter and reason. A bypass is not a miss and has no ordinal. Replacement rewards can still grant potions. |
+| `unknown-room` | Allowed rooms, odds before and after, act-local ordinal, roll and outcome. Forced events have no roll. |
+| `event-choice` | Ordinary attempts share an act-local ordinal. A failed condition sets `passed` to false. A rejected `candidate` advances `nextPosition` but leaves `selected` null. Check `source` for fallback or Lantern Key. |
+| `rat-summon-check` | Roll and chance, both null when blocked. |
+| `card-reward` | Rarity state before and after, including progress toward a Rare. |
+| `card-slot` | Requested and effective rarity. Use this slot’s eligible cards after earlier picks, not the full `card-reward` pool. |
+| `potion-grant-result`, `potion-grant-commit` | Follow each `potion-generation` preview in trace order. The live commit can precede the `acquired` result. Failed grants can repeat the same preview. |
+| `potion-effect`, `cauldron-exemption` | Action (use, discard or trade, skip, block), counter and exemptions before and after. Exemption records show grants and expiry. |
+| `dish-selection` | Endless Conveyor roll, candidate and `accepted` flag, including rejected draws. |
+| `shop-card` | Requested, original, hook-modified and final rarity after eligibility fallback. Only rolled Courier restocks have counter positions. |
+| `individual-card-rarity`, `rug-color` | Rarity roll and fallback. Event RNG has no Seedline counter. Lasting Candy with Rug has a separate color roll. |
+| `relic-rarity`, `potion-generation` | Distinguish the rarity roll from the identity draw. |
+| `orb-type` | `preview` distinguishes a proposed orb from a successful channel. |
 
 ## Mod integration
 
 See [mod integration checks](development.md#mod-integration-checks) for isolated tests in both load orders.
 
 - Allow altered relic/card pool sizes.
-- Bypass multiplayer, Blitz, Daily, unsupported [custom-run modifiers](../design/DESIGN.md#custom-run-modifiers), and opted-out seeded runs (`seedline_inactive: true` on a vanilla save; an absent Seedline checkpoint alone does not opt out).
+- Bypass multiplayer, Blitz, Daily, unsupported [custom-run modifiers](../design/DESIGN.md#custom-run-modifiers) and opted-out runs. On disk load, treat valid unmarked saves in scope as opted out (`seedline_inactive: true`).
 - Preserve save-only modifier payloads until their owning mod consumes them before run setup. Require strict loading on Seedline envelopes, and reject unsupported modifiers added mid-run at capture.
 
 ### RitsuLib
@@ -93,7 +129,7 @@ See [mod integration checks](development.md#mod-integration-checks) for isolated
 
 [AutoAnthonyBridge](../src/Seedline/Compatibility/AutoAnthonyBridge.cs) targets 0.3.190. [RunModifiers](../src/Seedline/Compatibility/RunModifiers.cs) distinguishes a live modifier instance from the settings used by history. Keep the normal save eligibility rules unchanged.
 
-- Admit balance adjustments on new single-player runs and restores with a Seedline checkpoint. Earlier inactive runs remain inactive.
+- Admit balance adjustments on new single-player runs and restores with a Seedline checkpoint. Earlier inactive runs remain inactive. For floor replay, check live modifiers after admission and before the first write so the saved pool survives.
 - Keep Auto-Anthonyology's adjustment planning and reward replacement rolls intact. Transfer the original occurrence and offer to successful replacements. For Pandora's Box, defer the mod's targets to the same batch as vanilla, excluding temporary Deprecated Cards with no legal replacement.
 - Ignore the pool snapshot and compare only the presence of balance adjustments. Preserve both payloads in the original save and history. Play again restores the switch without copying changes from the previous deck or modifying the user's settings.
 - Use the mod's native history reader for the final deck. Its snapshot omits skipped and removed cards, so capture individual definitions in comparison records and bind them only while reconstructing that card.
@@ -104,7 +140,9 @@ See [mod integration checks](development.md#mod-integration-checks) for isolated
 
 - Rewind copies its combat replay for turn selection, branching and defeat recovery. Keep the latest complete packet and a frozen JSON copy of its entry in memory. Read a fresh entry only during Rewind playback after matching the exact packet and, when available, the live run ID. Run both hooks after RitsuLib’s replay payload handling.
 - Rewind writes a room directly over the primary save before reconstructing the run. Check the bound run ID or opt-out marker during room and redo deserialization, before that write. Recheck the loading flag and replay behavior before supporting another Rewind build.
+- Suspend Rewind before setting up a disposable replay and restore it on cleanup or launch failure. Its room-load flag blocks checkpoint writes and restores, but its run-start handlers can still reset the checkpoint directory and counters. If isolation is unavailable, reject the disposable destination before leaving the live run.
 - On F9, Rewind’s indented JSON differs from Seedline’s compact snapshot, so cleanup skips [pending Crystal Sphere clues](#retry-observations). Rewind resumes from the checkpoint it deserialized before cleanup.
+- Rewind takes its room snapshot before the primary travel save. F9 restores the earlier [entry IDs](#local-floor-archive) in that snapshot. The restored destination itself has no ID. Never borrow one from the discarded branch.
 - Leave Fair Mode and undo accounting to Rewind. Follow the existing [reload rule](history-recording.md) when the game resumes a checkpoint.
 
 ### Modded characters

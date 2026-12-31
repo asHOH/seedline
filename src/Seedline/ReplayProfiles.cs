@@ -102,12 +102,18 @@ internal sealed class ReplayProfiles
         internal bool Matches(ReplayProfiles latest) => Origin.SameProfile(latest.Origin) &&
             latest.Slots.Any(s => s.CanStart && s.SameProfile(Destination));
 
-        internal RunComparisonScreen.SavedRun Activate(RunComparisonScreen.SavedRun source)
+        internal SavedRun Activate(SavedRun source)
         {
             if (Destination.Number == Origin.Number) return source;
+            var file = source.HistoryId.File.Rebase(Origin.Number, Destination.Number);
+            var original = new SavedRun(source.History, file);
+            Activate();
+            return original;
+        }
+
+        internal void Activate()
+        {
             var saves = SaveManager.Instance;
-            // Personal history names are relative to the active profile. Pin the original before switching.
-            var original = new RunComparisonScreen.SavedRun(source.History, source.HistoryId.File with { Profile = Origin.Number });
             saves.SwitchProfileId(Destination.Number);
             if (saves.CurrentProfileId != Destination.Number)
                 throw new InvalidOperationException("The selected replay profile could not be activated.");
@@ -119,7 +125,6 @@ internal sealed class ReplayProfiles
                 (!Usable(progress.Status) && progress.Status != ReadSaveStatus.FileNotFound) ||
                 (Destination.Id != null && saves.Progress.UniqueId != Destination.Id) || saves.HasRunSave)
                 throw new InvalidOperationException("The selected replay profile could not be loaded.");
-            return original;
         }
 
         internal void ApplyPreferenceAfterStart()

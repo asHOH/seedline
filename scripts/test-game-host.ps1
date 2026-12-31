@@ -1,6 +1,7 @@
 $ErrorActionPreference = 'Stop'
-$repo = Split-Path -Parent $PSScriptRoot
-$fixture = Join-Path $repo ('.cache/game-host-tests/' + [guid]::NewGuid())
+. "$PSScriptRoot/script-fixtures.ps1"
+$fixture = New-ScriptFixture 'game-host'
+trap { if ($fixture) { Write-Warning "Retained test fixture $fixture" }; break }
 New-Item -ItemType Directory -Path "$fixture/scripts", "$fixture/first", "$fixture/second", "$fixture/prewarm" -Force | Out-Null
 Copy-Item -LiteralPath "$PSScriptRoot/check-game.ps1" -Destination "$fixture/scripts"
 
@@ -45,3 +46,4 @@ try {
 } finally {
     $jobs | Remove-Job -Force
 }
+Remove-ScriptFixture $fixture

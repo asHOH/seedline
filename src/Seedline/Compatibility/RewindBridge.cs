@@ -16,12 +16,25 @@ internal static class RewindBridge
 {
     private static Func<bool> replaying = null!;
     private static Func<bool> loadingRoom = null!;
+    private static Func<bool> rerolling = null!;
+    private static Action? markSaveAndQuit;
+    private static Action<bool>? suspend;
     private static Entry? entry;
     private static byte[]? packet;
 
     private sealed record Entry(SerializableRun Source, Guid? RunId, string Json);
 
     public static void Initialize() => ModBridge.Register("Rewind", "0.26.21", "Avoid turn and room rewinds.", Install);
+
+    internal static bool AllowsDisposableReplay => suspend != null
+        ? !loadingRoom() && !replaying() && !rerolling()
+        : !ModManager.GetLoadedMods().Any(m => m.manifest?.id == "Rewind");
+
+    internal static void LeaveLiveRun() => markSaveAndQuit?.Invoke();
+
+    internal static void Suspend(bool active) => suspend?.Invoke(active);
+
+    private static bool OutsideDisposableReplay() => !DisposableReplay.Active;
 
     private static void Install(Mod _, Harmony harmony)
     {
@@ -30,6 +43,8 @@ internal static class RewindBridge
         // Rewind 0.26.21 sets this flag around both LoadCheckpointAsync and LoadRedoAsync.
         var rooms = AccessTools.TypeByName("Rewind.Threading.StatelessTask");
         loadingRoom = AccessTools.Method(rooms, "SynchronizeSimpleDecorator").CreateDelegate<Func<bool>>();
+        rerolling = AccessTools.Method(AccessTools.TypeByName("Rewind.Threading.TaskSolver"), "SynchronizeScalableBuilder")
+            .CreateDelegate<Func<bool>>();
         harmony.Patch(AccessTools.Method(JsonSerializationUtility.DefaultResolver.GetType(), "Create_SerializableRun"),
             postfix: new HarmonyMethod(typeof(RewindBridge), nameof(GuardRooms)) { after = [ModEntry.Id] });
         // RitsuLib appends its own payload. Compare the finished packet and
@@ -43,6 +58,34 @@ internal static class RewindBridge
             postfix: AfterRitsu(nameof(Remember)));
         harmony.Patch(AccessTools.Method(typeof(CombatReplay), nameof(CombatReplay.Deserialize)),
             postfix: AfterRitsu(nameof(Restore)));
+
+        // Rewind ignores ShouldSave. Keep the original run's counters and Continue token.
+        var outside = new HarmonyMethod(typeof(RewindBridge), nameof(OutsideDisposableReplay));
+        var stats = AccessTools.TypeByName("Rewind.Scripts.RunStatsTracker");
+        harmony.Patch(AccessTools.Method(turns, "OnTurnStarted"), prefix: outside);
+        harmony.Patch(AccessTools.Method(AccessTools.TypeByName("Rewind.Scripts.Patches.RunEndedPatch"), "Postfix"), prefix: outside);
+        harmony.Patch(AccessTools.Method(stats, "MarkLegitimateContinueForActiveRun"), prefix: outside);
+
+        // The room-load flag blocks capture, lazy history resets, F9, redo and reroll.
+        // RunStarted ignores it and would clear checkpoints for the fork's new start time.
+        var busy = AccessTools.Field(rooms, "isExtractorProxy") ?? throw new MissingFieldException("Rewind room-load flag");
+        var startRooms = AccessTools.Method(rooms, "SynchronizeAlphabeticUser").CreateDelegate<Action<RunState>>();
+        var startStats = AccessTools.Method(stats, "OnRunStarted").CreateDelegate<Action<RunState>>();
+        markSaveAndQuit = AccessTools.Method(stats, "MarkLegitimateContinueForActiveRun").CreateDelegate<Action>();
+        suspend = active =>
+        {
+            busy.SetValue(null, active);
+            if (active)
+            {
+                RunManager.Instance.RunStarted -= startRooms;
+                RunManager.Instance.RunStarted -= startStats;
+            }
+            else
+            {
+                RunManager.Instance.RunStarted += startRooms;
+                RunManager.Instance.RunStarted += startStats;
+            }
+        };
     }
 
     // Rewind writes the parsed room directly over current_run.save before rebuilding.
@@ -53,7 +96,7 @@ internal static class RewindBridge
         __result.OnDeserialized = instance =>
         {
             previous?.Invoke(instance);
-            if (loadingRoom() && RunManager.Instance.DebugOnlyGetState() is { } live)
+            if (!DisposableReplay.Active && loadingRoom() && RunManager.Instance.DebugOnlyGetState() is { } live)
                 ValidateRoom(live, (SerializableRun)instance);
         };
     }

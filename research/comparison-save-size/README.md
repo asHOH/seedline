@@ -1,5 +1,7 @@
 # Comparison save-size study
 
+For storage across visits, see [floor checkpoint archives](checkpoint-archives.md). The measurements below concern individual saves.
+
 ## Full-run measurement
 
 One [Ironclad A7 win](full-run-results.json) on v0.114.0 reached floor 48 with 82 offers and 73 checkpoints. These sizes use compact JSON before inventory tracking.
